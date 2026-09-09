@@ -92,4 +92,407 @@ struct ArenaTests {
             #expect(ptr2 != nil)
         }
     }
+
+    @Test("Allocation batch satisfies non-overlapping and alignment invariants")
+    func testAllocationBatchProperty() async {
+        let batchGen = Gen<[AllocationRequest]>.allocationBatch(count: 5...25, maxSize: 128, maxPowerOfTwoAlign: 5)
+        await propertyCheck(input: batchGen) { batch in
+            var arena = Arena(capacity: 64 * 1024)
+            var allocatedRegions: [(start: UInt, end: UInt)] = []
+
+            for req in batch {
+                if let ptr = arena.allocateRaw(bytes: req.size, alignment: req.alignment) {
+                    let addr = UInt(bitPattern: ptr)
+                    #expect(
+                        addr % UInt(req.alignment) == 0,
+                        "Unaligned allocation at \(addr) for alignment \(req.alignment)")
+
+                    for region in allocatedRegions {
+                        let noOverlap = (addr + UInt(req.size) <= region.start) || (addr >= region.end)
+                        #expect(
+                            noOverlap,
+                            "Regions overlap: [\(addr)...\(addr + UInt(req.size))] and [\(region.start)...\(region.end)]"
+                        )
+                    }
+                    allocatedRegions.append((start: addr, end: addr + UInt(req.size)))
+                }
+            }
+
+            arena.reset()
+            let recovered = arena.remainingBytes
+            #expect(recovered == 64 * 1024)
+        }
+    }
+}
+
+@Suite("Arena Advanced & Virtual Memory Tests")
+struct ArenaAdvancedTests {
+
+    @Test("Virtual memory reservation and allocation")
+    func testVirtualMemoryReservation() {
+        var arena = Arena(virtualReservation: 64 * 1024)
+        #expect(arena.capacity == 64 * 1024)
+        #expect(arena.remainingBytes == 64 * 1024)
+
+        let buffer = arena.allocate(UInt64.self, count: 128)
+        #expect(buffer != nil)
+        #expect(buffer?.count == 128)
+        #expect(arena.offset >= 128 * MemoryLayout<UInt64>.stride)
+    }
+
+    @Test("Static buffer backing for bare-metal targets")
+    func testStaticBufferBacking() {
+        let rawBuffer = UnsafeMutableRawPointer.allocate(byteCount: 2048, alignment: 16)
+        defer { rawBuffer.deallocate() }
+        let memory = UnsafeMutableRawBufferPointer(start: rawBuffer, count: 2048)
+
+        var arena = Arena(buffer: memory)
+        #expect(arena.capacity == 2048)
+
+        let ptr = arena.allocateRaw(bytes: 128, alignment: 16)
+        #expect(ptr != nil)
+        #expect(arena.remainingBytes <= 2048 - 128)
+    }
+
+    @Test("Temporary scope automatically rewinds arena offset")
+    func testTemporaryScope() {
+        var arena = Arena(capacity: 4096)
+        let initialOffset = arena.offset
+
+        let result = arena.withTemporaryScope { scratch in
+            let buf = scratch.allocate(Int.self, count: 10)
+            #expect(buf != nil)
+            #expect(scratch.offset > initialOffset)
+            buf?[0] = 123
+            return (buf?[0])! * 2
+        }
+
+        #expect(result == 246)
+        #expect(arena.offset == initialOffset)
+    }
+
+    @Test("Metamorphic property: nested temporary scopes strictly rewind offsets")
+    func testNestedTemporaryScopesMetamorphicProperty() async {
+        let sizeGen = Gen.int(in: 16...256)
+        await propertyCheck(input: sizeGen, sizeGen, sizeGen) { s1, s2, s3 in
+            var arena = Arena(capacity: 16 * 1024)
+            let baseOffset = arena.offset
+
+            _ = arena.allocateRaw(bytes: s1, alignment: 8)
+            let outerOffset = arena.offset
+            #expect(outerOffset >= baseOffset + s1)
+
+            arena.withTemporaryScope { scope1 in
+                _ = scope1.allocateRaw(bytes: s2, alignment: 16)
+                let scope1Offset = scope1.offset
+                #expect(scope1Offset >= outerOffset + s2)
+
+                scope1.withTemporaryScope { scope2 in
+                    _ = scope2.allocateRaw(bytes: s3, alignment: 32)
+                    let scope2Offset = scope2.offset
+                    #expect(scope2Offset >= scope1Offset + s3)
+                }
+
+                let restoredScope1 = scope1.offset
+                #expect(restoredScope1 == scope1Offset)
+            }
+
+            let finalOffset = arena.offset
+            #expect(finalOffset == outerOffset)
+        }
+    }
+}
+
+@Suite("FixedArray Tests")
+struct FixedArrayTests {
+
+    @Test("Basic inline array initialization and properties")
+    func testBasicProperties() {
+        var array = FixedArray<Int, 8>()
+        let emptyInitially = array.isEmpty
+        let fullInitially = array.isFull
+        #expect(emptyInitially)
+        #expect(!fullInitially)
+        #expect(array.count == 0)
+        #expect(array.capacity == 8)
+
+        array.append(10)
+        array.append(20)
+        let emptyAfterAppend = array.isEmpty
+        #expect(!emptyAfterAppend)
+        #expect(array.count == 2)
+        #expect(array[0] == 10)
+        #expect(array[1] == 20)
+
+        array[0] = 99
+        #expect(array[0] == 99)
+    }
+
+    @Test("tryAppend handles capacity exhaustion without crashing")
+    func testTryAppend() {
+        var array = FixedArray<Int, 3>()
+        let r1 = array.tryAppend(1)
+        let r2 = array.tryAppend(2)
+        let r3 = array.tryAppend(3)
+        #expect(r1)
+        #expect(r2)
+        #expect(r3)
+
+        let isFull = array.isFull
+        #expect(isFull)
+
+        let r4 = array.tryAppend(4)
+        #expect(!r4)
+        #expect(array.count == 3)
+    }
+
+    @Test("popLast removes elements in reverse order")
+    func testPopLast() {
+        var array = FixedArray<Int, 4>()
+        array.append(100)
+        array.append(200)
+
+        let p1 = array.popLast()
+        let p2 = array.popLast()
+        let p3 = array.popLast()
+        #expect(p1 == 200)
+        #expect(p2 == 100)
+        #expect(p3 == nil)
+
+        let isEmpty = array.isEmpty
+        #expect(isEmpty)
+    }
+
+    @Test("Span and MutableSpan views over active elements")
+    func testSpanViews() {
+        var array = FixedArray<Int, 8>()
+        array.append(1)
+        array.append(2)
+        array.append(3)
+
+        // Read-only view
+        array.withSpan { span in
+            #expect(span.count == 3)
+            #expect(span[0] == 1)
+            #expect(span[1] == 2)
+            #expect(span[2] == 3)
+        }
+
+        // Mutable view
+        array.withMutableSpan { span in
+            span[1] = 42
+        }
+        #expect(array[1] == 42)
+
+        // Lifetime-dependent asSpan()
+        let s = array.asSpan()
+        #expect(s.count == 3)
+        #expect(s[1] == 42)
+    }
+
+    @Test("Property-based test: push and pop sequence invariants")
+    func testPushPopProperty() async {
+        let valuesGen = Gen.int(in: 1...100)
+        await propertyCheck(input: valuesGen, valuesGen) { v1, v2 in
+            var array = FixedArray<Int, 4>()
+            array.append(v1)
+            array.append(v2)
+            #expect(array.count == 2)
+            let p1 = array.popLast()
+            let p2 = array.popLast()
+            #expect(p1 == v2)
+            #expect(p2 == v1)
+            let empty = array.isEmpty
+            #expect(empty)
+        }
+    }
+
+    @Test("Model-based state machine property against shadow array")
+    func testFixedArrayStateMachineProperty() async {
+        let opsGen = Gen<[FixedArrayOp]>.fixedArrayOps(count: 10...50, maxIndex: 16, valueRange: -500...500)
+        await propertyCheck(input: opsGen) { ops in
+            var array = FixedArray<Int, 16>()
+            var shadow: [Int] = []
+
+            for op in ops {
+                switch op {
+                case .append(let val):
+                    if shadow.count < 16 {
+                        array.append(val)
+                        shadow.append(val)
+                    }
+                case .tryAppend(let val):
+                    let didAppend = array.tryAppend(val)
+                    if shadow.count < 16 {
+                        #expect(didAppend)
+                        shadow.append(val)
+                    } else {
+                        #expect(!didAppend)
+                    }
+                case .popLast:
+                    let popped = array.popLast()
+                    let expected = shadow.popLast()
+                    #expect(popped == expected)
+                case .update(let idx, let val):
+                    if !shadow.isEmpty {
+                        let validIdx = idx % shadow.count
+                        array[validIdx] = val
+                        shadow[validIdx] = val
+                    }
+                case .removeAll:
+                    array.removeAll()
+                    shadow.removeAll()
+                }
+
+                let count = array.count
+                let isEmpty = array.isEmpty
+                let isFull = array.isFull
+
+                #expect(count == shadow.count)
+                #expect(isEmpty == shadow.isEmpty)
+                #expect(isFull == (shadow.count == 16))
+
+                for i in 0..<shadow.count {
+                    #expect(array[i] == shadow[i])
+                }
+
+                array.withSpan { span in
+                    #expect(span.count == shadow.count)
+                    for i in 0..<shadow.count {
+                        #expect(span[i] == shadow[i])
+                    }
+                }
+
+                let s = array.asSpan()
+                #expect(s.count == shadow.count)
+            }
+        }
+    }
+}
+
+@Suite("ArenaArray Tests")
+struct ArenaArrayTests {
+
+    @Test("ArenaArray dynamic growth and indexing")
+    func testDynamicGrowth() {
+        var arena = Arena(capacity: 8192)
+        var array = ArenaArray<Int>(in: &arena, initialCapacity: 2)
+
+        #expect(array.count == 0)
+        #expect(array.capacity == 2)
+
+        array.append(1)
+        array.append(2)
+        #expect(array.count == 2)
+
+        // Triggers growth
+        array.append(3)
+        #expect(array.count == 3)
+        let cap = array.capacity
+        #expect(cap >= 4)
+        #expect(array[0] == 1)
+        #expect(array[1] == 2)
+        #expect(array[2] == 3)
+    }
+
+    @Test("ArenaArray span views and in-place mutation")
+    func testSpanViews() {
+        var arena = Arena(capacity: 4096)
+        var array = ArenaArray<Int>(in: &arena, initialCapacity: 4)
+        array.append(10)
+        array.append(20)
+
+        array.withMutableSpan { s in
+            s[0] = 999
+        }
+        #expect(array[0] == 999)
+
+        array.withSpan { s in
+            #expect(s.count == 2)
+            #expect(s[0] == 999)
+            #expect(s[1] == 20)
+        }
+    }
+
+    @Test("Model-based dynamic growth property against shadow array")
+    func testArenaArrayStateMachineProperty() async {
+        let opsGen = Gen<[ArenaArrayOp]>.arenaArrayOps(count: 15...60, maxIndex: 32, valueRange: -1000...1000)
+        await propertyCheck(input: opsGen) { ops in
+            var arena = Arena(capacity: 64 * 1024)
+            var array = ArenaArray<Int>(in: &arena, initialCapacity: 2)
+            var shadow: [Int] = []
+
+            for op in ops {
+                switch op {
+                case .append(let val):
+                    array.append(val)
+                    shadow.append(val)
+                case .popLast:
+                    let popped = array.popLast()
+                    let expected = shadow.popLast()
+                    #expect(popped == expected)
+                case .update(let idx, let val):
+                    if !shadow.isEmpty {
+                        let validIdx = idx % shadow.count
+                        array[validIdx] = val
+                        shadow[validIdx] = val
+                    }
+                case .removeAll:
+                    array.removeAll()
+                    shadow.removeAll()
+                }
+
+                let count = array.count
+                let isEmpty = array.isEmpty
+                let capacity = array.capacity
+
+                #expect(count == shadow.count)
+                #expect(isEmpty == shadow.isEmpty)
+                #expect(capacity >= shadow.count)
+
+                for i in 0..<shadow.count {
+                    #expect(array[i] == shadow[i])
+                }
+
+                array.withSpan { span in
+                    #expect(span.count == shadow.count)
+                    for i in 0..<shadow.count {
+                        #expect(span[i] == shadow[i])
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Suite("Array & ContiguousArray Span Bridge Tests")
+struct ArraySpanTests {
+
+    @Test("Standard Swift Array lends Span and MutableSpan")
+    func testArrayBridges() {
+        var standard = [1, 2, 3, 4]
+        standard.withMutableSpan { s in
+            s[0] = 77
+        }
+        #expect(standard[0] == 77)
+
+        standard.withSpan { s in
+            #expect(s.count == 4)
+            #expect(s[0] == 77)
+        }
+    }
+
+    @Test("ContiguousArray lends Span and MutableSpan")
+    func testContiguousArrayBridges() {
+        var contiguous: ContiguousArray<Int> = [5, 6, 7]
+        contiguous.withMutableSpan { s in
+            s[2] = 99
+        }
+        #expect(contiguous[2] == 99)
+
+        contiguous.withSpan { s in
+            #expect(s.count == 3)
+            #expect(s[2] == 99)
+        }
+    }
 }
