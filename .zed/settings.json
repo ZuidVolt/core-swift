@@ -1,0 +1,26 @@
+{
+  "languages": {
+    "C++": {
+      "format_on_save": "on",
+      "tab_size": 4
+    },
+    "Swift": {
+      "format_on_save": "on"
+    }
+  },
+  "lsp": {
+    "clangd": {
+      "fetch": {
+        "pre_release": true
+      },
+      "binary": {
+        "arguments": [
+          "--background-index",
+          "--clang-tidy",
+          "--completion-style=detailed",
+          "--header-insertion=never"
+        ]
+      }
+    }
+  }
+}
