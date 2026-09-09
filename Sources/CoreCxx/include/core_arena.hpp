@@ -2,6 +2,8 @@
 #pragma once
 #include "core_concepts.hpp"
 #include "core_freestanding.hpp"
+
+// this is kept, even though that's not used, so that swift clang can find this headerfile
 #include "core_platform.hpp"
 
 struct CRArena {
