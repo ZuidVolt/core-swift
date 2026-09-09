@@ -1,0 +1,7 @@
+-std=c++2b
+-ffreestanding
+-fno-exceptions
+-fno-rtti
+-nostdinc++
+-Iinclude
+-DCORE_FREESTANDING=1

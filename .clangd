@@ -1,0 +1,30 @@
+CompileFlags:
+  Compiler: clang++
+  Add:
+    - -std=c++2b
+    - -ffreestanding
+    - -fno-exceptions
+    - -fno-rtti
+    - -nostdinc++
+    - -Iinclude
+    - -ISources/CoreCxx/include
+    - -DCORE_FREESTANDING=1
+    - -Wconversion
+    - -Wsign-conversion
+    - -Wcast-qual
+    - -Wnull-dereference
+    - -Wshadow
+    - -Wimplicit-fallthrough
+    - -Wuninitialized
+    - -Wpointer-arith
+    - -Wstrict-aliasing
+    - -Wdouble-promotion
+    - -Wthreadsafe-statics
+    - -Wcast-align
+
+Completion:
+  HeaderInsertion: Never
+
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: Strict
