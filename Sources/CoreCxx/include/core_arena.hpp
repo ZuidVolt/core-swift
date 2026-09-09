@@ -2,6 +2,7 @@
 #pragma once
 #include "core_concepts.hpp"
 #include "core_freestanding.hpp"
+#include "core_platform.hpp"
 
 struct CRArena {
     u8* buffer;

@@ -13,6 +13,7 @@ let baseSwiftSettings: [SwiftSetting] = [
     .enableUpcomingFeature("ImmutableWeakCaptures"),
     .enableUpcomingFeature("NoncopyableGenerics"),
     .enableUpcomingFeature("NonescapableTypes"),
+    .enableExperimentalFeature("Lifetimes"),
     .interoperabilityMode(.Cxx),
     .treatAllWarnings(as: .error),
 ]
