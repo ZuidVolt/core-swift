@@ -151,3 +151,40 @@ typedef i16 i16x8 __attribute__((vector_size(16)));
 typedef i32 i32x4 __attribute__((vector_size(16)));
 typedef i64 i64x2 __attribute__((vector_size(16)));
 #endif
+
+// ============================================================================
+// 6. Freestanding Optional Value Container
+// ============================================================================
+
+struct cr_nullopt_t {
+    explicit constexpr cr_nullopt_t(int /*unused*/) {}
+};
+inline constexpr cr_nullopt_t cr_nullopt{0};
+
+template <typename T> class cr_optional {
+public:
+    constexpr cr_optional() noexcept : val_{}, has_val_(false) {}
+    constexpr cr_optional(cr_nullopt_t /*unused*/) noexcept : val_{}, has_val_(false) {}
+    constexpr cr_optional(const T& val) noexcept : val_(val), has_val_(true) {}
+
+    constexpr bool has_value() const noexcept { return has_val_; }
+    constexpr explicit operator bool() const noexcept { return has_val_; }
+
+    constexpr const T& value() const noexcept { return val_; }
+    constexpr T& value() noexcept { return val_; }
+
+    constexpr const T& operator*() const noexcept { return val_; }
+    constexpr T& operator*() noexcept { return val_; }
+
+    constexpr const T* _Nonnull operator->() const noexcept { return &val_; }
+    constexpr T* _Nonnull operator->() noexcept { return &val_; }
+
+    constexpr void reset() noexcept {
+        has_val_ = false;
+        val_ = T{};
+    }
+
+private:
+    T val_;
+    bool has_val_;
+};
