@@ -1,6 +1,14 @@
 SOURCE := "Sources/"
 BUILD_DIR := ".build/arm64-apple-macosx"
-EXE_NAME := ""
+EXE_NAME := "CoreBenchmarks"
+
+REMOVE_SWIFT_FRONTEND_LOGS := "2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'"
+
+run:
+    swift run {{ EXE_NAME }} -c release -Xswiftc -g {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+
+build:
+    swift build {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 format:
     swift-format -r -p {{ SOURCE }} --in-place
@@ -27,16 +35,13 @@ lint: clang-format-check
 
 
 build-debug:
-    swift build
+    swift build {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 build-release:
-    swift build -c release
+    swift build -c release {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 build-profile:
-    swift build -c release -Xswiftc -g
-
-run:
-    swift run
+    swift build -c release -Xswiftc -g {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 debug: build-debug
     {{ BUILD_DIR }}/debug/{{ EXE_NAME }}
@@ -48,55 +53,28 @@ profile: build-profile
     xcrun xctrace record --launch -- {{ BUILD_DIR }}/release/{{ EXE_NAME }}
 
 check-cxx-embedded:
-    clang++ -std=c++2b \
-        --target=armv7em-none-none-eabi \
-        -mcpu=cortex-m4 \
-        -mthumb \
-        -ffreestanding \
-        -fno-exceptions \
-        -fno-rtti \
-        -nostdinc++ \
-        -ISources/CoreCxx/include \
-        -c Sources/CoreCxx/core_arena.cpp \
-        -o .build/core_arena_m4.o
-    clang++ -std=c++2b \
-        --target=armv7em-none-none-eabi \
-        -mcpu=cortex-m4 \
-        -mthumb \
-        -ffreestanding \
-        -fno-exceptions \
-        -fno-rtti \
-        -nostdinc++ \
-        -ISources/CoreCxx/include \
-        -c Sources/CoreCxx/core_platform.cpp \
-        -o .build/core_platform_m4.o
-    clang++ -std=c++2b \
-        --target=armv7em-none-none-eabi \
-        -mcpu=cortex-m4 \
-        -mthumb \
-        -ffreestanding \
-        -fno-exceptions \
-        -fno-rtti \
-        -nostdinc++ \
-        -ISources/CoreCxx/include \
-        -c Sources/CoreCxx/core_string_simd.cpp \
-        -o .build/core_string_simd_m4.o
-    @echo "Verifying object symbols (must contain zero standard library / exception references):"
-    llvm-nm --undefined-only .build/core_arena_m4.o .build/core_platform_m4.o .build/core_string_simd_m4.o
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SCRIPT="Scripts/EmbeddedCheck.swift"
+    BIN="Scripts/EmbeddedCheck"
+    if [ ! -f "$BIN" ] || [ "$SCRIPT" -nt "$BIN" ]; then
+        echo "⚙ Compiling EmbeddedCheck..."
+        swiftc -Ounchecked "$SCRIPT" -o "$BIN"
+    fi
+    "$BIN"
 
 test:
-    swift test --filter CoreTests 2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'
+    swift test --test-product CoreTests --quiet {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+
+test-release:
+    swift test -c release --test-product CoreTests --quiet  {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 prove:
-    swift test --filter Proofs 2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'
+   swift test --test-product Proofs --quiet  {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
-test-all:
-    swift test 2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'
+test-all: test prove
 
-coverage:
-    swift test --enable-code-coverage 2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'
-
-check: build-debug format lint clang-tidy check-cxx-embedded test prove
+check: build-debug format lint clang-tidy check-cxx-embedded
 
 clean:
     swift package clean

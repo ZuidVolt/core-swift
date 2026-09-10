@@ -15,7 +15,8 @@ isize core_simd_find_byte(const u8* data, usize len, u8 needle) noexcept {
     }
 
     usize idx = 0;
-    const u64 needle64 = static_cast<u64>(needle) * K_REPEAT_01;
+    const u32 n32 = static_cast<u32>(needle) * 0x01010101U;
+    const u64 needle64 = (static_cast<u64>(n32) << 32U) | static_cast<u64>(n32);
 
     // Word-at-a-time search (8 bytes per iteration)
     while (idx + 8 <= len) {

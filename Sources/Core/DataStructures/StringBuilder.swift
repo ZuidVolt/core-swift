@@ -1,4 +1,4 @@
-// Sources/Core/StringBuilder.swift
+// Sources/Core/DataStructures/StringBuilder.swift
 
 /// A dynamic string builder allocated inside an explicit Arena.
 /// Amortizes growth in the arena with zero ARC and zero standard heap allocation.

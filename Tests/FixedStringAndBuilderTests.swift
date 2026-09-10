@@ -106,6 +106,32 @@ struct FixedStringUnitTests {
         #expect(s1 != s3)
         #expect(s1 < s3)
     }
+
+    @Test("Integer and hexadecimal formatting ergonomics")
+    func testIntegerAndHexFormatting() {
+        var s = FixedString<32>()
+
+        s.appendFormatted(42)
+        s.append(UInt8(ascii: " "))
+        s.appendFormatted(-123)
+        s.append(UInt8(ascii: " "))
+        s.appendHex(0xDEADBEEF, prefix: true, uppercase: true)
+
+        #expect(s.toString() == "42 -123 0XDEADBEEF")
+
+        // Overload ergonomics: append(Int) and tryAppend(Int)
+        var s2 = FixedString<16>()
+        s2.writeString("Val:")
+        s2.append(999)
+        #expect(s2.toString() == "Val:999")
+
+        // Capacity bounds rollback on overflow
+        var sSmall = FixedString<4>()
+        sSmall.writeString("12")
+        let overflow = sSmall.tryAppendFormatted(12345)
+        #expect(!overflow)
+        #expect(sSmall.toString() == "12")
+    }
 }
 
 @Suite("StringBuilder Unit Tests")

@@ -6,6 +6,7 @@
 // this is kept, even though that's not used, so that swift clang can find this headerfile
 #include "core_platform.hpp"
 #include "core_string_simd.hpp"
+#include "core_pool.hpp"
 
 struct CRArena {
     u8* buffer;

@@ -1,4 +1,4 @@
-// Sources/Core/Arena.swift
+// Sources/Core/Memory/Arena.swift
 public import CoreCxx
 
 /// A fast bump-pointer arena allocator.
@@ -125,21 +125,8 @@ extension Arena {
         _ type: T.Type = T.self,
         count: Int = 1
     ) -> UnsafeMutableBufferPointer<T>? {
-        guard count > 0 else { return nil }
-
-        let (byteCount, overflow) = MemoryLayout<T>.stride.multipliedReportingOverflow(by: count)
-        guard !overflow else { return nil }
-
-        guard
-            let rawPtr = allocateRaw(
-                bytes: byteCount,
-                alignment: MemoryLayout<T>.alignment
-            )
-        else {
-            return nil
+        allocateTypedBuffer(type, count: count) { bytes, align in
+            self.allocateRaw(bytes: bytes, alignment: align)
         }
-
-        let typedPtr = rawPtr.bindMemory(to: T.self, capacity: count)
-        return UnsafeMutableBufferPointer(start: typedPtr, count: count)
     }
 }

@@ -26,3 +26,11 @@ concept CoreAllocator = requires(A a, usize size, usize align) {
     { a.alloc(size, align) } -> same_as<void*>;
     { a.reset() } -> same_as<void>;
 };
+
+// Pool allocator concept with deallocation
+template <typename A>
+concept CorePoolAllocator = requires(A a, void* ptr) {
+    { a.alloc() } -> same_as<void*>;
+    { a.dealloc(ptr) } -> same_as<void>;
+    { a.reset() } -> same_as<void>;
+};

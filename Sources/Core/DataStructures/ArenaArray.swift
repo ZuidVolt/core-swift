@@ -1,4 +1,4 @@
-// Sources/Core/ArenaArray.swift
+// Sources/Core/DataStructures/ArenaArray.swift
 
 /// A resizable dynamic array allocated inside an explicit Arena.
 /// Memory growth bumps within the arena; bulk deallocation occurs when the Arena resets or exits scope.

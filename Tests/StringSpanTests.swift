@@ -216,9 +216,14 @@ struct StringSpanUnitTests {
         fa.append(UInt8(ascii: "r"))
         fa.append(UInt8(ascii: "e"))
 
-        let span = fa.asStringSpan()
+        let span = fa.asSpan().asStringSpan()
         #expect(span.count == 4)
         #expect(span.toString() == "Core")
+
+        fa.withStringSpan { scoped in
+            #expect(scoped.count == 4)
+            #expect(scoped.toString() == "Core")
+        }
     }
 
     @Test("StaticString to StringSpan bridge")
@@ -303,6 +308,82 @@ struct StringSpanPropertyTests {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Intentionally clobbers stack frames by allocating and writing 2KB of canary poison bytes.
+@inline(never)
+func scrambleStack() {
+    var poison = InlineArray<2048, UInt8>(repeating: 0xDE)
+    withUnsafeMutableBytes(of: &poison) { buf in
+        buf[0] ^= 0x55
+        buf[2047] ^= 0xAA
+    }
+}
+
+@Suite("Stack Canary & Lifetime Soundness Tests")
+struct StackCanaryTests {
+
+    @Test("Span over FixedArray remains uncorrupted across stack frame scrambling")
+    func testFixedArrayStackCanary() {
+        var array = FixedArray<UInt8, 16>()
+        array.append(UInt8(ascii: "C"))
+        array.append(UInt8(ascii: "o"))
+        array.append(UInt8(ascii: "r"))
+        array.append(UInt8(ascii: "e"))
+
+        array.withStringSpan { span in
+            scrambleStack()
+
+            let count = span.count
+            #expect(count == 4, "Span count corrupted by stack churn")
+            let b0 = span[0]
+            let b1 = span[1]
+            let b2 = span[2]
+            let b3 = span[3]
+            #expect(
+                b0 == UInt8(ascii: "C") && b1 == UInt8(ascii: "o") && b2 == UInt8(ascii: "r")
+                    && b3 == UInt8(ascii: "e"),
+                "Dangling stack reference! Span bytes were corrupted by stack frame reuse."
+            )
+            let s = span.toString()
+            #expect(s == "Core")
+        }
+    }
+
+    @Test("Span over FixedString remains uncorrupted across stack frame scrambling")
+    func testFixedStringStackCanary() {
+        let str = FixedString<32>("Telemetry_OK")
+        str.withStringSpan { span in
+            scrambleStack()
+            let s = span.toString()
+            #expect(
+                s == "Telemetry_OK",
+                "Dangling stack reference! FixedString memory was corrupted by stack frame reuse."
+            )
+        }
+
+        let s1 = str.toString()
+        #expect(s1 == "Telemetry_OK")
+        scrambleStack()
+        let s2 = str.toString()
+        #expect(s2 == "Telemetry_OK")
+    }
+
+    @Test("Pointer memory stability: Span reads true container elements across stack scramble")
+    func testPointerMemoryStability() {
+        var array = FixedArray<UInt8, 8>()
+        array.append(10)
+        array.append(20)
+
+        array.withSpan { span in
+            scrambleStack()
+            let count = span.count
+            #expect(count == 2)
+            let v0 = span[0]
+            let v1 = span[1]
+            #expect(v0 == 10 && v1 == 20)
         }
     }
 }
