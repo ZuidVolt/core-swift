@@ -1,0 +1,31 @@
+#pragma once
+#include "core_freestanding.hpp"
+
+// ============================================================================
+// Freestanding String View & SIMD Acceleration Leaf
+// ============================================================================
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct core_string_view {
+    const char* data;
+    usize length;
+} core_string_view;
+
+/// Finds the first index of `needle` in `data` within `len` bytes.
+/// Returns the 0-based index if found, or -1 if not found.
+CR_NODISCARD isize core_simd_find_byte(const u8* data, usize len, u8 needle) noexcept;
+
+/// Checks whether all bytes in `data` up to `len` are valid 7-bit ASCII (< 0x80).
+/// Returns 1 if all bytes are ASCII, 0 otherwise.
+CR_NODISCARD i32 core_simd_is_ascii(const u8* data, usize len) noexcept;
+
+/// Compares two memory buffers lexicographically.
+/// Returns < 0 if s1 < s2, 0 if s1 == s2, and > 0 if s1 > s2.
+CR_NODISCARD i32 core_simd_memcmp(const void* s1, const void* s2, usize len) noexcept;
+
+#ifdef __cplusplus
+}
+#endif

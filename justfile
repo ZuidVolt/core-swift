@@ -70,8 +70,19 @@ check-cxx-embedded:
         -ISources/CoreCxx/include \
         -c Sources/CoreCxx/core_platform.cpp \
         -o .build/core_platform_m4.o
+    clang++ -std=c++2b \
+        --target=armv7em-none-none-eabi \
+        -mcpu=cortex-m4 \
+        -mthumb \
+        -ffreestanding \
+        -fno-exceptions \
+        -fno-rtti \
+        -nostdinc++ \
+        -ISources/CoreCxx/include \
+        -c Sources/CoreCxx/core_string_simd.cpp \
+        -o .build/core_string_simd_m4.o
     @echo "Verifying object symbols (must contain zero standard library / exception references):"
-    llvm-nm --undefined-only .build/core_arena_m4.o .build/core_platform_m4.o
+    llvm-nm --undefined-only .build/core_arena_m4.o .build/core_platform_m4.o .build/core_string_simd_m4.o
 
 test:
     swift test --filter CoreTests 2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'
