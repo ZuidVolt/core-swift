@@ -27,7 +27,10 @@ clang-tidy:
         -fno-rtti \
         -nostdinc++ \
         -ISources/CoreCxx/include \
-        -DCORE_FREESTANDING=1
+        -DCORE_FREESTANDING=1 \
+        -Wnullability \
+        -Wnullability-completeness \
+        -Wnullable-to-nonnull-conversion
 
 lint: clang-format-check
     swift-format lint -r -p {{ SOURCE }}

@@ -1,6 +1,6 @@
 #include "core_arena.hpp"
 
-void* CRArena::alloc(usize size, usize alignment) noexcept {
+void* _Nullable CRArena::alloc(usize size, usize alignment) noexcept {
     if (buffer == nullptr || size == 0) {
         return nullptr;
     }

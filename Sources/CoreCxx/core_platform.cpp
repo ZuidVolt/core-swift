@@ -17,7 +17,7 @@ void* mmap(void* addr, usize len, i32 prot, i32 flags, i32 fd, isize offset) noe
 i32 munmap(void* addr, usize len) noexcept;
 }
 
-void* core_virtual_reserve(usize size) noexcept {
+void* _Nullable core_virtual_reserve(usize size) noexcept {
     if (size == 0) {
         return nullptr;
     }
@@ -30,8 +30,8 @@ void* core_virtual_reserve(usize size) noexcept {
     return ptr;
 }
 
-void core_virtual_free(void* ptr, usize size) noexcept {
-    if (ptr != nullptr && size > 0) {
+void core_virtual_free(void* _Nonnull ptr, usize size) noexcept {
+    if (size > 0) {
         munmap(ptr, size);
     }
 }
@@ -46,11 +46,11 @@ usize core_page_size() noexcept {
 
 #else
 // Bare-metal / freestanding microcontroller stub
-void* core_virtual_reserve(usize /*size*/) noexcept {
+void* _Nullable core_virtual_reserve(usize /*size*/) noexcept {
     return nullptr;
 }
 
-void core_virtual_free(void* /*ptr*/, usize /*size*/) noexcept {}
+void core_virtual_free(void* _Nonnull /*ptr*/, usize /*size*/) noexcept {}
 
 usize core_page_size() noexcept {
     return 4096;

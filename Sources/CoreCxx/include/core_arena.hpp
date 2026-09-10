@@ -9,14 +9,14 @@
 #include "core_pool.hpp"
 
 struct CRArena {
-    u8* buffer;
+    u8* _Nullable buffer;
     usize capacity;
     usize offset;
 
     constexpr CRArena() : buffer(nullptr), capacity(0), offset(0) {}
-    constexpr CRArena(u8* mem, usize cap) : buffer(mem), capacity(cap), offset(0) {}
+    constexpr CRArena(u8* _Nullable mem, usize cap) : buffer(mem), capacity(cap), offset(0) {}
 
-    void* alloc(usize size, usize alignment) noexcept;
+    void* _Nullable alloc(usize size, usize alignment) noexcept;
     void reset() noexcept;
     usize remaining() const noexcept;
 };
@@ -25,6 +25,7 @@ struct CRArena {
 static_assert(CoreAllocator<CRArena>);
 
 // Constrained generic helper: Only works with trivially copyable data
-template <trivially_copyable T> inline T* arena_push(CRArena& arena, usize count = 1) noexcept {
+template <trivially_copyable T>
+inline T* _Nullable arena_push(CRArena& arena, usize count = 1) noexcept {
     return static_cast<T*>(arena.alloc(sizeof(T) * count, alignof(T)));
 }
