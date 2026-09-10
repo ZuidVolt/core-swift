@@ -1,4 +1,4 @@
-// Sources/Core/FixedString.swift
+// Sources/Core/DataStructures/FixedString.swift
 
 /// An inline, stack-allocated string buffer with compile-time fixed storage capacity.
 /// Zero heap allocations, full value semantics (Copyable, Sendable), and conforming to `TextOutputStream`.
@@ -36,16 +36,8 @@ public struct FixedString<let Capacity: Int>: Copyable, Sendable {
     /// Traps if `string.utf8.count` exceeds usable capacity.
     @inlinable
     public init(_ string: String) {
-        precondition(string.utf8.count <= max(Capacity - 1, 0), "String exceeds FixedString capacity")
-        self.storage = InlineArray(repeating: 0)
-        self._count = string.utf8.count
-        var idx = 0
-        for b in string.utf8 {
-            self.storage[idx] = b
-            idx += 1
-        }
-        if Capacity > 0 {
-            self.storage[_count] = 0
+        self = string.withStringSpan { span in
+            Self(span)
         }
     }
 
@@ -102,6 +94,77 @@ public struct FixedString<let Capacity: Int>: Copyable, Sendable {
         _count += 1
         storage[_count] = 0
         return true
+    }
+
+    /// Executes a mutating closure transactionally.
+    /// If the closure returns `false` or throws, all changes made inside the closure are atomically rolled back.
+    @inlinable
+    public mutating func withTransaction(_ body: (inout Self) throws -> Bool) rethrows -> Bool {
+        let checkpoint = _count
+        if try body(&self) {
+            return true
+        }
+        _count = checkpoint
+        storage[_count] = 0
+        return false
+    }
+
+    /// Appends a formatted integer in the specified radix (default 10). Traps if capacity is exceeded.
+    @inlinable
+    public mutating func appendFormatted<I: BinaryInteger>(_ value: I, radix: Int = 10, uppercase: Bool = false) {
+        precondition(tryAppendFormatted(value, radix: radix, uppercase: uppercase), "FixedString capacity exceeded")
+    }
+
+    /// Attempts to append a formatted integer in the specified radix (default 10).
+    /// Returns `false` without modifying string if capacity is exceeded.
+    @inlinable
+    public mutating func tryAppendFormatted<I: BinaryInteger>(_ value: I, radix: Int = 10, uppercase: Bool = false)
+        -> Bool {
+        withTransaction { str in
+            var ok = true
+            if I.isSigned {
+                formatInt64(Int64(value), radix: radix, uppercase: uppercase) { byte in
+                    ok = ok && str.tryAppend(byte)
+                }
+            } else {
+                formatUInt64(UInt64(value), radix: radix, uppercase: uppercase) { byte in
+                    ok = ok && str.tryAppend(byte)
+                }
+            }
+            return ok
+        }
+    }
+
+    /// Appends a formatted hexadecimal number. Traps if capacity is exceeded.
+    @inlinable
+    public mutating func appendHex<I: BinaryInteger>(_ value: I, prefix: Bool = false, uppercase: Bool = false) {
+        precondition(tryAppendHex(value, prefix: prefix, uppercase: uppercase), "FixedString capacity exceeded")
+    }
+
+    /// Attempts to append a formatted hexadecimal number.
+    /// Returns `false` without modifying string if capacity is exceeded.
+    @inlinable
+    public mutating func tryAppendHex<I: BinaryInteger>(_ value: I, prefix: Bool = false, uppercase: Bool = false)
+        -> Bool {
+        withTransaction { str in
+            var ok = true
+            formatHex(UInt64(value), prefix: prefix, uppercase: uppercase) { byte in
+                ok = ok && str.tryAppend(byte)
+            }
+            return ok
+        }
+    }
+
+    /// Appends an integer directly formatted as base 10. Traps if capacity is exceeded.
+    @inlinable
+    public mutating func append(_ value: Int) {
+        appendFormatted(value)
+    }
+
+    /// Attempts to append an integer directly formatted as base 10. Returns `false` if capacity is exceeded.
+    @inlinable
+    public mutating func tryAppend(_ value: Int) -> Bool {
+        tryAppendFormatted(value)
     }
 
     /// Appends a `StringSpan`. Traps if the combined length exceeds capacity.
@@ -250,6 +313,20 @@ public struct FixedString<let Capacity: Int>: Copyable, Sendable {
         storage.span.extracting(0..<_count)
     }
 
+    /// Executes a closure with a borrowed read-only Span over the active bytes.
+    @inlinable
+    public func withSpan<R>(_ body: (Span<UInt8>) throws -> R) rethrows -> R {
+        let activeSpan = storage.span.extracting(0..<_count)
+        return try body(activeSpan)
+    }
+
+    /// Executes a closure with a borrowed read-only StringSpan over the active bytes.
+    @inlinable
+    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+        let activeSpan = storage.span.extracting(0..<_count)
+        return try body(StringSpan(activeSpan))
+    }
+
     /// Provides access to the null-terminated C string pointer without any dynamic allocation.
     @inlinable
     public func withCString<R>(_ body: (UnsafePointer<CChar>) throws -> R) rethrows -> R {
@@ -306,7 +383,9 @@ extension FixedString: CustomStringConvertible {
     /// Converts this FixedString to a standard heap-allocated Swift String.
     @inlinable
     public func toString() -> String {
-        asStringSpan().toString()
+        withCString { cStr in
+            String(cString: cStr)
+        }
     }
 }
 

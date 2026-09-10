@@ -1,4 +1,4 @@
-// Sources/Core/FixedArray.swift
+// Sources/Core/DataStructures/FixedArray.swift
 
 /// An inline dynamic array with a maximum capacity fixed at compile time.
 /// Storage is allocated 100% inline (on the stack or inside enclosing structs); zero heap allocation.
@@ -93,7 +93,7 @@ public struct FixedArray<Element, let Capacity: Int>: ~Copyable {
 
     /// Executes a closure with a borrowed read-only Span over the active elements.
     @inlinable
-    public func withSpan<R>(_ body: (Span<Element>) throws -> R) rethrows -> R {
+    public borrowing func withSpan<R>(_ body: (Span<Element>) throws -> R) rethrows -> R {
         let activeSpan = storage.span.extracting(0..<_count)
         return try body(activeSpan)
     }

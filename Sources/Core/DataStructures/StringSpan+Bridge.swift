@@ -1,4 +1,4 @@
-// Sources/Core/StringSpan+Bridge.swift
+// Sources/Core/DataStructures/StringSpan+Bridge.swift
 
 extension Span where Element == UInt8 {
     /// Zero-copy projection from a byte Span to a StringSpan.
@@ -10,11 +10,12 @@ extension Span where Element == UInt8 {
 }
 
 extension FixedArray where Element == UInt8 {
-    /// Zero-copy projection of the active bytes in an inline FixedArray to a StringSpan.
+    /// Borrows the active bytes of an inline FixedArray as a zero-copy StringSpan in a scoped closure.
     @inlinable
-    @_lifetime(borrow self)
-    public func asStringSpan() -> StringSpan {
-        StringSpan(self.asSpan())
+    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+        try withSpan { span in
+            try body(StringSpan(span))
+        }
     }
 }
 
@@ -22,11 +23,15 @@ extension String {
     /// Borrows the contiguous UTF-8 storage of this String as a zero-copy StringSpan.
     @inlinable
     public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
-        var str = self
-        return try str.withUTF8 { buf in
-            let span = Span(_unsafeElements: buf)
-            return try body(StringSpan(span))
+        try self.utf8.withContiguousStorageIfAvailable { buf in
+            try body(StringSpan(Span(_unsafeElements: buf)))
         }
+            ?? {
+                var str = self
+                return try str.withUTF8 { buf in
+                    try body(StringSpan(Span(_unsafeElements: buf)))
+                }
+            }()
     }
 }
 

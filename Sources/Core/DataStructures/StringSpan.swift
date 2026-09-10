@@ -1,3 +1,4 @@
+// Sources/Core/DataStructures/StringSpan.swift
 public import CoreCxx
 
 /// A non-escapable, zero-copy borrowed view over UTF-8 encoded bytes.
@@ -37,6 +38,12 @@ public struct StringSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
     @_lifetime(copy self)
     public func asSpan() -> Span<UInt8> {
         bytes
+    }
+
+    /// Borrows the underlying buffer pointer within a scoped closure.
+    @inlinable
+    public func withUnsafeBufferPointer<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R {
+        try bytes.withUnsafeBufferPointer(body)
     }
 
     /// Accesses the byte at the specified index.

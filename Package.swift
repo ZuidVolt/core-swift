@@ -76,6 +76,12 @@ let package = Package(
             path: "Proofs",
             swiftSettings: testSettings
         ),
+        .executableTarget(
+            name: "CoreBenchmarks",
+            dependencies: ["Core"],
+            path: "Benchmarks",
+            swiftSettings: testSettings
+        ),
     ],
     cxxLanguageStandard: .cxx2b
 )

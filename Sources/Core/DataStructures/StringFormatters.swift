@@ -1,4 +1,4 @@
-// Sources/Core/StringFormatters.swift
+// Sources/Core/DataStructures/StringFormatters.swift
 
 /// Freestanding low-level formatting routines with zero dynamic memory allocation.
 /// All formatters are marked `@inlinable` for full compiler optimization and inlining.

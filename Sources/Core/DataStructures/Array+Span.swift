@@ -1,4 +1,4 @@
-// Sources/Core/Array+Span.swift
+// Sources/Core/DataStructures/Array+Span.swift
 
 extension Array {
     /// Executes a closure with a borrowed read-only Span over the array's contiguous storage.
