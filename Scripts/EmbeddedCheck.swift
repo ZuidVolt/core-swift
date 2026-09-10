@@ -198,6 +198,9 @@ let compilationResults = await withTaskGroup(of: UnitCompilationResult.self) { g
                     "-nostdinc++",
                     "-I\(cxxIncludeDir)",
                     "-DCORE_FREESTANDING=1",
+                    "-Wnullability",
+                    "-Wnullability-completeness",
+                    "-Wnullable-to-nonnull-conversion",
                 ]
                 clangArgs += target.flags
                 clangArgs += ["-c", sourcePath, "-o", objPath]

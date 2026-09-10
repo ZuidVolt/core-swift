@@ -1,7 +1,7 @@
 // Sources/CoreCxx/core_pool.cpp
 #include "core_pool.hpp"
 
-void CRPool::init(u8* mem, usize cap, usize block_sz, usize block_aln) noexcept {
+void CRPool::init(u8* _Nullable mem, usize cap, usize block_sz, usize block_aln) noexcept {
     buffer = mem;
     capacity = cap;
     block_size = block_sz;
@@ -50,7 +50,7 @@ void CRPool::init(u8* mem, usize cap, usize block_sz, usize block_aln) noexcept 
     free_list = aligned_start;
 }
 
-void* CRPool::alloc() noexcept {
+void* _Nullable CRPool::alloc() noexcept {
     if (free_list == nullptr) {
         return nullptr;
     }
@@ -61,8 +61,8 @@ void* CRPool::alloc() noexcept {
     return ptr;
 }
 
-void CRPool::dealloc(void* ptr) noexcept {
-    if (ptr == nullptr || !owns(ptr)) {
+void CRPool::dealloc(void* _Nonnull ptr) noexcept {
+    if (!owns(ptr)) {
         return;
     }
 
@@ -77,8 +77,8 @@ void CRPool::reset() noexcept {
     init(buffer, capacity, block_size, block_align);
 }
 
-bool CRPool::owns(const void* ptr) const noexcept {
-    if (ptr == nullptr || buffer == nullptr || actual_block_size == 0) {
+bool CRPool::owns(const void* _Nonnull ptr) const noexcept {
+    if (buffer == nullptr || actual_block_size == 0) {
         return false;
     }
 

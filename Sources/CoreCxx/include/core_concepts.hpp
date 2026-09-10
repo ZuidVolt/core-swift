@@ -23,14 +23,14 @@ concept unsigned_integer = __is_unsigned(T) && !same_as<T, bool>;
 // Allocator interface concept (compile-time duck typing)
 template <typename A>
 concept CoreAllocator = requires(A a, usize size, usize align) {
-    { a.alloc(size, align) } -> same_as<void*>;
+    { a.alloc(size, align) } -> same_as<void* _Nullable>;
     { a.reset() } -> same_as<void>;
 };
 
 // Pool allocator concept with deallocation
 template <typename A>
-concept CorePoolAllocator = requires(A a, void* ptr) {
-    { a.alloc() } -> same_as<void*>;
+concept CorePoolAllocator = requires(A a, void* _Nonnull ptr) {
+    { a.alloc() } -> same_as<void* _Nullable>;
     { a.dealloc(ptr) } -> same_as<void>;
     { a.reset() } -> same_as<void>;
 };

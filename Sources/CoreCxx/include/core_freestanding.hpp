@@ -38,6 +38,9 @@
 #pragma clang diagnostic error "-Wzero-as-null-pointer-constant"
 #pragma clang diagnostic error "-Wformat=2"
 #pragma clang diagnostic error "-Wmissing-noreturn"
+#pragma clang diagnostic error "-Wnullability"
+#pragma clang diagnostic error "-Wnullability-completeness"
+#pragma clang diagnostic error "-Wnullable-to-nonnull-conversion"
 
 // ============================================================================
 // 3. Poisoned Runtime Identifiers
@@ -132,3 +135,19 @@ static_assert(alignof(void*) == 4 || alignof(void*) == 8,
 #define CR_NODISCARD [[nodiscard]]
 #define CR_INLINE __attribute__((always_inline)) inline
 #define CR_NONNULL __attribute__((nonnull))
+
+// ============================================================================
+// 5. Clang Generic Vector Extensions & SIMD Primitives
+// ============================================================================
+
+#if defined(__clang__) || defined(__GNUC__)
+typedef u8 u8x16 __attribute__((vector_size(16)));
+typedef u16 u16x8 __attribute__((vector_size(16)));
+typedef u32 u32x4 __attribute__((vector_size(16)));
+typedef u64 u64x2 __attribute__((vector_size(16)));
+
+typedef i8 i8x16 __attribute__((vector_size(16)));
+typedef i16 i16x8 __attribute__((vector_size(16)));
+typedef i32 i32x4 __attribute__((vector_size(16)));
+typedef i64 i64x2 __attribute__((vector_size(16)));
+#endif

@@ -21,6 +21,9 @@ CompileFlags:
     - -Wdouble-promotion
     - -Wthreadsafe-statics
     - -Wcast-align
+    - -Wnullability
+    - -Wnullability-completeness
+    - -Wnullable-to-nonnull-conversion
 
 Completion:
   HeaderInsertion: Never
