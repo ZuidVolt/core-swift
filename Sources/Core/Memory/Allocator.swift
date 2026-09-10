@@ -71,6 +71,48 @@ public struct Allocator: Copyable {
     ) -> UnsafeMutableRawPointer? {
         proc(context, AllocatorMode.resize.rawValue, newBytes, alignment, pointer, oldBytes)
     }
+
+    /// Global system procedural allocator backed by `UnsafeMutableRawPointer.allocate/deallocate`.
+    public static var system: Self {
+        Self(proc: systemAllocatorProc, context: nil)
+    }
+}
+
+@usableFromInline
+internal func systemAllocatorProc(
+    context: UnsafeMutableRawPointer?,
+    mode: Int32,
+    size: Int,
+    alignment: Int,
+    oldPtr: UnsafeMutableRawPointer?,
+    oldSize: Int
+) -> UnsafeMutableRawPointer? {
+    switch mode {
+    case AllocatorMode.alloc.rawValue:
+        guard size > 0 else { return nil }
+        return UnsafeMutableRawPointer.allocate(byteCount: size, alignment: alignment)
+    case AllocatorMode.free.rawValue:
+        if let ptr = oldPtr {
+            ptr.deallocate()
+        }
+        return nil
+    case AllocatorMode.freeAll.rawValue:
+        return nil
+    case AllocatorMode.resize.rawValue:
+        guard size > 0 else {
+            if let ptr = oldPtr { ptr.deallocate() }
+            return nil
+        }
+        let newPtr = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: alignment)
+        if let old = oldPtr, oldSize > 0 {
+            let copyBytes = min(oldSize, size)
+            newPtr.copyMemory(from: old, byteCount: copyBytes)
+            old.deallocate()
+        }
+        return newPtr
+    default:
+        return nil
+    }
 }
 
 /// Helper to allocate an uninitialized contiguous typed buffer using a raw allocation closure.
