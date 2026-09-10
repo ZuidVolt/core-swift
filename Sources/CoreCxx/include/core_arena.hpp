@@ -7,6 +7,8 @@
 #include "core_platform.hpp"
 #include "core_string_simd.hpp"
 #include "core_pool.hpp"
+#include "core_hash.hpp"
+#include "core_table.hpp"
 
 struct CRArena {
     u8* _Nullable buffer;

@@ -48,6 +48,16 @@ extension Z3BitVector {
     func ugt(_ other: Z3BitVector) -> Z3Bool {
         return context.makeBvUgt(self, other)
     }
+
+    /// Unsigned remainder (`%`).
+    func urem(_ other: Z3BitVector) -> Z3BitVector {
+        return context.makeBvURem(self, other)
+    }
+
+    /// Unsigned remainder operator (`%`).
+    static func % (lhs: Z3BitVector, rhs: Z3BitVector) -> Z3BitVector {
+        return lhs.context.makeBvURem(lhs, rhs)
+    }
 }
 
 extension Z3Solver {
