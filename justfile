@@ -5,7 +5,7 @@ EXE_NAME := "CoreBenchmarks"
 REMOVE_SWIFT_FRONTEND_LOGS := "2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'"
 
 run *args:
-    swift run {{ EXE_NAME }} -c release -Xswiftc -g {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    swift run -c release -Xswiftc -g {{ EXE_NAME }} {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 build *args:
     swift build {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}

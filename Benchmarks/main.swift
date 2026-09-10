@@ -40,6 +40,15 @@ struct StopWatch {
         let nanos = end.uptimeNanoseconds - start.uptimeNanoseconds
         return Double(nanos) / 1_000_000.0
     }
+    func elapsedUs() -> Double {
+        let end = DispatchTime.now()
+        let nanos = end.uptimeNanoseconds - start.uptimeNanoseconds
+        return Double(nanos) / 1_000.0
+    }
+    func elapsedNanos() -> UInt64 {
+        let end = DispatchTime.now()
+        return end.uptimeNanoseconds - start.uptimeNanoseconds
+    }
 }
 
 print("================================================================")
@@ -286,6 +295,197 @@ print(
 print(String(format: "    Throughput: %.2f M ops/sec", Double(totalOps) / parallelMs / 1000.0))
 print("    Parallel Checksum: \(parallelChecksum)")
 print("    Final resident memory: \(finalMem) KiB (delta: \(finalMem - initialMem) KiB)")
+
+// ============================================================================
+// 5. JSON Parsing & Key Lookup: Foundation vs MicroJSONReader
+// ============================================================================
+print("\n[5] JSON Parser Performance: MicroJSONReader vs Foundation (JSONSerialization)...")
+
+@inline(never)
+func blackHole<T>(_ value: T) {
+    _ = value
+}
+
+func measureMedian(runs: Int, iterations: Int, operation: () -> Void) -> Double {
+    var runTimesUs: [Double] = []
+    runTimesUs.reserveCapacity(runs)
+    for _ in 0..<runs {
+        let timer = StopWatch()
+        for _ in 0..<iterations {
+            operation()
+        }
+        let us = timer.elapsedUs() / Double(iterations)
+        runTimesUs.append(us)
+    }
+    runTimesUs.sort()
+    let mid = runTimesUs.count / 2
+    if runTimesUs.count % 2 == 0 {
+        return (runTimesUs[mid - 1] + runTimesUs[mid]) / 2.0
+    }
+    return runTimesUs[mid]
+}
+
+func formatLatency(_ us: Double) -> String {
+    if us < 1.0 {
+        return String(format: "%.1f ns", us * 1000.0)
+    } else if us >= 1000.0 {
+        return String(format: "%.2f ms", us / 1000.0)
+    } else {
+        return String(format: "%.2f µs", us)
+    }
+}
+
+func formatOpsSec(_ us: Double) -> String {
+    guard us > 0 else { return "N/A" }
+    let ops = 1_000_000.0 / us
+    if ops >= 1_000_000.0 {
+        return String(format: "%.1f M ops/s", ops / 1_000_000.0)
+    } else if ops >= 1_000.0 {
+        return String(format: "%.1f K ops/s", ops / 1000.0)
+    } else {
+        return String(format: "%.1f ops/s", ops)
+    }
+}
+
+func formatThroughput(byteCount: Int, us: Double) -> String {
+    guard us > 0 else { return "N/A" }
+    let mbPerSec = (Double(byteCount) / (1024.0 * 1024.0)) / (us / 1_000_000.0)
+    if mbPerSec >= 1000.0 {
+        return String(format: "%.2f GB/s", mbPerSec / 1024.0)
+    } else {
+        return String(format: "%.1f MB/s", mbPerSec)
+    }
+}
+
+func generateLargeJSON(itemCount: Int) -> (json: String, targetKey: String) {
+    var s = "{\n"
+    s.reserveCapacity(itemCount * 70 + 64)
+    for i in 0..<itemCount {
+        s += "  \"sensor_\(i)\": {\"val\": \(i), \"active\": true, \"cal\": 1.05},\n"
+    }
+    s += "  \"target_reading\": 987654321\n}"
+    return (s, "target_reading")
+}
+
+let runCount = 7
+print("    Evaluating median latency across \(runCount) independent runs per benchmark.")
+
+// Dataset 1: Tiny JSON (~69 B)
+let tinyJSON = "{\"id\":1001,\"device\":\"rp2350\",\"temp\":24.5,\"active\":true,\"status\":\"ok\"}"
+let tinyKey = "status"
+let tinyData = Data(tinyJSON.utf8)
+let tinyIters = 20_000
+
+// Dataset 2: Small JSON (~600 B)
+let smallJSON = """
+    {
+      "timestamp": 1725969123,
+      "node_id": "sensor-edge-049",
+      "firmware": "v2.4.1-freestanding",
+      "battery_mv": 3280,
+      "network": {
+        "ssid": "EmbeddedNet",
+        "rssi": -62,
+        "channel": 6,
+        "ip": "192.168.1.104"
+      },
+      "telemetry": {
+        "temperature_c": 21.84,
+        "humidity_pct": 54.2,
+        "pressure_hpa": 1013.25,
+        "gas_resistance_ohms": 48210
+      },
+      "alerts": [
+        {"level": "info", "code": 100, "msg": "boot completed"},
+        {"level": "warning", "code": 204, "msg": "channel congested"}
+      ],
+      "sampling_hz": 100,
+      "target_duty_cycle": 0.85,
+      "status": "nominal"
+    }
+    """
+let smallKey = "status"
+let smallData = Data(smallJSON.utf8)
+let smallIters = 5_000
+
+// Dataset 3: Large Generated JSON (~135 KB, 2000 sensor records)
+let (largeJSON, largeKey) = generateLargeJSON(itemCount: 2000)
+let largeData = Data(largeJSON.utf8)
+let largeIters = 30
+
+struct BenchmarkDataset {
+    let name: String
+    let json: String
+    let data: Data
+    let targetKey: String
+    let iterations: Int
+}
+
+let datasets: [BenchmarkDataset] = [
+    BenchmarkDataset(name: "Tiny JSON", json: tinyJSON, data: tinyData, targetKey: tinyKey, iterations: tinyIters),
+    BenchmarkDataset(name: "Small JSON", json: smallJSON, data: smallData, targetKey: smallKey, iterations: smallIters),
+    BenchmarkDataset(
+        name: "Large Generated JSON", json: largeJSON, data: largeData, targetKey: largeKey, iterations: largeIters),
+]
+
+for ds in datasets {
+    let byteCount = ds.json.utf8.count
+    let sizeStr = byteCount >= 1024 ? String(format: "%.1f KB", Double(byteCount) / 1024.0) : "\(byteCount) B"
+    print("\n    --- Dataset: \(ds.name) (\(sizeStr), \(ds.iterations) iters/run) ---")
+
+    // Benchmark A: Selective Key Extraction
+    let fndFindUs = measureMedian(runs: runCount, iterations: ds.iterations) {
+        if let dict = try? JSONSerialization.jsonObject(with: ds.data, options: []) as? [String: Any] {
+            blackHole(dict[ds.targetKey] != nil)
+        }
+    }
+
+    let microFindUs = measureMedian(runs: runCount, iterations: ds.iterations) {
+        ds.json.withStringSpan { span in
+            blackHole(span.jsonFind(ds.targetKey) != nil)
+        }
+    }
+
+    let findSpeedup = fndFindUs / microFindUs
+    print(String(format: "      Key Lookup [\"%@\"]:", ds.targetKey))
+    print(
+        String(
+            format: "        Foundation JSONSerialization: median %@ (%@)", formatLatency(fndFindUs),
+            formatOpsSec(fndFindUs)))
+    print(
+        String(
+            format: "        MicroJSONReader jsonFind:     median %@ (%@)  --> %.1fx faster",
+            formatLatency(microFindUs), formatOpsSec(microFindUs), findSpeedup))
+
+    // Benchmark B: Full Document Parsing / Traversal
+    let fndParseUs = measureMedian(runs: runCount, iterations: ds.iterations) {
+        if let obj = try? JSONSerialization.jsonObject(with: ds.data, options: []) {
+            blackHole(obj)
+        }
+    }
+
+    let microParseUs = measureMedian(runs: runCount, iterations: ds.iterations) {
+        ds.json.withStringSpan { span in
+            var reader = MicroJSONReader(span)
+            var count = 0
+            while let field = reader.nextField() {
+                count &+= field.key.count
+            }
+            blackHole(count)
+        }
+    }
+
+    let parseSpeedup = fndParseUs / microParseUs
+    print("      Full Parse / Traversal:")
+    print(
+        String(
+            format: "        Foundation JSONSerialization: median %@ (%@)", formatLatency(fndParseUs),
+            formatThroughput(byteCount: byteCount, us: fndParseUs)))
+    print(
+        String(
+            format: "        MicroJSONReader streaming:    median %@ (%@)  --> %.1fx faster",
+            formatLatency(microParseUs), formatThroughput(byteCount: byteCount, us: microParseUs), parseSpeedup))
+}
 
 print("\n================================================================")
 print("✔ All benchmark suites and safety invariants completed cleanly!")
