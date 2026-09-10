@@ -4,11 +4,11 @@ EXE_NAME := "CoreBenchmarks"
 
 REMOVE_SWIFT_FRONTEND_LOGS := "2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'"
 
-run:
-    swift run {{ EXE_NAME }} -c release -Xswiftc -g {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+run *args:
+    swift run {{ EXE_NAME }} -c release -Xswiftc -g {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
-build:
-    swift build {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+build *args:
+    swift build {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 format:
     swift-format -r -p {{ SOURCE }} --in-place
@@ -63,14 +63,14 @@ check-cxx-embedded:
     fi
     "$BIN"
 
-test:
-    swift test --test-product CoreTests --quiet {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+test *args:
+    swift test --test-product CoreTests --quiet {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
-test-release:
-    swift test -c release --test-product CoreTests --quiet  {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+test-release *args:
+    swift test -c release --test-product CoreTests --quiet {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
-prove:
-   swift test --test-product Proofs --quiet  {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+prove *args:
+   swift test --test-product Proofs --quiet {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 test-all: test prove
 
