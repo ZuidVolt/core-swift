@@ -294,6 +294,27 @@ extension StringSpan: Equatable {
             }
         }
     }
+
+    /// Compares a borrowed StringSpan with a StaticString literal without heap allocations.
+    @inlinable
+    public static func == (lhs: StringSpan, rhs: StaticString) -> Bool {
+        if lhs.count != rhs.utf8CodeUnitCount {
+            return false
+        }
+        if lhs.isEmpty {
+            return true
+        }
+        return lhs.withUnsafeBufferPointer { b1 in
+            guard let p1 = b1.baseAddress else { return false }
+            return core_simd_memcmp(p1, rhs.utf8Start, UInt(lhs.count)) == 0
+        }
+    }
+
+    /// Compares a StaticString literal with a borrowed StringSpan without heap allocations.
+    @inlinable
+    public static func == (lhs: StaticString, rhs: StringSpan) -> Bool {
+        rhs == lhs
+    }
 }
 
 extension StringSpan: Comparable {
@@ -329,6 +350,84 @@ extension StringSpan {
         bytes.withUnsafeBufferPointer { buf in
             String(decoding: buf, as: UTF8.self)
         }
+    }
+}
+
+// ============================================================================
+// Numeric & Boolean Parsing
+// ============================================================================
+
+extension StringSpan {
+    /// Parses the view as a 64-bit signed integer with overflow checking.
+    @inlinable
+    public func toInt64() -> Int64? {
+        withUnsafeBufferPointer { buf in
+            guard let ptr = buf.baseAddress else {
+                return nil
+            }
+            var val: Int64 = 0
+            let ok = core_json_parse_i64(
+                UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
+                UInt(buf.count),
+                &val
+            )
+            return ok ? val : nil
+        }
+    }
+
+    /// Parses the view as a platform Int with overflow checking.
+    @inlinable
+    public func toInt() -> Int? {
+        guard let val = toInt64() else {
+            return nil
+        }
+        return Int(exactly: val)
+    }
+
+    /// Parses the view as a 64-bit unsigned integer with overflow checking.
+    @inlinable
+    public func toUInt64() -> UInt64? {
+        withUnsafeBufferPointer { buf in
+            guard let ptr = buf.baseAddress else {
+                return nil
+            }
+            var val: UInt64 = 0
+            let ok = core_json_parse_u64(
+                UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
+                UInt(buf.count),
+                &val
+            )
+            return ok ? val : nil
+        }
+    }
+
+    /// Parses the view as a double-precision floating point number.
+    @inlinable
+    public func toDouble() -> Double? {
+        withUnsafeBufferPointer { buf in
+            guard let ptr = buf.baseAddress else {
+                return nil
+            }
+            var val: Double = 0.0
+            let ok = core_json_parse_double(
+                UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
+                UInt(buf.count),
+                &val
+            )
+            return ok ? val : nil
+        }
+    }
+
+    /// Parses boolean literals (`true` or `false`).
+    @inlinable
+    public func toBool() -> Bool? {
+        if self == "true" {
+            return true
+        }
+        if self == "false" {
+            return false
+        }
+        return nil
     }
 }
 

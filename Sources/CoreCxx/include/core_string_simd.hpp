@@ -12,6 +12,35 @@ extern "C" {
 typedef struct core_string_view {
     const char* _Nullable data;
     usize length;
+
+#ifdef __cplusplus
+    constexpr core_string_view() noexcept : data(nullptr), length(0) {}
+    constexpr core_string_view(const char* _Nullable d, usize l) noexcept : data(d), length(l) {}
+
+    constexpr const char* _Nullable data_ptr() const noexcept { return data; }
+    constexpr usize size() const noexcept { return length; }
+    constexpr bool empty() const noexcept { return length == 0; }
+
+    constexpr char operator[](usize idx) const noexcept { return data[idx]; }
+
+    constexpr bool operator==(const core_string_view& other) const noexcept {
+        if (length != other.length) {
+            return false;
+        }
+        if (data == other.data) {
+            return true;
+        }
+        if (data == nullptr || other.data == nullptr) {
+            return false;
+        }
+        for (usize i = 0; i < length; ++i) {
+            if (data[i] != other.data[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+#endif
 } core_string_view;
 
 /// Finds the first index of `needle` in `data` within `len` bytes.
