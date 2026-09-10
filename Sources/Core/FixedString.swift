@@ -1,0 +1,332 @@
+// Sources/Core/FixedString.swift
+
+/// An inline, stack-allocated string buffer with compile-time fixed storage capacity.
+/// Zero heap allocations, full value semantics (Copyable, Sendable), and conforming to `TextOutputStream`.
+/// Always maintains an implicit null terminator at index `count` for O(1) zero-copy C string interop.
+public struct FixedString<let Capacity: Int>: Copyable, Sendable {
+    @usableFromInline
+    internal var storage: InlineArray<Capacity, UInt8>
+
+    @usableFromInline
+    internal var _count: Int
+
+    /// Initializes an empty FixedString.
+    @inlinable
+    public init() {
+        self.storage = InlineArray(repeating: 0)
+        self._count = 0
+    }
+
+    /// Initializes a FixedString by copying the contents of a `StringSpan`.
+    /// Traps if `span.count` exceeds usable capacity.
+    @inlinable
+    public init(_ span: StringSpan) {
+        precondition(span.count <= max(Capacity - 1, 0), "StringSpan exceeds FixedString capacity")
+        self.storage = InlineArray(repeating: 0)
+        self._count = span.count
+        for i in 0..<span.count {
+            self.storage[i] = span[i]
+        }
+        if Capacity > 0 {
+            self.storage[_count] = 0
+        }
+    }
+
+    /// Initializes a FixedString by copying the contents of a Swift `String`.
+    /// Traps if `string.utf8.count` exceeds usable capacity.
+    @inlinable
+    public init(_ string: String) {
+        precondition(string.utf8.count <= max(Capacity - 1, 0), "String exceeds FixedString capacity")
+        self.storage = InlineArray(repeating: 0)
+        self._count = string.utf8.count
+        var idx = 0
+        for b in string.utf8 {
+            self.storage[idx] = b
+            idx += 1
+        }
+        if Capacity > 0 {
+            self.storage[_count] = 0
+        }
+    }
+
+    /// Number of active UTF-8 bytes currently stored.
+    @inlinable
+    public var count: Int {
+        _count
+    }
+
+    /// Maximum number of UTF-8 characters this FixedString can hold (Capacity - 1 reserved for null terminator).
+    @inlinable
+    public var capacity: Int {
+        max(Capacity - 1, 0)
+    }
+
+    /// Total raw bytes allocated inline (including the null terminator slot).
+    @inlinable
+    public var totalStorageBytes: Int {
+        Capacity
+    }
+
+    /// Number of additional bytes that can be appended before reaching capacity.
+    @inlinable
+    public var remainingCapacity: Int {
+        capacity - _count
+    }
+
+    /// Whether the string contains zero characters.
+    @inlinable
+    public var isEmpty: Bool {
+        _count == 0
+    }
+
+    /// Whether the string has reached its maximum usable capacity.
+    @inlinable
+    public var isFull: Bool {
+        _count >= capacity
+    }
+
+    /// Appends a single byte. Traps if capacity is exceeded.
+    @inlinable
+    public mutating func append(_ byte: UInt8) {
+        precondition(_count < capacity, "FixedString capacity exceeded")
+        storage[_count] = byte
+        _count += 1
+        storage[_count] = 0
+    }
+
+    /// Attempts to append a single byte, returning `false` if capacity is exceeded.
+    @inlinable
+    public mutating func tryAppend(_ byte: UInt8) -> Bool {
+        guard _count < capacity else { return false }
+        storage[_count] = byte
+        _count += 1
+        storage[_count] = 0
+        return true
+    }
+
+    /// Appends a `StringSpan`. Traps if the combined length exceeds capacity.
+    @inlinable
+    public mutating func writeString(_ span: StringSpan) {
+        precondition(_count + span.count <= capacity, "FixedString capacity exceeded")
+        for i in 0..<span.count {
+            storage[_count + i] = span[i]
+        }
+        _count += span.count
+        storage[_count] = 0
+    }
+
+    /// Attempts to append a `StringSpan`, returning `false` if capacity is exceeded.
+    @inlinable
+    public mutating func tryWriteString(_ span: StringSpan) -> Bool {
+        guard _count + span.count <= capacity else { return false }
+        for i in 0..<span.count {
+            storage[_count + i] = span[i]
+        }
+        _count += span.count
+        storage[_count] = 0
+        return true
+    }
+
+    /// Appends the UTF-8 bytes of the given Swift `String`.
+    @inlinable
+    public mutating func writeString(_ string: String) {
+        write(string)
+    }
+
+    /// Attempts to append the UTF-8 bytes of the given Swift `String`, returning `false` if capacity is exceeded.
+    @inlinable
+    public mutating func tryWriteString(_ string: String) -> Bool {
+        guard _count + string.utf8.count <= capacity else { return false }
+        for b in string.utf8 {
+            storage[_count] = b
+            _count += 1
+        }
+        storage[_count] = 0
+        return true
+    }
+
+    /// Appends a formatted signed integer.
+    @inlinable
+    public mutating func writeInt(_ value: Int64, radix: Int = 10, uppercase: Bool = false) {
+        formatInt64(value, radix: radix, uppercase: uppercase) { byte in
+            append(byte)
+        }
+    }
+
+    /// Appends a formatted unsigned integer.
+    @inlinable
+    public mutating func writeUInt(_ value: UInt64, radix: Int = 10, uppercase: Bool = false) {
+        formatUInt64(value, radix: radix, uppercase: uppercase) { byte in
+            append(byte)
+        }
+    }
+
+    /// Appends a formatted hexadecimal integer.
+    @inlinable
+    public mutating func writeHex(_ value: UInt64, prefix: Bool = false, uppercase: Bool = false) {
+        formatHex(value, prefix: prefix, uppercase: uppercase) { byte in
+            append(byte)
+        }
+    }
+
+    /// Appends a boolean literal (`true` or `false`).
+    @inlinable
+    public mutating func writeBool(_ value: Bool) {
+        formatBool(value) { byte in
+            append(byte)
+        }
+    }
+
+    /// Appends a Unicode scalar as UTF-8 bytes.
+    @inlinable
+    public mutating func writeRune(_ scalar: Unicode.Scalar) {
+        formatRune(scalar) { byte in
+            append(byte)
+        }
+    }
+
+    /// Appends a quoted and escaped string representation.
+    @inlinable
+    public mutating func writeQuotedString(_ span: StringSpan) {
+        formatQuotedString(span) { byte in
+            append(byte)
+        }
+    }
+
+    /// Resets the string to empty.
+    @inlinable
+    public mutating func clear() {
+        _count = 0
+        if Capacity > 0 {
+            storage[0] = 0
+        }
+    }
+
+    /// Resets the string to empty (alias for clear).
+    @inlinable
+    public mutating func removeAll() {
+        clear()
+    }
+
+    /// Removes and returns the last byte, or `nil` if empty.
+    @inlinable
+    public mutating func popLast() -> UInt8? {
+        guard _count > 0 else { return nil }
+        _count -= 1
+        let val = storage[_count]
+        storage[_count] = 0
+        return val
+    }
+
+    /// Accesses the byte at the specified index.
+    @inlinable
+    public subscript(index: Int) -> UInt8 {
+        precondition(index >= 0 && index < _count, "FixedString index out of bounds")
+        return storage[index]
+    }
+
+    /// Slices a sub-view over the specified byte range as a non-escapable `StringSpan`.
+    @inlinable
+    @_lifetime(borrow self)
+    public subscript(range: Range<Int>) -> StringSpan {
+        precondition(
+            range.lowerBound >= 0 && range.upperBound <= _count,
+            "FixedString range out of bounds"
+        )
+        return StringSpan(storage.span.extracting(range))
+    }
+
+    /// Lends a non-escapable `StringSpan` over the active bytes tied to self's lifetime.
+    @inlinable
+    @_lifetime(borrow self)
+    public func asStringSpan() -> StringSpan {
+        StringSpan(storage.span.extracting(0..<_count))
+    }
+
+    /// Lends a raw non-escapable `Span<UInt8>` over the active bytes.
+    @inlinable
+    @_lifetime(borrow self)
+    public func asSpan() -> Span<UInt8> {
+        storage.span.extracting(0..<_count)
+    }
+
+    /// Provides access to the null-terminated C string pointer without any dynamic allocation.
+    @inlinable
+    public func withCString<R>(_ body: (UnsafePointer<CChar>) throws -> R) rethrows -> R {
+        try storage.span.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else {
+                return try "".withCString(body)
+            }
+            return try body(UnsafeRawPointer(base).assumingMemoryBound(to: CChar.self))
+        }
+    }
+}
+
+extension FixedString: TextOutputStream {
+    /// Appends the UTF-8 bytes of the given string. Traps if capacity is exceeded.
+    @inlinable
+    public mutating func write(_ string: String) {
+        precondition(_count + string.utf8.count <= capacity, "FixedString capacity exceeded")
+        for b in string.utf8 {
+            storage[_count] = b
+            _count += 1
+        }
+        storage[_count] = 0
+    }
+}
+
+extension FixedString: ExpressibleByStringLiteral {
+    /// Creates a FixedString from a string literal. Traps if the literal exceeds capacity.
+    @inlinable
+    public init(stringLiteral value: StaticString) {
+        precondition(
+            value.utf8CodeUnitCount <= max(Capacity - 1, 0),
+            "String literal exceeds FixedString capacity"
+        )
+        self.storage = InlineArray(repeating: 0)
+        self._count = value.utf8CodeUnitCount
+        if _count > 0 {
+            let src = value.utf8Start
+            for i in 0..<_count {
+                self.storage[i] = src[i]
+            }
+        }
+        if Capacity > 0 {
+            self.storage[_count] = 0
+        }
+    }
+}
+
+extension FixedString: CustomStringConvertible {
+    @inlinable
+    public var description: String {
+        toString()
+    }
+
+    /// Converts this FixedString to a standard heap-allocated Swift String.
+    @inlinable
+    public func toString() -> String {
+        asStringSpan().toString()
+    }
+}
+
+extension FixedString: Equatable {
+    @inlinable
+    public static func == (lhs: FixedString<Capacity>, rhs: FixedString<Capacity>) -> Bool {
+        lhs.asStringSpan() == rhs.asStringSpan()
+    }
+}
+
+extension FixedString: Comparable {
+    @inlinable
+    public static func < (lhs: FixedString<Capacity>, rhs: FixedString<Capacity>) -> Bool {
+        lhs.asStringSpan() < rhs.asStringSpan()
+    }
+}
+
+extension FixedString: Hashable {
+    @inlinable
+    public func hash(into hasher: inout Hasher) {
+        asStringSpan().hash(into: &hasher)
+    }
+}
