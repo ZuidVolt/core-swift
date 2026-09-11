@@ -376,7 +376,7 @@ struct FixedArrayTests {
     @Test("FixedArray dynamic growth and indexing")
     func testDynamicGrowthAndIndexing() {
         var arena = Arena(capacity: 8192)
-        var array = FixedArray<Int>(in: &arena, capacity: 2)
+        var array = FixedList<Int>(in: &arena, capacity: 2)
 
         let count0 = array.count
         let cap0 = array.capacity
@@ -406,7 +406,7 @@ struct FixedArrayTests {
     @Test("FixedArray span views and in-place mutation")
     func testSpanViews() {
         var arena = Arena(capacity: 4096)
-        var array = FixedArray<Int>(in: &arena, capacity: 4)
+        var array = FixedList<Int>(in: &arena, capacity: 4)
         array.append(10)
         array.append(20)
 
@@ -425,10 +425,10 @@ struct FixedArrayTests {
 
     @Test("Model-based dynamic growth property against shadow array")
     func testFixedArrayStateMachineProperty() async {
-        let opsGen = Gen<[FixedArrayOp]>.fixedArrayOps(count: 15...60, maxIndex: 32, valueRange: -1000...1000)
+        let opsGen = Gen<[FixedListOp]>.fixedListOps(count: 15...60, maxIndex: 32, valueRange: -1000...1000)
         await propertyCheck(input: opsGen) { ops in
             var arena = Arena(capacity: 64 * 1024)
-            var array = FixedArray<Int>(in: &arena, capacity: 2)
+            var array = FixedList<Int>(in: &arena, capacity: 2)
             var shadow: [Int] = []
 
             for op in ops {
@@ -481,7 +481,7 @@ struct FixedArrayTests {
     #if !Embedded
         @Test("FixedArray with default system allocator")
         func testFixedArraySystemAllocator() {
-            var array = FixedArray<Int>(capacity: 8)
+            var array = FixedList<Int>(capacity: 8)
             array.append(100)
             array.append(200)
             let count = array.count

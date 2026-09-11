@@ -19,8 +19,18 @@ extension InlineList where Element == UInt8 {
     }
 }
 
-extension FixedArray where Element == UInt8 {
-    /// Borrows the active bytes of an allocated FixedArray as a zero-copy StringSpan in a scoped closure.
+extension FixedList where Element == UInt8 {
+    /// Borrows the active bytes of an allocated FixedList as a zero-copy StringSpan in a scoped closure.
+    @inlinable
+    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+        try withSpan { span in
+            try body(StringSpan(span))
+        }
+    }
+}
+
+extension List where Element == UInt8 {
+    /// Borrows the active bytes of an allocated List as a zero-copy StringSpan in a scoped closure.
     @inlinable
     public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
         try withSpan { span in

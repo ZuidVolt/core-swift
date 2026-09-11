@@ -123,3 +123,72 @@ extension ContiguousArray where Element == UInt8 {
         }
     }
 }
+
+#if !Embedded
+    extension Array where Element: BitwiseCopyable {
+        /// Initializes a Swift `Array` by copying elements from a borrowed `List`.
+        @inlinable
+        public init(_ list: borrowing List<Element>) {
+            self.init()
+            self.reserveCapacity(list.count)
+            list.withSpan { span in
+                span.withUnsafeBufferPointer { buf in
+                    self.append(contentsOf: buf)
+                }
+            }
+        }
+    }
+
+    extension ContiguousArray where Element: BitwiseCopyable {
+        /// Initializes a Swift `ContiguousArray` by copying elements from a borrowed `List`.
+        @inlinable
+        public init(_ list: borrowing List<Element>) {
+            self.init()
+            self.reserveCapacity(list.count)
+            list.withSpan { span in
+                span.withUnsafeBufferPointer { buf in
+                    self.append(contentsOf: buf)
+                }
+            }
+        }
+    }
+#endif
+
+extension List where Element == UInt8 {
+    /// Executes a closure with a borrowed read-only ByteSpan over the list's contiguous storage.
+    @inlinable
+    public func withByteSpan<R>(_ body: (ByteSpan) throws -> R) rethrows -> R {
+        try withSpan { span in
+            try body(ByteSpan(span))
+        }
+    }
+
+    /// Executes a closure with an exclusive mutable ByteSpan over the list's contiguous storage.
+    @inlinable
+    public mutating func withMutableByteSpan<R>(
+        _ body: (inout MutableByteSpan) throws -> R
+    ) rethrows -> R {
+        let active = UnsafeMutableBufferPointer(start: buffer.baseAddress, count: _count)
+        var byteSpan = MutableByteSpan(MutableSpan(_unsafeElements: active))
+        return try body(&byteSpan)
+    }
+
+    /// Executes a closure with a sequential ByteWriter over the list's contiguous storage.
+    @inlinable
+    public mutating func withByteWriter<R>(
+        _ body: (inout ByteWriter) throws -> R
+    ) rethrows -> R {
+        let active = UnsafeMutableBufferPointer(start: buffer.baseAddress, count: _count)
+        var writer = ByteWriter(MutableByteSpan(MutableSpan(_unsafeElements: active)))
+        return try body(&writer)
+    }
+
+    /// Executes a closure with a sequential ByteReader over the list's contiguous storage.
+    @inlinable
+    public func withByteReader<R>(_ body: (inout ByteReader) throws -> R) rethrows -> R {
+        try withByteSpan { span in
+            var reader = ByteReader(span)
+            return try body(&reader)
+        }
+    }
+}
