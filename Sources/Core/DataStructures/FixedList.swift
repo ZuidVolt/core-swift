@@ -3,7 +3,7 @@
 /// A single-allocation, non-growing array backed by an explicit or default procedural `Allocator`.
 /// Allocated once upfront; never reallocates on append (eliminates bump memory leaks in Arenas).
 /// Layout: Move-only (~Copyable), deterministic lifecycle, zero ARC overhead.
-public struct FixedArray<Element: BitwiseCopyable>: ~Copyable {
+public struct FixedList<Element: BitwiseCopyable>: ~Copyable {
     @usableFromInline
     internal var buffer: UnsafeMutableBufferPointer<Element>
 

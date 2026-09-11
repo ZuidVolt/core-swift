@@ -76,13 +76,23 @@ struct MemoryFootprintTests {
         #endif
     }
 
-    @Test("FixedArray heap/arena handle footprint is strictly buffer + count + allocator")
-    func testFixedArrayLayout() {
+    @Test("FixedList heap/arena handle footprint is strictly buffer + count + allocator")
+    func testFixedListLayout() {
         #if arch(arm64) || arch(x86_64)
-            // FixedArray<Int64>: UnsafeMutableBufferPointer (16) + count (8) + Allocator (16) = 40 bytes
-            #expect(MemoryLayout<FixedArray<Int64>>.size == 40)
-            #expect(MemoryLayout<FixedArray<Int64>>.stride == 40)
-            #expect(MemoryLayout<FixedArray<Int64>>.alignment == 8)
+            // FixedList<Int64>: UnsafeMutableBufferPointer (16) + count (8) + Allocator (16) = 40 bytes
+            #expect(MemoryLayout<FixedList<Int64>>.size == 40)
+            #expect(MemoryLayout<FixedList<Int64>>.stride == 40)
+            #expect(MemoryLayout<FixedList<Int64>>.alignment == 8)
+        #endif
+    }
+
+    @Test("List dynamic heap/arena handle footprint is strictly buffer + count + allocator")
+    func testListLayout() {
+        #if arch(arm64) || arch(x86_64)
+            // List<Int64>: UnsafeMutableBufferPointer (16) + count (8) + Allocator (16) = 40 bytes
+            #expect(MemoryLayout<List<Int64>>.size == 40)
+            #expect(MemoryLayout<List<Int64>>.stride == 40)
+            #expect(MemoryLayout<List<Int64>>.alignment == 8)
         #endif
     }
 

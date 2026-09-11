@@ -5,12 +5,12 @@
 /// Strictly move-only (~Copyable) to ensure exclusive ownership over its arena buffer.
 public struct StringBuilder: ~Copyable {
     @usableFromInline
-    internal var storage: FixedArray<UInt8>
+    internal var storage: FixedList<UInt8>
 
     /// Initializes a StringBuilder allocated within the provided Arena.
     @inlinable
     public init(in arena: UnsafeMutablePointer<Arena>, initialCapacity: Int = 32) {
-        self.storage = FixedArray<UInt8>(in: arena, initialCapacity: initialCapacity)
+        self.storage = FixedList<UInt8>(in: arena, initialCapacity: initialCapacity)
     }
 
     /// Number of active UTF-8 bytes currently in the builder.

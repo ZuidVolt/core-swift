@@ -9,12 +9,25 @@ enum InlineListOp: Sendable, Equatable {
     case removeAll
 }
 
-enum FixedArrayOp: Sendable, Equatable {
+enum FixedListOp: Sendable, Equatable {
     case append(Int)
     case tryAppend(Int)
     case popLast
     case update(index: Int, value: Int)
     case removeAll
+}
+
+enum ListOp: Sendable, Equatable {
+    case append(Int)
+    case insert(index: Int, value: Int)
+    case remove(index: Int)
+    case swapRemove(index: Int)
+    case popLast
+    case update(index: Int, value: Int)
+    case swapAt(i: Int, j: Int)
+    case reserveCapacity(Int)
+    case shrinkToFit
+    case removeAll(keepingCapacity: Bool)
 }
 
 struct AllocationRequest: Sendable, Equatable {
@@ -68,12 +81,12 @@ extension Gen where Value == [InlineListOp] {
     }
 }
 
-extension Gen where Value == FixedArrayOp {
+extension Gen where Value == FixedListOp {
     /// Produces a generator of single FixedArray operations with bounded indices and values.
-    static func fixedArrayOp(
+    static func fixedListOp(
         maxIndex: Int = 32,
         valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<FixedArrayOp, Shrink.None<FixedArrayOp>> {
+    ) -> Generator<FixedListOp, Shrink.None<FixedListOp>> {
         Generator { rng in
             let kind = Int.random(in: 0...4, using: &rng)
             let val = Int.random(in: valueRange, using: &rng)
@@ -92,26 +105,18 @@ extension Gen where Value == FixedArrayOp {
             }
         }
     }
-
-    /// Legacy alias for arena array generator
-    static func arenaArrayOp(
-        maxIndex: Int = 32,
-        valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<FixedArrayOp, Shrink.None<FixedArrayOp>> {
-        fixedArrayOp(maxIndex: maxIndex, valueRange: valueRange)
-    }
 }
 
-extension Gen where Value == [FixedArrayOp] {
+extension Gen where Value == [FixedListOp] {
     /// Produces a generator of sequences of FixedArray operations.
-    static func fixedArrayOps(
+    static func fixedListOps(
         count: ClosedRange<Int> = 1...50,
         maxIndex: Int = 32,
         valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<[FixedArrayOp], Shrink.None<[FixedArrayOp]>> {
+    ) -> Generator<[FixedListOp], Shrink.None<[FixedListOp]>> {
         Generator { rng in
             let n = Int.random(in: count, using: &rng)
-            let opGen = Gen<FixedArrayOp>.fixedArrayOp(maxIndex: maxIndex, valueRange: valueRange)
+            let opGen = Gen<FixedListOp>.fixedListOp(maxIndex: maxIndex, valueRange: valueRange)
             return (0..<n).map { _ in opGen.run(using: &rng) }
         }
     }
@@ -121,8 +126,60 @@ extension Gen where Value == [FixedArrayOp] {
         count: ClosedRange<Int> = 1...50,
         maxIndex: Int = 32,
         valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<[FixedArrayOp], Shrink.None<[FixedArrayOp]>> {
-        fixedArrayOps(count: count, maxIndex: maxIndex, valueRange: valueRange)
+    ) -> Generator<[FixedListOp], Shrink.None<[FixedListOp]>> {
+        fixedListOps(count: count, maxIndex: maxIndex, valueRange: valueRange)
+    }
+}
+
+extension Gen where Value == ListOp {
+    /// Produces a generator of single List operations.
+    static func listOp(
+        maxIndex: Int = 32,
+        valueRange: ClosedRange<Int> = -1000...1000
+    ) -> Generator<ListOp, Shrink.None<ListOp>> {
+        Generator { rng in
+            let kind = Int.random(in: 0...9, using: &rng)
+            let val = Int.random(in: valueRange, using: &rng)
+            let idx = maxIndex > 0 ? Int.random(in: 0..<maxIndex, using: &rng) : 0
+            switch kind {
+            case 0:
+                return .append(val)
+            case 1:
+                return .insert(index: idx, value: val)
+            case 2:
+                return .remove(index: idx)
+            case 3:
+                return .swapRemove(index: idx)
+            case 4:
+                return .popLast
+            case 5:
+                return .update(index: idx, value: val)
+            case 6:
+                let j = maxIndex > 0 ? Int.random(in: 0..<maxIndex, using: &rng) : 0
+                return .swapAt(i: idx, j: j)
+            case 7:
+                return .reserveCapacity(Int.random(in: 0...128, using: &rng))
+            case 8:
+                return .shrinkToFit
+            default:
+                return .removeAll(keepingCapacity: Bool.random(using: &rng))
+            }
+        }
+    }
+}
+
+extension Gen where Value == [ListOp] {
+    /// Produces a generator of sequences of List operations.
+    static func listOps(
+        count: ClosedRange<Int> = 1...60,
+        maxIndex: Int = 32,
+        valueRange: ClosedRange<Int> = -1000...1000
+    ) -> Generator<[ListOp], Shrink.None<[ListOp]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let opGen = Gen<ListOp>.listOp(maxIndex: maxIndex, valueRange: valueRange)
+            return (0..<n).map { _ in opGen.run(using: &rng) }
+        }
     }
 }
 
