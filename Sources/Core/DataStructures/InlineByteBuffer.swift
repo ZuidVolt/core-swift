@@ -1,15 +1,15 @@
-// Sources/Core/DataStructures/FixedByteBuffer.swift
+// Sources/Core/DataStructures/InlineByteBuffer.swift
 
 /// An inline, fixed-capacity byte buffer allocated 100% on the stack or in BSS.
 /// Zero dynamic heap allocations. Safe for bare-metal embedded microcontrollers.
-public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
+public struct InlineByteBuffer<let Capacity: Int>: ~Copyable {
     @usableFromInline
     internal var storage: InlineArray<Capacity, UInt8>
 
     @usableFromInline
     internal var _count: Int
 
-    /// Initializes an empty FixedByteBuffer with zero heap allocation.
+    /// Initializes an empty InlineByteBuffer with zero heap allocation.
     @inlinable
     public init() {
         self.storage = InlineArray(repeating: 0)
@@ -49,7 +49,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends a single byte. Traps if capacity is exceeded.
     @inlinable
     public mutating func append(_ byte: UInt8) {
-        precondition(_count < Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count < Capacity, "InlineByteBuffer capacity exceeded")
         storage[_count] = byte
         _count += 1
     }
@@ -66,7 +66,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends all bytes from a borrowed ByteSpan. Traps if capacity is exceeded.
     @inlinable
     public mutating func append(bytes: ByteSpan) {
-        precondition(_count + bytes.count <= Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count + bytes.count <= Capacity, "InlineByteBuffer capacity exceeded")
         if bytes.isEmpty { return }
         let cur = _count
         for i in 0..<bytes.count {
@@ -78,7 +78,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends a 16-bit unsigned integer in Little-Endian format.
     @inlinable
     public mutating func appendUInt16LE(_ value: UInt16) {
-        precondition(_count + 2 <= Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count + 2 <= Capacity, "InlineByteBuffer capacity exceeded")
         let cur = _count
         storage[cur] = UInt8(truncatingIfNeeded: value)
         storage[cur + 1] = UInt8(truncatingIfNeeded: value >> 8)
@@ -88,7 +88,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends a 16-bit unsigned integer in Big-Endian format.
     @inlinable
     public mutating func appendUInt16BE(_ value: UInt16) {
-        precondition(_count + 2 <= Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count + 2 <= Capacity, "InlineByteBuffer capacity exceeded")
         let cur = _count
         storage[cur] = UInt8(truncatingIfNeeded: value >> 8)
         storage[cur + 1] = UInt8(truncatingIfNeeded: value)
@@ -98,7 +98,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends a 32-bit unsigned integer in Little-Endian format.
     @inlinable
     public mutating func appendUInt32LE(_ value: UInt32) {
-        precondition(_count + 4 <= Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count + 4 <= Capacity, "InlineByteBuffer capacity exceeded")
         let cur = _count
         storage[cur] = UInt8(truncatingIfNeeded: value)
         storage[cur + 1] = UInt8(truncatingIfNeeded: value >> 8)
@@ -110,7 +110,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends a 32-bit unsigned integer in Big-Endian format.
     @inlinable
     public mutating func appendUInt32BE(_ value: UInt32) {
-        precondition(_count + 4 <= Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count + 4 <= Capacity, "InlineByteBuffer capacity exceeded")
         let cur = _count
         storage[cur] = UInt8(truncatingIfNeeded: value >> 24)
         storage[cur + 1] = UInt8(truncatingIfNeeded: value >> 16)
@@ -122,7 +122,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends a 64-bit unsigned integer in Little-Endian format.
     @inlinable
     public mutating func appendUInt64LE(_ value: UInt64) {
-        precondition(_count + 8 <= Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count + 8 <= Capacity, "InlineByteBuffer capacity exceeded")
         let cur = _count
         for i in 0..<8 {
             storage[cur + i] = UInt8(truncatingIfNeeded: value >> (i * 8))
@@ -133,7 +133,7 @@ public struct FixedByteBuffer<let Capacity: Int>: ~Copyable {
     /// Appends a 64-bit unsigned integer in Big-Endian format.
     @inlinable
     public mutating func appendUInt64BE(_ value: UInt64) {
-        precondition(_count + 8 <= Capacity, "FixedByteBuffer capacity exceeded")
+        precondition(_count + 8 <= Capacity, "InlineByteBuffer capacity exceeded")
         let cur = _count
         for i in 0..<8 {
             storage[cur + i] = UInt8(truncatingIfNeeded: value >> ((7 - i) * 8))

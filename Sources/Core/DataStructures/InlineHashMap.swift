@@ -3,7 +3,7 @@ public import CoreCxx
 
 /// A fixed-capacity, cache-friendly hash map backed by a freestanding 16-byte SIMD SwissTable engine.
 /// Storage is allocated 100% inline on the stack or enclosing struct via SE-0452 `InlineArray`; zero heap allocation.
-public struct FixedHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable {
+public struct InlineHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable {
     @usableFromInline
     internal var _ctrl: InlineArray<Capacity, UInt8>
 

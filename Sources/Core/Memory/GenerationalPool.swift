@@ -157,7 +157,7 @@ public struct GenerationalPool<Element>: ~Copyable {
 /// An inline generational object pool with a maximum capacity fixed at compile time.
 /// Storage is allocated 100% inline via SE-0452 `InlineArray`; zero heap allocations.
 /// Strictly safe for bare-metal Embedded Swift and microcontrollers.
-public struct FixedGenerationalPool<Element, let Capacity: Int>: ~Copyable {
+public struct InlineGenerationalPool<Element, let Capacity: Int>: ~Copyable {
     @usableFromInline
     internal struct SlotEntry {
         @usableFromInline

@@ -76,6 +76,99 @@ public struct Allocator: Copyable {
     public static var system: Self {
         Self(proc: systemAllocatorProc, context: nil)
     }
+
+    // MARK: - Global & Default Allocator Architecture
+
+    #if !Embedded
+        /// The active default allocator for dynamic memory allocations.
+        ///
+        /// On standard platforms (macOS/Linux), this defaults to `Allocator.system` (libc `malloc`/`free`).
+        ///
+        /// ### Global Allocator Pattern (Zig "Juicy Main" Style)
+        /// In embedded environments or at application startup, set `Allocator.default` once
+        /// during system initialization (e.g., in `main.swift` or your hardware `Reset_Handler`):
+        /// ```swift
+        /// // 1. Allocate a global bump arena or memory pool
+        /// var appArena = Arena(capacity: 64 * 1024)
+        /// Allocator.default = appArena.allocator()
+        ///
+        /// // 2. All collections now allocate from appArena automatically without passing an allocator:
+        /// var buffer = ByteBuffer(capacity: 128)
+        /// var array = FixedArray<Int>(capacity: 16)
+        /// var map = HashMap<Int, Int>(capacity: 32)
+        /// ```
+        ///
+        /// ### File-Private Allocator Pattern
+        /// To scope an allocator to a specific subsystem or file without passing it manually,
+        /// use a file-private convenience extension in that file:
+        /// ```swift
+        /// // In Sensors.swift:
+        /// fileprivate var sensorArena = Arena(capacity: 4096)
+        ///
+        /// fileprivate extension ByteBuffer {
+        ///     init(capacity: Int = 32) {
+        ///         self.init(capacity: capacity, allocator: sensorArena.allocator())
+        ///     }
+        /// }
+        ///
+        /// func readSensorData() {
+        ///     var buf = ByteBuffer() // Automatically allocated in sensorArena!
+        /// }
+        /// ```
+        public static nonisolated(unsafe) var `default`: Allocator = .system
+    #else
+        /// The active default allocator for dynamic memory allocations on embedded platforms.
+        ///
+        /// On embedded platforms, `Allocator.default` begins unconfigured as `Allocator.uninitialized`.
+        /// You must assign an explicit allocator (such as an `Arena` or hardware pool) during device boot:
+        /// ```swift
+        /// // In main.swift:
+        /// var heapArena = Arena(capacity: 32 * 1024)
+        /// Allocator.default = heapArena.allocator()
+        /// ```
+        public static nonisolated(unsafe) var `default`: Allocator = .uninitialized
+    #endif
+
+    /// A sentinel uninitialized allocator that traps if an allocation is attempted before configuration.
+    public static var uninitialized: Self {
+        Self(proc: uninitializedAllocatorProc, context: nil)
+    }
+
+    /// Temporarily overrides `Allocator.default` within the scope of the provided closure.
+    ///
+    /// The previous default allocator is guaranteed to be restored when the closure exits.
+    ///
+    /// ### Scoped Temporary Allocator Pattern (Odin `context.allocator` Style)
+    /// ```swift
+    /// var scratchArena = Arena(capacity: 8192)
+    /// Allocator.withDefault(scratchArena.allocator()) {
+    ///     var tempBuffer = ByteBuffer(capacity: 64) // uses scratchArena!
+    ///     var tempMap = HashMap<Int, Int>()          // uses scratchArena!
+    /// }
+    /// // Allocator.default is automatically restored here
+    /// ```
+    @inlinable
+    public static func withDefault<R>(
+        _ newDefault: Self,
+        _ body: () throws -> R
+    ) rethrows -> R {
+        let previous = Self.default
+        Self.default = newDefault
+        defer { Self.default = previous }
+        return try body()
+    }
+}
+
+@usableFromInline
+internal func uninitializedAllocatorProc(
+    context: UnsafeMutableRawPointer?,
+    mode: Int32,
+    size: Int,
+    alignment: Int,
+    oldPtr: UnsafeMutableRawPointer?,
+    oldSize: Int
+) -> UnsafeMutableRawPointer? {
+    fatalError("Allocator.default was accessed before being configured on an Embedded target")
 }
 
 @usableFromInline

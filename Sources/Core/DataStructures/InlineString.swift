@@ -3,7 +3,7 @@
 /// An inline, stack-allocated string buffer with compile-time fixed storage capacity.
 /// Zero heap allocations, full value semantics (Copyable, Sendable), and conforming to `TextOutputStream`.
 /// Always maintains an implicit null terminator at index `count` for O(1) zero-copy C string interop.
-public struct FixedString<let Capacity: Int>: Copyable, Sendable {
+public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     @usableFromInline
     internal var storage: InlineArray<Capacity, UInt8>
 
@@ -339,7 +339,7 @@ public struct FixedString<let Capacity: Int>: Copyable, Sendable {
     }
 }
 
-extension FixedString: TextOutputStream {
+extension InlineString: TextOutputStream {
     /// Appends the UTF-8 bytes of the given string. Traps if capacity is exceeded.
     @inlinable
     public mutating func write(_ string: String) {
@@ -352,7 +352,7 @@ extension FixedString: TextOutputStream {
     }
 }
 
-extension FixedString: ExpressibleByStringLiteral {
+extension InlineString: ExpressibleByStringLiteral {
     /// Creates a FixedString from a string literal. Traps if the literal exceeds capacity.
     @inlinable
     public init(stringLiteral value: StaticString) {
@@ -374,7 +374,7 @@ extension FixedString: ExpressibleByStringLiteral {
     }
 }
 
-extension FixedString: CustomStringConvertible {
+extension InlineString: CustomStringConvertible {
     @inlinable
     public var description: String {
         toString()
@@ -389,21 +389,21 @@ extension FixedString: CustomStringConvertible {
     }
 }
 
-extension FixedString: Equatable {
+extension InlineString: Equatable {
     @inlinable
-    public static func == (lhs: FixedString<Capacity>, rhs: FixedString<Capacity>) -> Bool {
+    public static func == (lhs: InlineString<Capacity>, rhs: InlineString<Capacity>) -> Bool {
         lhs.asStringSpan() == rhs.asStringSpan()
     }
 }
 
-extension FixedString: Comparable {
+extension InlineString: Comparable {
     @inlinable
-    public static func < (lhs: FixedString<Capacity>, rhs: FixedString<Capacity>) -> Bool {
+    public static func < (lhs: InlineString<Capacity>, rhs: InlineString<Capacity>) -> Bool {
         lhs.asStringSpan() < rhs.asStringSpan()
     }
 }
 
-extension FixedString: Hashable {
+extension InlineString: Hashable {
     @inlinable
     public func hash(into hasher: inout Hasher) {
         asStringSpan().hash(into: &hasher)

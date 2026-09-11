@@ -203,12 +203,12 @@ struct ArenaAdvancedTests {
     }
 }
 
-@Suite("FixedArray Tests")
-struct FixedArrayTests {
+@Suite("InlineVector Tests")
+struct InlineVectorTests {
 
     @Test("Basic inline array initialization and properties")
     func testBasicProperties() {
-        var array = FixedArray<Int, 8>()
+        var array = InlineList<Int, 8>()
         let emptyInitially = array.isEmpty
         let fullInitially = array.isFull
         #expect(emptyInitially)
@@ -230,7 +230,7 @@ struct FixedArrayTests {
 
     @Test("tryAppend handles capacity exhaustion without crashing")
     func testTryAppend() {
-        var array = FixedArray<Int, 3>()
+        var array = InlineList<Int, 3>()
         let r1 = array.tryAppend(1)
         let r2 = array.tryAppend(2)
         let r3 = array.tryAppend(3)
@@ -248,7 +248,7 @@ struct FixedArrayTests {
 
     @Test("popLast removes elements in reverse order")
     func testPopLast() {
-        var array = FixedArray<Int, 4>()
+        var array = InlineList<Int, 4>()
         array.append(100)
         array.append(200)
 
@@ -265,7 +265,7 @@ struct FixedArrayTests {
 
     @Test("Span and MutableSpan views over active elements")
     func testSpanViews() {
-        var array = FixedArray<Int, 8>()
+        var array = InlineList<Int, 8>()
         array.append(1)
         array.append(2)
         array.append(3)
@@ -294,7 +294,7 @@ struct FixedArrayTests {
     func testPushPopProperty() async {
         let valuesGen = Gen.int(in: 1...100)
         await propertyCheck(input: valuesGen, valuesGen) { v1, v2 in
-            var array = FixedArray<Int, 4>()
+            var array = InlineList<Int, 4>()
             array.append(v1)
             array.append(v2)
             #expect(array.count == 2)
@@ -308,10 +308,10 @@ struct FixedArrayTests {
     }
 
     @Test("Model-based state machine property against shadow array")
-    func testFixedArrayStateMachineProperty() async {
-        let opsGen = Gen<[FixedArrayOp]>.fixedArrayOps(count: 10...50, maxIndex: 16, valueRange: -500...500)
+    func testInlineVectorStateMachineProperty() async {
+        let opsGen = Gen<[InlineListOp]>.inlineListOps(count: 10...50, maxIndex: 16, valueRange: -500...500)
         await propertyCheck(input: opsGen) { ops in
-            var array = FixedArray<Int, 16>()
+            var array = InlineList<Int, 16>()
             var shadow: [Int] = []
 
             for op in ops {
@@ -370,42 +370,51 @@ struct FixedArrayTests {
     }
 }
 
-@Suite("ArenaArray Tests")
-struct ArenaArrayTests {
+@Suite("FixedArray Tests")
+struct FixedArrayTests {
 
-    @Test("ArenaArray dynamic growth and indexing")
-    func testDynamicGrowth() {
+    @Test("FixedArray dynamic growth and indexing")
+    func testDynamicGrowthAndIndexing() {
         var arena = Arena(capacity: 8192)
-        var array = ArenaArray<Int>(in: &arena, initialCapacity: 2)
+        var array = FixedArray<Int>(in: &arena, capacity: 2)
 
-        #expect(array.count == 0)
-        #expect(array.capacity == 2)
+        let count0 = array.count
+        let cap0 = array.capacity
+        #expect(count0 == 0)
+        #expect(cap0 == 2)
 
         array.append(1)
         array.append(2)
-        #expect(array.count == 2)
+        let count2 = array.count
+        #expect(count2 == 2)
 
         // Triggers growth
         array.append(3)
-        #expect(array.count == 3)
-        let cap = array.capacity
-        #expect(cap >= 4)
-        #expect(array[0] == 1)
-        #expect(array[1] == 2)
-        #expect(array[2] == 3)
+        let count3 = array.count
+        let cap3 = array.capacity
+        #expect(count3 == 3)
+        #expect(cap3 >= 4)
+
+        let v0 = array[0]
+        let v1 = array[1]
+        let v2 = array[2]
+        #expect(v0 == 1)
+        #expect(v1 == 2)
+        #expect(v2 == 3)
     }
 
-    @Test("ArenaArray span views and in-place mutation")
+    @Test("FixedArray span views and in-place mutation")
     func testSpanViews() {
         var arena = Arena(capacity: 4096)
-        var array = ArenaArray<Int>(in: &arena, initialCapacity: 4)
+        var array = FixedArray<Int>(in: &arena, capacity: 4)
         array.append(10)
         array.append(20)
 
         array.withMutableSpan { s in
             s[0] = 999
         }
-        #expect(array[0] == 999)
+        let v0 = array[0]
+        #expect(v0 == 999)
 
         array.withSpan { s in
             #expect(s.count == 2)
@@ -415,17 +424,21 @@ struct ArenaArrayTests {
     }
 
     @Test("Model-based dynamic growth property against shadow array")
-    func testArenaArrayStateMachineProperty() async {
-        let opsGen = Gen<[ArenaArrayOp]>.arenaArrayOps(count: 15...60, maxIndex: 32, valueRange: -1000...1000)
+    func testFixedArrayStateMachineProperty() async {
+        let opsGen = Gen<[FixedArrayOp]>.fixedArrayOps(count: 15...60, maxIndex: 32, valueRange: -1000...1000)
         await propertyCheck(input: opsGen) { ops in
             var arena = Arena(capacity: 64 * 1024)
-            var array = ArenaArray<Int>(in: &arena, initialCapacity: 2)
+            var array = FixedArray<Int>(in: &arena, capacity: 2)
             var shadow: [Int] = []
 
             for op in ops {
                 switch op {
                 case .append(let val):
                     array.append(val)
+                    shadow.append(val)
+                case .tryAppend(let val):
+                    let didAppend = array.tryAppend(val)
+                    #expect(didAppend)
                     shadow.append(val)
                 case .popLast:
                     let popped = array.popLast()
@@ -451,7 +464,8 @@ struct ArenaArrayTests {
                 #expect(capacity >= shadow.count)
 
                 for i in 0..<shadow.count {
-                    #expect(array[i] == shadow[i])
+                    let elem = array[i]
+                    #expect(elem == shadow[i])
                 }
 
                 array.withSpan { span in
@@ -463,6 +477,21 @@ struct ArenaArrayTests {
             }
         }
     }
+
+    #if !Embedded
+        @Test("FixedArray with default system allocator")
+        func testFixedArraySystemAllocator() {
+            var array = FixedArray<Int>(capacity: 8)
+            array.append(100)
+            array.append(200)
+            let count = array.count
+            let v0 = array[0]
+            let v1 = array[1]
+            #expect(count == 2)
+            #expect(v0 == 100)
+            #expect(v1 == 200)
+        }
+    #endif
 }
 
 @Suite("Array & ContiguousArray Span Bridge Tests")
