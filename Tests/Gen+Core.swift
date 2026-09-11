@@ -1,3 +1,4 @@
+import Core
 import PropertyBased
 
 enum FixedArrayOp: Sendable, Equatable {
@@ -259,4 +260,384 @@ extension Gen where Value == ArbitraryJSONDocument {
         }
     }
 }
+
+// ============================================================================
+// Binary & Wire Protocol Generators
+// ============================================================================
+
+enum ByteBufferOp: Sendable, Equatable {
+    case appendByte(UInt8)
+    case appendBytes([UInt8])
+    case appendUInt16(UInt16, Endianness)
+    case appendUInt32(UInt32, Endianness)
+    case appendUInt64(UInt64, Endianness)
+    case removeAll(keepingCapacity: Bool)
+}
+
+enum FixedByteBufferOp: Sendable, Equatable {
+    case appendByte(UInt8)
+    case tryAppendByte(UInt8)
+    case appendBytes([UInt8])
+    case appendUInt16(UInt16, Endianness)
+    case appendUInt32(UInt32, Endianness)
+    case appendUInt64(UInt64, Endianness)
+    case removeAll
+}
+
+struct ArbitraryBinaryPacket: Sendable, Equatable {
+    let magic: UInt16
+    let version: UInt8
+    let commandId: UInt8
+    let sequence: UInt32
+    let payload: [UInt8]
+    let checksum: UInt32
+    let rawBytes: [UInt8]
+}
+
+struct ArbitrarySliceQuery: Sendable, Equatable {
+    let start: Int?
+    let end: Int?
+}
+
+struct UnalignedBinaryBuffer: Sendable, Equatable {
+    let offset: Int
+    let raw: [UInt8]
+}
+
+extension Gen where Value == UInt8 {
+    /// Generates a single random byte in 0...255.
+    static func byte() -> Generator<UInt8, Shrink.None<UInt8>> {
+        Generator { rng in
+            UInt8.random(in: 0...255, using: &rng)
+        }
+    }
+
+    /// Generates a single byte within a restricted range.
+    static func byte(in range: ClosedRange<UInt8>) -> Generator<UInt8, Shrink.None<UInt8>> {
+        Generator { rng in
+            UInt8.random(in: range, using: &rng)
+        }
+    }
+}
+
+extension Gen where Value == Endianness {
+    /// Generates random endianness (.little or .big).
+    static func endianness() -> Generator<Endianness, Shrink.None<Endianness>> {
+        Generator { rng in
+            Bool.random(using: &rng) ? .little : .big
+        }
+    }
+}
+
+extension Gen where Value == [UInt8] {
+    /// Generates random byte sequences of variable length.
+    static func bytes(
+        count: ClosedRange<Int> = 0...256
+    ) -> Generator<[UInt8], Shrink.None<[UInt8]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            var result = [UInt8]()
+            result.reserveCapacity(n)
+            for _ in 0..<n {
+                result.append(UInt8.random(in: 0...255, using: &rng))
+            }
+            return result
+        }
+    }
+
+    /// Generates repeating structured byte patterns for SIMD SWAR fuzzing.
+    static func patternBytes(
+        pattern: [UInt8],
+        repeatCount: ClosedRange<Int> = 1...16
+    ) -> Generator<[UInt8], Shrink.None<[UInt8]>> {
+        Generator { rng in
+            let reps = Int.random(in: repeatCount, using: &rng)
+            var result = [UInt8]()
+            result.reserveCapacity(pattern.count * reps)
+            for _ in 0..<reps {
+                result.append(contentsOf: pattern)
+            }
+            return result
+        }
+    }
+
+    /// Fuzzes an existing byte payload by applying bit flips, substitutions, truncations, and insertions.
+    static func fuzzedBytes(
+        base: [UInt8],
+        mutationCount: ClosedRange<Int> = 1...5
+    ) -> Generator<[UInt8], Shrink.None<[UInt8]>> {
+        Generator { rng in
+            guard !base.isEmpty else {
+                return [UInt8.random(in: 0...255, using: &rng)]
+            }
+            var mutated = base
+            let mutations = Int.random(in: mutationCount, using: &rng)
+            for _ in 0..<mutations {
+                let kind = Int.random(in: 0...4, using: &rng)
+                switch kind {
+                case 0:
+                    // Bit flip
+                    let idx = Int.random(in: 0..<mutated.count, using: &rng)
+                    let bit = 1 << Int.random(in: 0...7, using: &rng)
+                    mutated[idx] ^= UInt8(bit)
+                case 1:
+                    // Replace byte
+                    let idx = Int.random(in: 0..<mutated.count, using: &rng)
+                    mutated[idx] = UInt8.random(in: 0...255, using: &rng)
+                case 2:
+                    // Truncate
+                    if mutated.count > 1 {
+                        mutated.removeLast()
+                    }
+                case 3:
+                    // Insert byte
+                    let idx = Int.random(in: 0...mutated.count, using: &rng)
+                    mutated.insert(UInt8.random(in: 0...255, using: &rng), at: idx)
+                default:
+                    // Duplicate random slice
+                    if mutated.count >= 2 {
+                        let i1 = Int.random(in: 0..<mutated.count - 1, using: &rng)
+                        let i2 = Int.random(in: i1 + 1..<mutated.count, using: &rng)
+                        let slice = Array(mutated[i1...i2])
+                        mutated.append(contentsOf: slice)
+                    }
+                }
+            }
+            return mutated
+        }
+    }
+}
+
+extension Gen where Value == UnalignedBinaryBuffer {
+    /// Generates a payload prefixed by a random padding offset (0...7 bytes) to force unaligned access.
+    static func unalignedBuffer(
+        payload: [UInt8],
+        maxPadding: Int = 7
+    ) -> Generator<UnalignedBinaryBuffer, Shrink.None<UnalignedBinaryBuffer>> {
+        Generator { rng in
+            let padding = Int.random(in: 0...maxPadding, using: &rng)
+            var raw = [UInt8]()
+            raw.reserveCapacity(padding + payload.count)
+            for _ in 0..<padding {
+                raw.append(UInt8.random(in: 0...255, using: &rng))
+            }
+            raw.append(contentsOf: payload)
+            return UnalignedBinaryBuffer(offset: padding, raw: raw)
+        }
+    }
+}
+
+extension Gen where Value == ArbitraryBinaryPacket {
+    /// Generates a valid wire-format binary packet with verified CRC32 checksum.
+    static func packet(
+        maxPayloadSize: Int = 128
+    ) -> Generator<ArbitraryBinaryPacket, Shrink.None<ArbitraryBinaryPacket>> {
+        Generator { rng in
+            let magic: UInt16 = 0x5A5A
+            let version: UInt8 = UInt8.random(in: 1...4, using: &rng)
+            let commandId: UInt8 = UInt8.random(in: 0...255, using: &rng)
+            let sequence: UInt32 = UInt32.random(in: 0...UInt32.max, using: &rng)
+            let payloadLen = Int.random(in: 0...maxPayloadSize, using: &rng)
+            var payload = [UInt8]()
+            payload.reserveCapacity(payloadLen)
+            for _ in 0..<payloadLen {
+                payload.append(UInt8.random(in: 0...255, using: &rng))
+            }
+
+            var header = [UInt8]()
+            header.reserveCapacity(12 + payloadLen)
+            // Magic 2 bytes LE
+            header.append(UInt8(truncatingIfNeeded: magic))
+            header.append(UInt8(truncatingIfNeeded: magic >> 8))
+            // Version 1 byte
+            header.append(version)
+            // Command ID 1 byte
+            header.append(commandId)
+            // Sequence 4 bytes LE
+            for i in 0..<4 {
+                header.append(UInt8(truncatingIfNeeded: sequence >> (i * 8)))
+            }
+            // Payload Length 4 bytes LE
+            let lenU32 = UInt32(payloadLen)
+            for i in 0..<4 {
+                header.append(UInt8(truncatingIfNeeded: lenU32 >> (i * 8)))
+            }
+            header.append(contentsOf: payload)
+
+            let checksum = header.withSpan { span in
+                ByteSpan(span).crc32()
+            }
+
+            var rawBytes = header
+            // Checksum 4 bytes LE
+            for i in 0..<4 {
+                rawBytes.append(UInt8(truncatingIfNeeded: checksum >> (i * 8)))
+            }
+
+            return ArbitraryBinaryPacket(
+                magic: magic,
+                version: version,
+                commandId: commandId,
+                sequence: sequence,
+                payload: payload,
+                checksum: checksum,
+                rawBytes: rawBytes
+            )
+        }
+    }
+
+    /// Generates a corrupted packet (bad magic, bad CRC, truncated header/payload) for fuzzing parser resilience.
+    static func corruptedPacket(
+        maxPayloadSize: Int = 128
+    ) -> Generator<ArbitraryBinaryPacket, Shrink.None<ArbitraryBinaryPacket>> {
+        Generator { rng in
+            let valid = Gen<ArbitraryBinaryPacket>.packet(maxPayloadSize: maxPayloadSize).run(using: &rng)
+            var raw = valid.rawBytes
+            let kind = Int.random(in: 0...3, using: &rng)
+            switch kind {
+            case 0:
+                // Corrupt magic header
+                raw[0] ^= 0xFF
+            case 1:
+                // Corrupt checksum
+                let lastIdx = raw.count - 1
+                raw[lastIdx] ^= 0x55
+            case 2:
+                // Truncate packet
+                let chop = Int.random(in: 1...min(8, raw.count), using: &rng)
+                raw.removeLast(chop)
+            default:
+                // Flip bit in payload
+                if valid.payload.count > 0 {
+                    let offset = 12 + Int.random(in: 0..<valid.payload.count, using: &rng)
+                    raw[offset] ^= 0x80
+                } else {
+                    raw[0] ^= 0x11
+                }
+            }
+            return ArbitraryBinaryPacket(
+                magic: valid.magic,
+                version: valid.version,
+                commandId: valid.commandId,
+                sequence: valid.sequence,
+                payload: valid.payload,
+                checksum: valid.checksum,
+                rawBytes: raw
+            )
+        }
+    }
+}
+
+extension Gen where Value == ByteBufferOp {
+    /// Generates a single operation on a dynamic ByteBuffer.
+    static func byteBufferOp(
+        maxBytesLength: Int = 32
+    ) -> Generator<ByteBufferOp, Shrink.None<ByteBufferOp>> {
+        Generator { rng in
+            let kind = Int.random(in: 0...5, using: &rng)
+            let endianness: Endianness = Bool.random(using: &rng) ? .little : .big
+            switch kind {
+            case 0:
+                return .appendByte(UInt8.random(in: 0...255, using: &rng))
+            case 1:
+                let len = Int.random(in: 0...maxBytesLength, using: &rng)
+                var bytes = [UInt8]()
+                for _ in 0..<len {
+                    bytes.append(UInt8.random(in: 0...255, using: &rng))
+                }
+                return .appendBytes(bytes)
+            case 2:
+                return .appendUInt16(UInt16.random(in: 0...UInt16.max, using: &rng), endianness)
+            case 3:
+                return .appendUInt32(UInt32.random(in: 0...UInt32.max, using: &rng), endianness)
+            case 4:
+                return .appendUInt64(UInt64.random(in: 0...UInt64.max, using: &rng), endianness)
+            default:
+                return .removeAll(keepingCapacity: Bool.random(using: &rng))
+            }
+        }
+    }
+}
+
+extension Gen where Value == [ByteBufferOp] {
+    /// Generates a sequence of operations on a dynamic ByteBuffer.
+    static func byteBufferOps(
+        count: ClosedRange<Int> = 1...50,
+        maxBytesLength: Int = 32
+    ) -> Generator<[ByteBufferOp], Shrink.None<[ByteBufferOp]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let opGen = Gen<ByteBufferOp>.byteBufferOp(maxBytesLength: maxBytesLength)
+            return (0..<n).map { _ in opGen.run(using: &rng) }
+        }
+    }
+}
+
+extension Gen where Value == FixedByteBufferOp {
+    /// Generates a single operation on an inline FixedByteBuffer.
+    static func fixedByteBufferOp(
+        maxBytesLength: Int = 8
+    ) -> Generator<FixedByteBufferOp, Shrink.None<FixedByteBufferOp>> {
+        Generator { rng in
+            let kind = Int.random(in: 0...6, using: &rng)
+            let endianness: Endianness = Bool.random(using: &rng) ? .little : .big
+            switch kind {
+            case 0:
+                return .appendByte(UInt8.random(in: 0...255, using: &rng))
+            case 1:
+                return .tryAppendByte(UInt8.random(in: 0...255, using: &rng))
+            case 2:
+                let len = Int.random(in: 0...maxBytesLength, using: &rng)
+                var bytes = [UInt8]()
+                for _ in 0..<len {
+                    bytes.append(UInt8.random(in: 0...255, using: &rng))
+                }
+                return .appendBytes(bytes)
+            case 3:
+                return .appendUInt16(UInt16.random(in: 0...UInt16.max, using: &rng), endianness)
+            case 4:
+                return .appendUInt32(UInt32.random(in: 0...UInt32.max, using: &rng), endianness)
+            case 5:
+                return .appendUInt64(UInt64.random(in: 0...UInt64.max, using: &rng), endianness)
+            default:
+                return .removeAll
+            }
+        }
+    }
+}
+
+extension Gen where Value == [FixedByteBufferOp] {
+    /// Generates a sequence of operations on an inline FixedByteBuffer.
+    static func fixedByteBufferOps(
+        count: ClosedRange<Int> = 1...30,
+        maxBytesLength: Int = 8
+    ) -> Generator<[FixedByteBufferOp], Shrink.None<[FixedByteBufferOp]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let opGen = Gen<FixedByteBufferOp>.fixedByteBufferOp(maxBytesLength: maxBytesLength)
+            return (0..<n).map { _ in opGen.run(using: &rng) }
+        }
+    }
+}
+
+extension Gen where Value == ArbitrarySliceQuery {
+    /// Generates Python-style slice queries including negative and nil bounds.
+    static func sliceQuery(
+        bufferLength: Int
+    ) -> Generator<ArbitrarySliceQuery, Shrink.None<ArbitrarySliceQuery>> {
+        Generator { rng in
+            let spanLen = max(1, bufferLength)
+            let range = -(spanLen + 5)...(spanLen + 5)
+
+            let hasStart = Bool.random(using: &rng)
+            let hasEnd = Bool.random(using: &rng)
+
+            let start: Int? = hasStart ? Int.random(in: range, using: &rng) : nil
+            let end: Int? = hasEnd ? Int.random(in: range, using: &rng) : nil
+
+            return ArbitrarySliceQuery(start: start, end: end)
+        }
+    }
+}
+
 

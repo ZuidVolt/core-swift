@@ -56,4 +56,20 @@ extension StringSpan {
             String(decoding: buf, as: UTF8.self)
         }
     }
+
+    /// Zero-copy projection from a StringSpan to a ByteSpan.
+    @inlinable
+    @_lifetime(copy self)
+    public func asByteSpan() -> ByteSpan {
+        ByteSpan(self.bytes)
+    }
+}
+
+extension Span where Element == UInt8 {
+    /// Zero-copy projection from a byte Span to a ByteSpan.
+    @inlinable
+    @_lifetime(copy self)
+    public func asByteSpan() -> ByteSpan {
+        ByteSpan(self)
+    }
 }
