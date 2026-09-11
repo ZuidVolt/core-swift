@@ -208,17 +208,31 @@ struct StringSpanUnitTests {
         }
     }
 
-    @Test("FixedArray<UInt8, N> to StringSpan bridge")
+    @Test("InlineVector<UInt8, N> to StringSpan bridge")
+    func testInlineVectorBridge() {
+        var iv = InlineList<UInt8, 16>()
+        iv.append(UInt8(ascii: "C"))
+        iv.append(UInt8(ascii: "o"))
+        iv.append(UInt8(ascii: "r"))
+        iv.append(UInt8(ascii: "e"))
+
+        let span = iv.asSpan().asStringSpan()
+        #expect(span.count == 4)
+        #expect(span.toString() == "Core")
+
+        iv.withStringSpan { scoped in
+            #expect(scoped.count == 4)
+            #expect(scoped.toString() == "Core")
+        }
+    }
+
+    @Test("FixedArray<UInt8> to StringSpan bridge")
     func testFixedArrayBridge() {
-        var fa = FixedArray<UInt8, 16>()
+        var fa = FixedArray<UInt8>(capacity: 16)
         fa.append(UInt8(ascii: "C"))
         fa.append(UInt8(ascii: "o"))
         fa.append(UInt8(ascii: "r"))
         fa.append(UInt8(ascii: "e"))
-
-        let span = fa.asSpan().asStringSpan()
-        #expect(span.count == 4)
-        #expect(span.toString() == "Core")
 
         fa.withStringSpan { scoped in
             #expect(scoped.count == 4)
@@ -325,9 +339,9 @@ func scrambleStack() {
 @Suite("Stack Canary & Lifetime Soundness Tests")
 struct StackCanaryTests {
 
-    @Test("Span over FixedArray remains uncorrupted across stack frame scrambling")
-    func testFixedArrayStackCanary() {
-        var array = FixedArray<UInt8, 16>()
+    @Test("Span over InlineVector remains uncorrupted across stack frame scrambling")
+    func testInlineVectorStackCanary() {
+        var array = InlineList<UInt8, 16>()
         array.append(UInt8(ascii: "C"))
         array.append(UInt8(ascii: "o"))
         array.append(UInt8(ascii: "r"))
@@ -354,7 +368,7 @@ struct StackCanaryTests {
 
     @Test("Span over FixedString remains uncorrupted across stack frame scrambling")
     func testFixedStringStackCanary() {
-        let str = FixedString<32>("Telemetry_OK")
+        let str = InlineString<32>("Telemetry_OK")
         str.withStringSpan { span in
             scrambleStack()
             let s = span.toString()
@@ -373,7 +387,7 @@ struct StackCanaryTests {
 
     @Test("Pointer memory stability: Span reads true container elements across stack scramble")
     func testPointerMemoryStability() {
-        var array = FixedArray<UInt8, 8>()
+        var array = InlineList<UInt8, 8>()
         array.append(10)
         array.append(20)
 

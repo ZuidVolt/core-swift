@@ -155,7 +155,7 @@ print("\n[3] GenerationalPool: ABA Invariant Verification...")
 
 struct Entity {
     var id: Int
-    var name: FixedString<16>
+    var name: InlineString<16>
     var hp: Int32
 }
 
@@ -165,7 +165,7 @@ var staleKeys: [SlotKey] = []
 
 // Insert 500 entities
 for i in 0..<500 {
-    var fs = FixedString<16>()
+    var fs = InlineString<16>()
     _ = fs.tryWriteString("Entity_")
     _ = fs.tryAppend(i)
     let key = genPool.insert(Entity(id: i, name: fs, hp: 100))
@@ -182,7 +182,7 @@ for i in 0..<250 {
 // Insert 250 new entities (these reuse the physical slots with NEW generations)
 var recycledKeys: [SlotKey] = []
 for i in 500..<750 {
-    var fs = FixedString<16>()
+    var fs = InlineString<16>()
     _ = fs.tryWriteString("Recycled_")
     _ = fs.tryAppend(i)
     let key = genPool.insert(Entity(id: i, name: fs, hp: 200))
@@ -212,11 +212,11 @@ print("    Recycled handles valid & isolated: \(recycledValid) / \(recycledKeys.
 // ============================================================================
 print("\n[3b] FixedGenerationalPool (100% Inline, Zero Dynamic Heap Allocations)...")
 
-var fixedGenPool = FixedGenerationalPool<Entity, 1024>()
+var fixedGenPool = InlineGenerationalPool<Entity, 1024>()
 let fixedPoolTimer = StopWatch()
 var fixedActiveKeys: [SlotKey] = []
 for i in 0..<500 {
-    var fs = FixedString<16>()
+    var fs = InlineString<16>()
     _ = fs.tryWriteString("Fixed_")
     _ = fs.tryAppend(i)
     let key = fixedGenPool.insert(Entity(id: i, name: fs, hp: 100))
@@ -226,7 +226,7 @@ for i in 0..<250 {
     _ = fixedGenPool.remove(fixedActiveKeys[i])
 }
 for i in 500..<750 {
-    var fs = FixedString<16>()
+    var fs = InlineString<16>()
     _ = fs.tryWriteString("FixedRecyc_")
     _ = fs.tryAppend(i)
     _ = fixedGenPool.insert(Entity(id: i, name: fs, hp: 200))
@@ -623,7 +623,7 @@ print(
 // 6.4 FixedHashMap Stack Inline Benchmark
 let fixedIters = 20_000
 let fixedLookupUs = measureMedian(runs: hashBenchRuns, iterations: fixedIters) {
-    var fixedMap = FixedHashMap<Int, Int, 32>()
+    var fixedMap = InlineHashMap<Int, Int, 32>()
     fixedMap[1] = 10
     fixedMap[2] = 20
     fixedMap[3] = 30

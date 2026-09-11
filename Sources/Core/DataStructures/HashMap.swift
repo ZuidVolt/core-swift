@@ -55,22 +55,22 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
         return (totalBytes, keyOffset, valOffset, maxAlign)
     }
 
-    /// Initializes an empty HashMap with the default system allocator.
+    /// Initializes an empty HashMap with the active default allocator.
     @inlinable
     public init(initialCapacity: Int = 16) {
-        self.init(allocator: .system, initialCapacity: initialCapacity)
+        self.init(allocator: .default, initialCapacity: initialCapacity)
     }
 
-    /// Initializes an empty HashMap with at least the given minimum capacity .
+    /// Initializes an empty HashMap with at least the given minimum capacity.
     @inlinable
     public init(minimumCapacity: Int = 16) {
         let cap = max(16, nextPowerOfTwo((minimumCapacity * 16 + 13) / 14))
-        self.init(allocator: .system, initialCapacity: cap)
+        self.init(allocator: .default, initialCapacity: cap)
     }
 
     /// Initializes an empty HashMap using a specified procedural Allocator.
     @inlinable
-    public init(allocator: Allocator, initialCapacity: Int = 16) {
+    public init(allocator: Allocator = .default, initialCapacity: Int = 16) {
         let cap = max(16, nextPowerOfTwo(initialCapacity))
         self.allocator = allocator
         self._capacity = cap
@@ -91,16 +91,16 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     /// Initializes an empty HashMap allocated directly within an Arena.
     @inlinable
     public init(in arena: inout Arena, initialCapacity: Int = 16) {
-        var alloc: Allocator = .system
+        var alloc: Allocator = .default
         arena.withAllocator { a in
             alloc = a
         }
         self.init(allocator: alloc, initialCapacity: initialCapacity)
     }
 
-    /// Creates a new dictionary with the given key-value pairs .
+    /// Creates a new dictionary with the given key-value pairs.
     @inlinable
-    public init(uniqueKeysWithValues elements: [(Key, Value)], allocator: Allocator = .system) {
+    public init(uniqueKeysWithValues elements: [(Key, Value)], allocator: Allocator = .default) {
         self.init(allocator: allocator, initialCapacity: elements.count)
         for (k, v) in elements {
             self[k] = v

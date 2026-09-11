@@ -3,7 +3,7 @@ public import CoreCxx
 
 /// A fixed-capacity, cache-friendly unique set backed by a freestanding 16-byte SIMD SwissTable engine.
 /// Storage is allocated 100% inline on the stack or enclosing struct via SE-0452 `InlineArray`; zero heap allocation.
-public struct FixedHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
+public struct InlineHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
     @usableFromInline
     internal var _ctrl: InlineArray<Capacity, UInt8>
 
@@ -276,7 +276,7 @@ public struct FixedHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
 
     /// Adds the elements of the given set to this set.
     @inlinable
-    public mutating func formUnion(_ other: borrowing FixedHashSet<Element, Capacity>) {
+    public mutating func formUnion(_ other: borrowing InlineHashSet<Element, Capacity>) {
         for i in 0..<Capacity {
             if other._ctrl[i] < 0x80, let el = other._elements[i] {
                 _ = insert(el)
@@ -286,7 +286,7 @@ public struct FixedHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
 
     /// Removes the elements of the given set from this set.
     @inlinable
-    public mutating func subtract(_ other: borrowing FixedHashSet<Element, Capacity>) {
+    public mutating func subtract(_ other: borrowing InlineHashSet<Element, Capacity>) {
         for i in 0..<Capacity {
             if other._ctrl[i] < 0x80, let el = other._elements[i] {
                 _ = remove(el)
@@ -296,7 +296,7 @@ public struct FixedHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
 
     /// Returns a boolean value indicating whether this set is a subset of the given set.
     @inlinable
-    public func isSubset(of other: borrowing FixedHashSet<Element, Capacity>) -> Bool {
+    public func isSubset(of other: borrowing InlineHashSet<Element, Capacity>) -> Bool {
         guard _count <= other._count else { return false }
         for i in 0..<Capacity {
             if _ctrl[i] < 0x80, let el = _elements[i] {
@@ -310,13 +310,13 @@ public struct FixedHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
 
     /// Returns a boolean value indicating whether this set is a superset of the given set.
     @inlinable
-    public func isSuperset(of other: borrowing FixedHashSet<Element, Capacity>) -> Bool {
+    public func isSuperset(of other: borrowing InlineHashSet<Element, Capacity>) -> Bool {
         other.isSubset(of: self)
     }
 
     /// Returns a boolean value indicating whether this set has no members in common with the given set.
     @inlinable
-    public func isDisjoint(with other: borrowing FixedHashSet<Element, Capacity>) -> Bool {
+    public func isDisjoint(with other: borrowing InlineHashSet<Element, Capacity>) -> Bool {
         for i in 0..<Capacity {
             if _ctrl[i] < 0x80, let el = _elements[i] {
                 if other.contains(el) {

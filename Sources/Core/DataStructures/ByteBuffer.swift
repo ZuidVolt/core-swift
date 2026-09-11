@@ -20,34 +20,18 @@ public struct ByteBuffer: ~Copyable {
     @usableFromInline
     internal var allocator: Allocator
 
-    #if !Embedded
-        /// Initializes an empty ByteBuffer with the requested initial capacity.
-        /// Defaults to `Allocator.system` in hosted environments.
-        @inlinable
-        public init(capacity: Int = 32, allocator: Allocator = Allocator.system) {
-            let cap = max(16, capacity)
-            guard let raw = allocator.allocate(bytes: cap, alignment: 16) else {
-                fatalError("ByteBuffer allocation failed")
-            }
-            self.storage = raw.bindMemory(to: UInt8.self, capacity: cap)
-            self._count = 0
-            self._capacity = cap
-            self.allocator = allocator
+    /// Initializes an empty ByteBuffer with the requested initial capacity using the active default allocator.
+    @inlinable
+    public init(capacity: Int = 32, allocator: Allocator = .default) {
+        let cap = max(16, capacity)
+        guard let raw = allocator.allocate(bytes: cap, alignment: 16) else {
+            fatalError("ByteBuffer allocation failed")
         }
-    #else
-        /// Initializes an empty ByteBuffer with an explicit Allocator on embedded targets.
-        @inlinable
-        public init(capacity: Int, allocator: Allocator) {
-            let cap = max(16, capacity)
-            guard let raw = allocator.allocate(bytes: cap, alignment: 16) else {
-                fatalError("ByteBuffer allocation failed")
-            }
-            self.storage = raw.bindMemory(to: UInt8.self, capacity: cap)
-            self._count = 0
-            self._capacity = cap
-            self.allocator = allocator
-        }
-    #endif
+        self.storage = raw.bindMemory(to: UInt8.self, capacity: cap)
+        self._count = 0
+        self._capacity = cap
+        self.allocator = allocator
+    }
 
     /// Number of active bytes currently in the buffer.
     @inlinable

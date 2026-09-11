@@ -9,8 +9,18 @@ extension Span where Element == UInt8 {
     }
 }
 
+extension InlineList where Element == UInt8 {
+    /// Borrows the active bytes of an InlineVector as a zero-copy StringSpan in a scoped closure.
+    @inlinable
+    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+        try withSpan { span in
+            try body(StringSpan(span))
+        }
+    }
+}
+
 extension FixedArray where Element == UInt8 {
-    /// Borrows the active bytes of an inline FixedArray as a zero-copy StringSpan in a scoped closure.
+    /// Borrows the active bytes of an allocated FixedArray as a zero-copy StringSpan in a scoped closure.
     @inlinable
     public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
         try withSpan { span in

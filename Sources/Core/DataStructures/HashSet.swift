@@ -34,22 +34,22 @@ public struct HashSet<Element: Hashable>: ~Copyable {
         return (totalBytes, elemOffset, maxAlign)
     }
 
-    /// Initializes an empty HashSet with the default system allocator.
+    /// Initializes an empty HashSet with the active default allocator.
     @inlinable
     public init(initialCapacity: Int = 16) {
-        self.init(allocator: .system, initialCapacity: initialCapacity)
+        self.init(allocator: .default, initialCapacity: initialCapacity)
     }
 
     /// Initializes an empty HashSet with at least the given minimum capacity (matches standard Set).
     @inlinable
     public init(minimumCapacity: Int = 16) {
         let cap = max(16, nextPowerOfTwo((minimumCapacity * 16 + 13) / 14))
-        self.init(allocator: .system, initialCapacity: cap)
+        self.init(allocator: .default, initialCapacity: cap)
     }
 
     /// Initializes an empty HashSet using a specified procedural Allocator.
     @inlinable
-    public init(allocator: Allocator, initialCapacity: Int = 16) {
+    public init(allocator: Allocator = .default, initialCapacity: Int = 16) {
         let cap = max(16, nextPowerOfTwo(initialCapacity))
         self.allocator = allocator
         self._capacity = cap
@@ -68,7 +68,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     /// Initializes an empty HashSet allocated directly within an Arena.
     @inlinable
     public init(in arena: inout Arena, initialCapacity: Int = 16) {
-        var alloc: Allocator = .system
+        var alloc: Allocator = .default
         arena.withAllocator { a in
             alloc = a
         }
@@ -77,7 +77,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
 
     /// Creates a new set from the given array of elements (matches standard Set).
     @inlinable
-    public init(_ elements: [Element], allocator: Allocator = .system) {
+    public init(_ elements: [Element], allocator: Allocator = .default) {
         self.init(allocator: allocator, initialCapacity: elements.count)
         for el in elements {
             _ = self.insert(el)

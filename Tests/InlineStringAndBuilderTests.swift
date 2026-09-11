@@ -8,7 +8,7 @@ struct FixedStringUnitTests {
 
     @Test("Literal initialization and capacity properties")
     func testLiteralAndCapacity() {
-        let s: FixedString<32> = "Hello, World!"
+        let s: InlineString<32> = "Hello, World!"
         #expect(s.count == 13)
         #expect(s.capacity == 31)
         #expect(s.totalStorageBytes == 32)
@@ -21,7 +21,7 @@ struct FixedStringUnitTests {
 
     @Test("Value semantics and copy independence")
     func testValueSemantics() {
-        let original: FixedString<16> = "Alpha"
+        let original: InlineString<16> = "Alpha"
         var copy = original
 
         "Beta".withStringSpan { span in
@@ -33,7 +33,7 @@ struct FixedStringUnitTests {
 
     @Test("TextOutputStream string interpolation")
     func testTextOutputStream() {
-        var s = FixedString<64>()
+        var s = InlineString<64>()
         let temp = 24
         let status = 0xAA
         print("Temp: \(temp)C, Status: 0x\(String(status, radix: 16))", to: &s)
@@ -42,7 +42,7 @@ struct FixedStringUnitTests {
 
     @Test("Bounds checking and tryAppend / tryWriteString")
     func testBoundsChecking() {
-        var s = FixedString<8>()  // capacity is 7
+        var s = InlineString<8>()  // capacity is 7
         let wrote = s.tryWriteString("12345")
         #expect(wrote)
         #expect(s.count == 5)
@@ -66,7 +66,7 @@ struct FixedStringUnitTests {
 
     @Test("C-string null-termination interop")
     func testCStringInterop() {
-        let s: FixedString<32> = "ZeroCopyCString"
+        let s: InlineString<32> = "ZeroCopyCString"
         s.withCString { ptr in
             #expect(strlen(ptr) == 15)
             #expect(strcmp(ptr, "ZeroCopyCString") == 0)
@@ -75,7 +75,7 @@ struct FixedStringUnitTests {
 
     @Test("Subscripts, popping, and clearing")
     func testSubscriptsAndMutations() {
-        var s: FixedString<16> = "abcdef"
+        var s: InlineString<16> = "abcdef"
         #expect(s[0] == UInt8(ascii: "a"))
         #expect(s[5] == UInt8(ascii: "f"))
 
@@ -98,9 +98,9 @@ struct FixedStringUnitTests {
 
     @Test("Equality and comparable conformance")
     func testComparison() {
-        let s1: FixedString<16> = "apple"
-        let s2: FixedString<16> = "apple"
-        let s3: FixedString<16> = "banana"
+        let s1: InlineString<16> = "apple"
+        let s2: InlineString<16> = "apple"
+        let s3: InlineString<16> = "banana"
 
         #expect(s1 == s2)
         #expect(s1 != s3)
@@ -109,24 +109,24 @@ struct FixedStringUnitTests {
 
     @Test("Integer and hexadecimal formatting ergonomics")
     func testIntegerAndHexFormatting() {
-        var s = FixedString<32>()
+        var s = InlineString<32>()
 
         s.appendFormatted(42)
         s.append(UInt8(ascii: " "))
         s.appendFormatted(-123)
         s.append(UInt8(ascii: " "))
-        s.appendHex(0xDEADBEEF, prefix: true, uppercase: true)
+        s.appendHex(0xDEAD_BEEF, prefix: true, uppercase: true)
 
         #expect(s.toString() == "42 -123 0XDEADBEEF")
 
         // Overload ergonomics: append(Int) and tryAppend(Int)
-        var s2 = FixedString<16>()
+        var s2 = InlineString<16>()
         s2.writeString("Val:")
         s2.append(999)
         #expect(s2.toString() == "Val:999")
 
         // Capacity bounds rollback on overflow
-        var sSmall = FixedString<4>()
+        var sSmall = InlineString<4>()
         sSmall.writeString("12")
         let overflow = sSmall.tryAppendFormatted(12345)
         #expect(!overflow)
@@ -200,7 +200,7 @@ struct StringFormatterUnitTests {
 
     @Test("formatInt64 edge cases (Int64.min, 0, Int64.max)")
     func testInt64EdgeCases() {
-        var s = FixedString<64>()
+        var s = InlineString<64>()
 
         s.writeInt(Int64.min)
         #expect(s.toString() == "-9223372036854775808")
@@ -216,7 +216,7 @@ struct StringFormatterUnitTests {
 
     @Test("formatHex options (prefix, uppercase, lowercase)")
     func testHexOptions() {
-        var s = FixedString<32>()
+        var s = InlineString<32>()
 
         s.writeHex(0xBEEF, prefix: true, uppercase: true)
         #expect(s.toString() == "0XBEEF")
@@ -232,7 +232,7 @@ struct StringFormatterUnitTests {
 
     @Test("formatRune (Unicode scalars)")
     func testRuneEncoding() {
-        var s = FixedString<32>()
+        var s = InlineString<32>()
 
         s.writeRune("A".unicodeScalars.first!)  // 1-byte ASCII
         s.writeRune("é".unicodeScalars.first!)  // 2-byte Latin
@@ -244,7 +244,7 @@ struct StringFormatterUnitTests {
 
     @Test("formatQuotedString escaping")
     func testQuotedStringEscaping() {
-        var s = FixedString<64>()
+        var s = InlineString<64>()
         "hello\n\t\"world\"\\".withStringSpan { span in
             s.writeQuotedString(span)
         }
@@ -261,7 +261,7 @@ struct FormatterPropertyTests {
         let radixGen = Gen.int(in: 2...36)
 
         await propertyCheck(input: u64Gen, radixGen) { val, radix in
-            var s = FixedString<128>()
+            var s = InlineString<128>()
             s.writeUInt(val, radix: radix, uppercase: false)
 
             let expected = String(val, radix: radix, uppercase: false)
@@ -275,7 +275,7 @@ struct FormatterPropertyTests {
         let i64Gen = Gen<Int64>.value(in: Int64.min...Int64.max)
 
         await propertyCheck(input: i64Gen) { val in
-            var s = FixedString<128>()
+            var s = InlineString<128>()
             s.writeInt(val, radix: 10)
 
             let expected = String(val, radix: 10)
@@ -290,7 +290,7 @@ struct FormatterPropertyTests {
         let boolGen = Gen.int(in: 0...1).map { $0 == 1 }
 
         await propertyCheck(input: u64Gen, boolGen) { val, upper in
-            var s = FixedString<64>()
+            var s = InlineString<64>()
             s.writeHex(val, prefix: false, uppercase: upper)
 
             let expected = String(val, radix: 16, uppercase: upper)

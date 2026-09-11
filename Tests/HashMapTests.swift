@@ -121,7 +121,7 @@ struct HashMapTests {
 
     @Test("FixedHashMap 100% inline stack allocation")
     func testFixedHashMap() {
-        var fixedMap = FixedHashMap<Int, Int, 16>()
+        var fixedMap = InlineHashMap<Int, Int, 16>()
         let empty1 = fixedMap.isEmpty
         #expect(empty1)
         #expect(fixedMap.count == 0)
@@ -183,7 +183,8 @@ struct HashMapTests {
         // keys, values, elements
         let allKeys = map.keys
         #expect(allKeys.count == 4)
-        #expect(allKeys.contains("cat") && allKeys.contains("dog") && allKeys.contains("bird") && allKeys.contains("fish"))
+        #expect(
+            allKeys.contains("cat") && allKeys.contains("dog") && allKeys.contains("bird") && allKeys.contains("fish"))
 
         let allVals = map.values
         #expect(allVals.count == 4)
@@ -202,7 +203,7 @@ struct HashMapTests {
         #expect(map.capacity >= 64)
 
         // FixedHashMap unified APIs
-        var fixed = FixedHashMap<String, Int, 16>(uniqueKeysWithValues: [("x", 10)])
+        var fixed = InlineHashMap<String, Int, 16>(uniqueKeysWithValues: [("x", 10)])
         fixed["x", default: 0] += 5
         #expect(fixed["x"] == 15)
         fixed["y", default: 0] += 20

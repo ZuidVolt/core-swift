@@ -1,7 +1,7 @@
 import Core
 import PropertyBased
 
-enum FixedArrayOp: Sendable, Equatable {
+enum InlineListOp: Sendable, Equatable {
     case append(Int)
     case tryAppend(Int)
     case popLast
@@ -9,8 +9,9 @@ enum FixedArrayOp: Sendable, Equatable {
     case removeAll
 }
 
-enum ArenaArrayOp: Sendable, Equatable {
+enum FixedArrayOp: Sendable, Equatable {
     case append(Int)
+    case tryAppend(Int)
     case popLast
     case update(index: Int, value: Int)
     case removeAll
@@ -26,12 +27,12 @@ struct AllocationRequest: Sendable, Equatable {
     }
 }
 
-extension Gen where Value == FixedArrayOp {
-    /// Produces a generator of single FixedArray operations with bounded indices and values.
-    static func fixedArrayOp(
+extension Gen where Value == InlineListOp {
+    /// Produces a generator of single InlineVector operations with bounded indices and values.
+    static func inlineListOp(
         maxIndex: Int = 16,
         valueRange: ClosedRange<Int> = -100...100
-    ) -> Generator<FixedArrayOp, Shrink.None<FixedArrayOp>> {
+    ) -> Generator<InlineListOp, Shrink.None<InlineListOp>> {
         Generator { rng in
             let kind = Int.random(in: 0...4, using: &rng)
             let val = Int.random(in: valueRange, using: &rng)
@@ -52,36 +53,38 @@ extension Gen where Value == FixedArrayOp {
     }
 }
 
-extension Gen where Value == [FixedArrayOp] {
-    /// Produces a generator of sequences of FixedArray operations.
-    static func fixedArrayOps(
+extension Gen where Value == [InlineListOp] {
+    /// Produces a generator of sequences of InlineVector operations.
+    static func inlineListOps(
         count: ClosedRange<Int> = 1...50,
         maxIndex: Int = 16,
         valueRange: ClosedRange<Int> = -100...100
-    ) -> Generator<[FixedArrayOp], Shrink.None<[FixedArrayOp]>> {
+    ) -> Generator<[InlineListOp], Shrink.None<[InlineListOp]>> {
         Generator { rng in
             let n = Int.random(in: count, using: &rng)
-            let opGen = Gen<FixedArrayOp>.fixedArrayOp(maxIndex: maxIndex, valueRange: valueRange)
+            let opGen = Gen<InlineListOp>.inlineListOp(maxIndex: maxIndex, valueRange: valueRange)
             return (0..<n).map { _ in opGen.run(using: &rng) }
         }
     }
 }
 
-extension Gen where Value == ArenaArrayOp {
-    /// Produces a generator of single ArenaArray operations.
-    static func arenaArrayOp(
-        maxIndex: Int = 64,
+extension Gen where Value == FixedArrayOp {
+    /// Produces a generator of single FixedArray operations with bounded indices and values.
+    static func fixedArrayOp(
+        maxIndex: Int = 32,
         valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<ArenaArrayOp, Shrink.None<ArenaArrayOp>> {
+    ) -> Generator<FixedArrayOp, Shrink.None<FixedArrayOp>> {
         Generator { rng in
-            let kind = Int.random(in: 0...3, using: &rng)
+            let kind = Int.random(in: 0...4, using: &rng)
             let val = Int.random(in: valueRange, using: &rng)
             switch kind {
             case 0:
                 return .append(val)
             case 1:
-                return .popLast
+                return .tryAppend(val)
             case 2:
+                return .popLast
+            case 3:
                 let idx = maxIndex > 0 ? Int.random(in: 0..<maxIndex, using: &rng) : 0
                 return .update(index: idx, value: val)
             default:
@@ -89,20 +92,37 @@ extension Gen where Value == ArenaArrayOp {
             }
         }
     }
+
+    /// Legacy alias for arena array generator
+    static func arenaArrayOp(
+        maxIndex: Int = 32,
+        valueRange: ClosedRange<Int> = -1000...1000
+    ) -> Generator<FixedArrayOp, Shrink.None<FixedArrayOp>> {
+        fixedArrayOp(maxIndex: maxIndex, valueRange: valueRange)
+    }
 }
 
-extension Gen where Value == [ArenaArrayOp] {
-    /// Produces a generator of sequences of ArenaArray operations.
-    static func arenaArrayOps(
+extension Gen where Value == [FixedArrayOp] {
+    /// Produces a generator of sequences of FixedArray operations.
+    static func fixedArrayOps(
         count: ClosedRange<Int> = 1...50,
-        maxIndex: Int = 64,
+        maxIndex: Int = 32,
         valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<[ArenaArrayOp], Shrink.None<[ArenaArrayOp]>> {
+    ) -> Generator<[FixedArrayOp], Shrink.None<[FixedArrayOp]>> {
         Generator { rng in
             let n = Int.random(in: count, using: &rng)
-            let opGen = Gen<ArenaArrayOp>.arenaArrayOp(maxIndex: maxIndex, valueRange: valueRange)
+            let opGen = Gen<FixedArrayOp>.fixedArrayOp(maxIndex: maxIndex, valueRange: valueRange)
             return (0..<n).map { _ in opGen.run(using: &rng) }
         }
+    }
+
+    /// Legacy alias for arena array sequence generator
+    static func arenaArrayOps(
+        count: ClosedRange<Int> = 1...50,
+        maxIndex: Int = 32,
+        valueRange: ClosedRange<Int> = -1000...1000
+    ) -> Generator<[FixedArrayOp], Shrink.None<[FixedArrayOp]>> {
+        fixedArrayOps(count: count, maxIndex: maxIndex, valueRange: valueRange)
     }
 }
 
@@ -274,7 +294,7 @@ enum ByteBufferOp: Sendable, Equatable {
     case removeAll(keepingCapacity: Bool)
 }
 
-enum FixedByteBufferOp: Sendable, Equatable {
+enum InlineByteBufferOp: Sendable, Equatable {
     case appendByte(UInt8)
     case tryAppendByte(UInt8)
     case appendBytes([UInt8])
@@ -573,11 +593,11 @@ extension Gen where Value == [ByteBufferOp] {
     }
 }
 
-extension Gen where Value == FixedByteBufferOp {
-    /// Generates a single operation on an inline FixedByteBuffer.
-    static func fixedByteBufferOp(
+extension Gen where Value == InlineByteBufferOp {
+    /// Generates a single operation on an inline InlineByteBuffer.
+    static func inlineByteBufferOp(
         maxBytesLength: Int = 8
-    ) -> Generator<FixedByteBufferOp, Shrink.None<FixedByteBufferOp>> {
+    ) -> Generator<InlineByteBufferOp, Shrink.None<InlineByteBufferOp>> {
         Generator { rng in
             let kind = Int.random(in: 0...6, using: &rng)
             let endianness: Endianness = Bool.random(using: &rng) ? .little : .big
@@ -606,15 +626,15 @@ extension Gen where Value == FixedByteBufferOp {
     }
 }
 
-extension Gen where Value == [FixedByteBufferOp] {
-    /// Generates a sequence of operations on an inline FixedByteBuffer.
-    static func fixedByteBufferOps(
+extension Gen where Value == [InlineByteBufferOp] {
+    /// Generates a sequence of operations on an inline InlineByteBuffer.
+    static func inlineByteBufferOps(
         count: ClosedRange<Int> = 1...30,
         maxBytesLength: Int = 8
-    ) -> Generator<[FixedByteBufferOp], Shrink.None<[FixedByteBufferOp]>> {
+    ) -> Generator<[InlineByteBufferOp], Shrink.None<[InlineByteBufferOp]>> {
         Generator { rng in
             let n = Int.random(in: count, using: &rng)
-            let opGen = Gen<FixedByteBufferOp>.fixedByteBufferOp(maxBytesLength: maxBytesLength)
+            let opGen = Gen<InlineByteBufferOp>.inlineByteBufferOp(maxBytesLength: maxBytesLength)
             return (0..<n).map { _ in opGen.run(using: &rng) }
         }
     }
@@ -639,5 +659,3 @@ extension Gen where Value == ArbitrarySliceQuery {
         }
     }
 }
-
-

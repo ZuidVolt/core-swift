@@ -223,7 +223,7 @@ struct GenerationalPoolUnitTests {
 
     @Test("FixedGenerationalPool inline operations and capacity bounds")
     func testFixedGenerationalPoolOperations() {
-        var pool = FixedGenerationalPool<Int, 4>()
+        var pool = InlineGenerationalPool<Int, 4>()
         let empty0 = pool.isEmpty
         #expect(empty0)
         let full0 = pool.isFull
@@ -261,7 +261,7 @@ struct GenerationalPoolUnitTests {
 
     @Test("FixedGenerationalPool ABA safety and recycling")
     func testFixedGenerationalPoolABASafety() {
-        var pool = FixedGenerationalPool<String, 2>()
+        var pool = InlineGenerationalPool<String, 2>()
 
         let k1 = pool.insert("Alpha")
         #expect(k1.generation == 1)
@@ -288,7 +288,7 @@ struct GenerationalPoolUnitTests {
 
     @Test("FixedGenerationalPool removeAll resets correctly")
     func testFixedGenerationalPoolRemoveAll() {
-        var pool = FixedGenerationalPool<Int, 8>()
+        var pool = InlineGenerationalPool<Int, 8>()
         let k1 = pool.insert(100)
         let k2 = pool.insert(200)
 
@@ -307,7 +307,7 @@ struct GenerationalPoolPropertyTests {
 
     @Test("Differential model-based fuzzing against Dictionary shadow model")
     func testGenerationalFuzzing() async {
-        let opGen = Gen.int(in: 0...2) // 0: insert, 1: remove, 2: read
+        let opGen = Gen.int(in: 0...2)  // 0: insert, 1: remove, 2: read
         let valGen = Gen.int(in: 1...1000)
 
         await propertyCheck(input: opGen, valGen) { op, val in

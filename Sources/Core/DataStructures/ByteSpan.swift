@@ -477,7 +477,7 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Formats the binary bytes as hexadecimal into the provided FixedString.
     @inlinable
-    public func toHex<let N: Int>(into target: inout FixedString<N>) {
+    public func toHex<let N: Int>(into target: inout InlineString<N>) {
         withUnsafeBufferPointer { buf in
             guard let base = buf.baseAddress, !buf.isEmpty else { return }
             let needed = buf.count * 2

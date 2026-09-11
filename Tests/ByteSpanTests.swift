@@ -244,7 +244,7 @@ struct ByteSpanUnitTests {
         let msg: [UInt8] = [0xDE, 0xAD, 0xBE, 0xEF]
         msg.withSpan { span in
             let bSpan = ByteSpan(span)
-            var hexBuf = FixedString<16>()
+            var hexBuf = InlineString<16>()
             bSpan.toHex(into: &hexBuf)
             #expect(hexBuf.toString() == "deadbeef")
 
@@ -480,12 +480,12 @@ struct ByteBufferTests {
     #endif
 }
 
-@Suite("FixedByteBuffer Stack Inline Tests")
-struct FixedByteBufferTests {
+@Suite("InlineByteBuffer Stack Inline Tests")
+struct InlineByteBufferTests {
 
-    @Test("FixedByteBuffer basic operations")
-    func testFixedOps() {
-        var fBuf = FixedByteBuffer<32>()
+    @Test("InlineByteBuffer basic operations")
+    func testInlineOps() {
+        var fBuf = InlineByteBuffer<32>()
         let c0 = fBuf.count
         #expect(c0 == 0)
         let cap = fBuf.capacity
@@ -522,9 +522,9 @@ struct FixedByteBufferTests {
         #expect(r16_mut == 0x77BB)
     }
 
-    @Test("FixedByteBuffer tryAppend bounds enforcement")
-    func testFixedBounds() {
-        var fBuf = FixedByteBuffer<4>()
+    @Test("InlineByteBuffer tryAppend bounds enforcement")
+    func testInlineBounds() {
+        var fBuf = InlineByteBuffer<4>()
         let app1 = fBuf.tryAppend(1)
         #expect(app1)
         let app2 = fBuf.tryAppend(2)

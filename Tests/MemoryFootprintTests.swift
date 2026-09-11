@@ -52,27 +52,37 @@ struct MemoryFootprintTests {
     func testFixedStringLayout() {
         #if arch(arm64) || arch(x86_64)
             // FixedString<128>: 128 bytes storage + 8 bytes count = 136 bytes
-            #expect(MemoryLayout<FixedString<128>>.size == 136)
-            #expect(MemoryLayout<FixedString<128>>.stride == 136)
-            #expect(MemoryLayout<FixedString<128>>.alignment == 8)
+            #expect(MemoryLayout<InlineString<128>>.size == 136)
+            #expect(MemoryLayout<InlineString<128>>.stride == 136)
+            #expect(MemoryLayout<InlineString<128>>.alignment == 8)
 
             // FixedString<64>: 64 bytes storage + 8 bytes count = 72 bytes
-            #expect(MemoryLayout<FixedString<64>>.size == 72)
-            #expect(MemoryLayout<FixedString<64>>.stride == 72)
+            #expect(MemoryLayout<InlineString<64>>.size == 72)
+            #expect(MemoryLayout<InlineString<64>>.stride == 72)
 
             // FixedString<256>: 256 bytes storage + 8 bytes count = 264 bytes
-            #expect(MemoryLayout<FixedString<256>>.size == 264)
-            #expect(MemoryLayout<FixedString<256>>.stride == 264)
+            #expect(MemoryLayout<InlineString<256>>.size == 264)
+            #expect(MemoryLayout<InlineString<256>>.stride == 264)
         #endif
     }
 
-    @Test("FixedArray stack footprint is strictly Capacity * Element + count")
+    @Test("InlineVector stack footprint is strictly Capacity * Element + count")
+    func testInlineVectorLayout() {
+        #if arch(arm64) || arch(x86_64)
+            // InlineVector<Int64, 16>: 16 * 8 bytes + 8 bytes count = 136 bytes
+            #expect(MemoryLayout<InlineList<Int64, 16>>.size == 136)
+            #expect(MemoryLayout<InlineList<Int64, 16>>.stride == 136)
+            #expect(MemoryLayout<InlineList<Int64, 16>>.alignment == 8)
+        #endif
+    }
+
+    @Test("FixedArray heap/arena handle footprint is strictly buffer + count + allocator")
     func testFixedArrayLayout() {
         #if arch(arm64) || arch(x86_64)
-            // FixedArray<Int64, 16>: 16 * 8 bytes + 8 bytes count = 136 bytes
-            #expect(MemoryLayout<FixedArray<Int64, 16>>.size == 136)
-            #expect(MemoryLayout<FixedArray<Int64, 16>>.stride == 136)
-            #expect(MemoryLayout<FixedArray<Int64, 16>>.alignment == 8)
+            // FixedArray<Int64>: UnsafeMutableBufferPointer (16) + count (8) + Allocator (16) = 40 bytes
+            #expect(MemoryLayout<FixedArray<Int64>>.size == 40)
+            #expect(MemoryLayout<FixedArray<Int64>>.stride == 40)
+            #expect(MemoryLayout<FixedArray<Int64>>.alignment == 8)
         #endif
     }
 
@@ -82,8 +92,8 @@ struct MemoryFootprintTests {
             // SlotEntry for Int64: generation (4 bytes) + padding (4) + value (16 bytes for Optional<Int64> in struct) + nextFree (4) -> aligned
             // Total pool size is determined strictly by Capacity * SlotEntry + freeHead (4) + _count (8).
             // Crucially, it must NOT contain initializedSlots (an extra 4/8 bytes of bloat).
-            let size = MemoryLayout<FixedGenerationalPool<Int64, 8>>.size
-            let stride = MemoryLayout<FixedGenerationalPool<Int64, 8>>.stride
+            let size = MemoryLayout<InlineGenerationalPool<Int64, 8>>.size
+            let stride = MemoryLayout<InlineGenerationalPool<Int64, 8>>.stride
             #expect(size > 0)
             #expect(stride >= size)
         #endif
@@ -120,9 +130,9 @@ struct MemoryFootprintTests {
     // 3. Zero-Heap Allocation & Memory Invariance Under High Iteration
     // =========================================================================
 
-    @Test("FixedArray elements physically reside on the stack (zero heap backing)")
-    func testFixedArrayStackContainment() {
-        var array = FixedArray<Int64, 8>()
+    @Test("InlineVector elements physically reside on the stack (zero heap backing)")
+    func testInlineVectorStackContainment() {
+        var array = InlineList<Int64, 8>()
         array.append(42)
         array.append(99)
         var stackMarker: Int = 0
@@ -142,7 +152,7 @@ struct MemoryFootprintTests {
 
     @Test("FixedString bytes physically reside on the stack (zero heap backing)")
     func testFixedStringStackContainment() {
-        let str: FixedString<32> = "Hello Embedded"
+        let str: InlineString<32> = "Hello Embedded"
         var stackMarker: Int = 0
 
         withUnsafePointer(to: &stackMarker) { markerPtr in
@@ -164,7 +174,7 @@ struct MemoryFootprintTests {
 
     @Test("FixedGenerationalPool: 50,000 cycles maintain 100% free-list integrity and zero state corruption")
     func testFixedGenerationalPoolCycleIntegrity() {
-        var pool = FixedGenerationalPool<Int, 64>()
+        var pool = InlineGenerationalPool<Int, 64>()
         var ok = true
 
         for cycle in 0..<50_000 {
@@ -192,13 +202,13 @@ struct MemoryFootprintTests {
 
     @Test("FixedString: 50,000 formatting cycles preserve strict capacity bounds without dynamic growth")
     func testFixedStringCycleIntegrity() {
-        var str = FixedString<128>()
+        var str = InlineString<128>()
         var ok = true
 
         for i in 0..<50_000 {
             str.clear()
             let a = str.tryAppendFormatted(i, radix: 10)
-            let b = str.tryAppend(0x20) // space
+            let b = str.tryAppend(0x20)  // space
             let c = str.tryAppendHex(UInt32(i), prefix: true)
             if !a || !b || !c || str.count == 0 || str.totalStorageBytes != 128 {
                 ok = false
@@ -271,7 +281,7 @@ struct MemoryFootprintTests {
 
     @Test("FixedString strictly rejects overflow without reallocating or mutating storage")
     func testFixedStringDeterministicOOM() {
-        var str: FixedString<16> = "0123456789"  // 10 bytes (usable capacity is 15 because null terminator needs 1 byte)
+        var str: InlineString<16> = "0123456789"  // 10 bytes (usable capacity is 15 because null terminator needs 1 byte)
         #expect(str.count == 10)
 
         // Trying to append 10 more bytes exceeds usable capacity (15)
