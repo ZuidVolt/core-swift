@@ -1,8 +1,12 @@
-// Sources/Core/DataStructures/FixedString.swift
+// Sources/Core/DataStructures/InlineString.swift
 
 /// An inline, stack-allocated string buffer with compile-time fixed storage capacity.
-/// Zero heap allocations, full value semantics (Copyable, Sendable), and conforming to `TextOutputStream`.
+/// Zero heap allocations, full value semantics (`Copyable`, `Sendable`), zero ARC overhead.
 /// Always maintains an implicit null terminator at index `count` for O(1) zero-copy C string interop.
+///
+/// `InlineString` is unconditionally `Copyable` because its storage is always `UInt8`
+/// (`BitwiseCopyable`) — bitwise copy is free, correct, and allocation-free.
+/// See the `extension InlineString: Copyable` block for details.
 public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     @usableFromInline
     internal var storage: InlineArray<Capacity, UInt8>
@@ -119,7 +123,8 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// Returns `false` without modifying string if capacity is exceeded.
     @inlinable
     public mutating func tryAppendFormatted<I: BinaryInteger>(_ value: I, radix: Int = 10, uppercase: Bool = false)
-        -> Bool {
+        -> Bool
+    {
         withTransaction { str in
             var ok = true
             if I.isSigned {
@@ -145,7 +150,8 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// Returns `false` without modifying string if capacity is exceeded.
     @inlinable
     public mutating func tryAppendHex<I: BinaryInteger>(_ value: I, prefix: Bool = false, uppercase: Bool = false)
-        -> Bool {
+        -> Bool
+    {
         withTransaction { str in
             var ok = true
             formatHex(UInt64(value), prefix: prefix, uppercase: uppercase) { byte in

@@ -96,11 +96,11 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
     public init(span: Span<Element>, allocator: Allocator = .default) {
         let cap = max(span.count, 16)
         self.init(capacity: cap, allocator: allocator)
-        if span.count > 0, let dst = buffer.baseAddress {
+        if !span.isEmpty, let dst = buffer.baseAddress {
             span.withUnsafeBufferPointer { srcBuf in
                 if let src = srcBuf.baseAddress {
                     dst.initialize(from: src, count: span.count)
-                    self._count = span.count
+                    _count = span.count
                 }
             }
         }
@@ -116,7 +116,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
                 array.withUnsafeBufferPointer { srcBuf in
                     if let src = srcBuf.baseAddress {
                         dst.initialize(from: src, count: array.count)
-                        self._count = array.count
+                        _count = array.count
                     }
                 }
             }
@@ -131,7 +131,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
                 array.withUnsafeBufferPointer { srcBuf in
                     if let src = srcBuf.baseAddress {
                         dst.initialize(from: src, count: array.count)
-                        self._count = array.count
+                        _count = array.count
                     }
                 }
             }
@@ -305,7 +305,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
         span.withUnsafeBufferPointer { srcBuf in
             if let src = srcBuf.baseAddress, let dst = buffer.baseAddress {
                 (dst + _count).initialize(from: src, count: span.count)
-                self._count += span.count
+                _count += span.count
             }
         }
     }
@@ -319,7 +319,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
             span.withUnsafeBufferPointer { srcBuf in
                 if let src = srcBuf.baseAddress, let dst = buffer.baseAddress {
                     (dst + _count).initialize(from: src, count: other.count)
-                    self._count += other.count
+                    _count += other.count
                 }
             }
         }

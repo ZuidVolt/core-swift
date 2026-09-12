@@ -14,6 +14,7 @@ let baseSwiftSettings: [SwiftSetting] = [
     .enableUpcomingFeature("NoncopyableGenerics"),
     .enableUpcomingFeature("NonescapableTypes"),
     .enableExperimentalFeature("Lifetimes"),
+    .enableExperimentalFeature("BorrowingSequence"),
     .interoperabilityMode(.Cxx),
     .treatAllWarnings(as: .error),
 ]
@@ -30,10 +31,10 @@ let testSettings: [SwiftSetting] = baseSwiftSettings
 let package = Package(
     name: "Core",
     platforms: [
-        .macOS(.v26),
-        .iOS(.v26),
-        .tvOS(.v26),
-        .watchOS(.v26),
+        .macOS(.v27),
+        .iOS(.v27),
+        .tvOS(.v27),
+        .watchOS(.v27),
     ],
     products: [
         .library(
