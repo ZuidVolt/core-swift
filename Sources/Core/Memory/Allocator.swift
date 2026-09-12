@@ -168,7 +168,7 @@ internal func uninitializedAllocatorProc(
     oldPtr: UnsafeMutableRawPointer?,
     oldSize: Int
 ) -> UnsafeMutableRawPointer? {
-    fatalError("Allocator.default was accessed before being configured on an Embedded target")
+    panic("Allocator.default was accessed before being configured on an Embedded target")
 }
 
 @usableFromInline

@@ -195,7 +195,7 @@ public struct StringBuilder: ~Copyable {
             _ = storage.popLast()
         }
         guard let base = storage.buffer.baseAddress else {
-            fatalError("StringBuilder: allocator could not provide C-string storage")
+            panic("StringBuilder: allocator could not provide C-string storage")
         }
         base.advanced(by: storage.count).pointee = 0
         return UnsafeRawPointer(base).assumingMemoryBound(to: CChar.self)

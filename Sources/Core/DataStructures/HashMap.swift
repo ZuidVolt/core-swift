@@ -79,7 +79,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
 
         let (totalBytes, keyOffset, valOffset, maxAlign) = Self.bufferLayout(capacity: cap)
         guard let rawBuffer = allocator.allocate(bytes: totalBytes, alignment: maxAlign) else {
-            fatalError("Failed to allocate single storage buffer for HashMap")
+            panic("Failed to allocate single storage buffer for HashMap")
         }
         self._ctrl = rawBuffer.bindMemory(to: UInt8.self, capacity: cap)
         core_table_ctrl_init(self._ctrl, UInt(cap))
@@ -224,7 +224,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
         let newCap = max(16, nextPowerOfTwo(newCapacity))
         let (newTotal, newKeyOffset, newValOffset, newAlign) = Self.bufferLayout(capacity: newCap)
         guard let newRaw = allocator.allocate(bytes: newTotal, alignment: newAlign) else {
-            fatalError("Failed to allocate new buffer during HashMap rehash")
+            panic("Failed to allocate new buffer during HashMap rehash")
         }
         let newCtrl = newRaw.bindMemory(to: UInt8.self, capacity: newCap)
         core_table_ctrl_init(newCtrl, UInt(newCap))
@@ -300,7 +300,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
                 yield &_values[slot]
             } else {
                 guard insertSlot >= 0 else {
-                    fatalError("HashMap capacity exceeded")
+                    panic("HashMap capacity exceeded")
                 }
                 if _ctrl[insertSlot] == CORE_CTRL_DELETED {
                     _tombstones -= 1
@@ -343,7 +343,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
         }
 
         guard insertSlot >= 0 else {
-            fatalError("No insertion slot available even after rehash")
+            panic("No insertion slot available even after rehash")
         }
 
         if _tombstones > 0, _ctrl[insertSlot] == 0xFF {
@@ -401,7 +401,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
             self._tombstones = 0
             let (newTotal, keyOffset, valOffset, maxAlign) = Self.bufferLayout(capacity: 16)
             guard let raw = allocator.allocate(bytes: newTotal, alignment: maxAlign) else {
-                fatalError("Failed to allocate buffer for HashMap.removeAll")
+                panic("Failed to allocate buffer for HashMap.removeAll")
             }
             self._ctrl = raw.bindMemory(to: UInt8.self, capacity: 16)
             core_table_ctrl_init(self._ctrl, 16)
