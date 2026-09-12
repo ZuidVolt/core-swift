@@ -102,7 +102,7 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// Lifts a raw value into an Outcome with no errors.
     @inlinable
     public static func pure(_ value: T) -> Outcome<T, E> {
-        return Outcome(value: value, faults: [])
+        return Self(value: value, faults: [])
     }
 
     // MARK: - Accumulation Mechanics

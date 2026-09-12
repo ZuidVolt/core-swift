@@ -11,6 +11,17 @@ extension Z3Context {
     func makeBitVector64Val(_ value: UInt64) -> Z3BitVectorU64 {
         return makeUnsignedInteger64Bv(value)
     }
+
+    /// Convenience helper to create a 32-bit unsigned bitvector constant by name.
+    /// Used for generational indices/counters (`SlotKey`), which are `UInt32`.
+    func makeBitVector32Const(name: String) -> Z3BitVectorU32 {
+        return makeConstant(name: name, sort: BitVectorSortUnsigned32.self)
+    }
+
+    /// Convenience helper to create a 32-bit unsigned bitvector numeral value.
+    func makeBitVector32Val(_ value: UInt32) -> Z3BitVectorU32 {
+        return makeNumeral(number: String(value), sort: BitVectorSortUnsigned32.self)
+    }
 }
 
 extension Z3BitVector {

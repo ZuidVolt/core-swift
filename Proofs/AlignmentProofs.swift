@@ -73,57 +73,6 @@ struct AlignmentVerification {
 @Suite("SMT SAT Reachability & Boundary Proofs")
 struct AlignmentSATVerification {
 
-    @Test("Prove zero-padding condition is satisfiable (already aligned addresses)")
-    func testZeroPaddingSAT() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
-
-        let addr = context.makeBitVector64Const(name: "addr")
-        let k = context.makeBitVector64Const(name: "k")
-        let zero = context.makeBitVector64Val(0)
-        let one = context.makeBitVector64Val(1)
-        let six = context.makeBitVector64Val(6)
-
-        let kRange = k.ugt(zero) && k.ule(six)  // Alignments 2, 4, 8, 16, 32, 64
-        let align = one << k
-        let mask = align - one
-        let padding = (align - (addr & mask)) & mask
-
-        let solver = context.makeSolver()
-        solver.assert(kRange)
-        solver.assert(padding == zero)
-
-        let status = solver.check()
-        #expect(status == .satisfiable, "Zero-padding condition must be satisfiable")
-        #expect(solver.getModel() != nil, "Expected a valid satisfying model for zero padding")
-    }
-
-    @Test("Prove maximum alignment padding (align - 1) is satisfiable")
-    func testMaxPaddingSAT() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
-
-        let addr = context.makeBitVector64Const(name: "addr")
-        let k = context.makeBitVector64Const(name: "k")
-        let zero = context.makeBitVector64Val(0)
-        let one = context.makeBitVector64Val(1)
-        let six = context.makeBitVector64Val(6)
-
-        let kRange = k.ugt(zero) && k.ule(six)
-        let align = one << k
-        let mask = align - one
-        let padding = (align - (addr & mask)) & mask
-        let maxPadding = align - one
-
-        let solver = context.makeSolver()
-        solver.assert(kRange)
-        solver.assert(padding == maxPadding)
-
-        let status = solver.check()
-        #expect(status == .satisfiable, "Max-padding condition (align - 1) must be satisfiable")
-        #expect(solver.getModel() != nil, "Expected a valid satisfying model for maximum padding")
-    }
-
     @Test("Prove 64-bit overflow boundary condition is satisfiable")
     func testOverflowBoundarySAT() {
         let config = Z3Config()

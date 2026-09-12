@@ -80,11 +80,11 @@ internal func uninitializedPanicHook(
 public enum Panic {
     #if !Embedded
         /// The active panic handler. Defaults to trapping with the message.
-        public static nonisolated(unsafe) var handler: PanicHandler = PanicHandler(hook: defaultPanicHook)
+        public static nonisolated(unsafe) var handler = PanicHandler(hook: defaultPanicHook)
     #else
         /// The active panic handler. Starts unconfigured — install a cleanup hook
         /// during device boot before any assertion can fire.
-        public static nonisolated(unsafe) var handler: PanicHandler = PanicHandler(hook: uninitializedPanicHook)
+        public static nonisolated(unsafe) var handler = PanicHandler(hook: uninitializedPanicHook)
     #endif
 
     /// Temporarily installs `newHandler` for the duration of `body`, restoring

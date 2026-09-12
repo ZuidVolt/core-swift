@@ -17,8 +17,8 @@ extension Optional {
     @inlinable
     @discardableResult
     public func tap(_ action: (Wrapped) -> Void) -> Self {
-        if let value = self {
-            action(value)
+        if let self {
+            action(self)
         }
         return self
     }
@@ -32,10 +32,10 @@ extension Optional {
     /// - Returns: The unwrapped value.
     @inlinable
     public func orThrow<E: Error>(_ error: @autoclosure () -> E) throws(E) -> Wrapped {
-        guard let value = self else {
+        guard let self else {
             throw error()
         }
-        return value
+        return self
     }
 
     /// **To Result**
@@ -56,11 +56,10 @@ extension Optional {
     /// boundary-tier value, not firmware-loop state.
     @inlinable
     public func toResult(error: @autoclosure () -> any Error) -> Result<Wrapped, any Error> {
-        if let value = self {
-            return .success(value)
-        } else {
-            return .failure(error())
+        if let self {
+            return .success(self)
         }
+        return .failure(error())
     }
 
     /// **Filter**
@@ -68,8 +67,8 @@ extension Optional {
     /// Returns the optional if it matches the predicate, otherwise returns nil.
     @inlinable
     public func filter(_ predicate: (Wrapped) -> Bool) -> Wrapped? {
-        if let value = self, predicate(value) {
-            return value
+        if let self, predicate(self) {
+            return self
         }
         return nil
     }
@@ -92,10 +91,9 @@ extension Optional {
         default fallback: Wrapped,
         recording error: @autoclosure () -> E
     ) -> Outcome<Wrapped, E> where Wrapped: Sendable, E: Sendable {
-        if let value = self {
-            return Outcome(value: value, faults: [])
-        } else {
-            return Outcome(value: fallback, faults: [error()])
+        if let self {
+            return Outcome(value: self, faults: [])
         }
+        return Outcome(value: fallback, faults: [error()])
     }
 }
