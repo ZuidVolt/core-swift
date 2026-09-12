@@ -8,9 +8,15 @@
 import Core
 
 /// Mutable counters threaded through `countingAllocProc` as opaque context.
+///
+/// Byte accounting is exact whenever callers report true sizes (all Core
+/// containers pass real byte counts to allocate/deallocate; callers that pass
+/// `bytes: 0` are counted as operations only).
 struct CountBox {
     var allocs: Int = 0
     var frees: Int = 0
+    var bytesAllocated: Int = 0
+    var bytesFreed: Int = 0
 }
 
 /// A test-only explicit allocator proc that counts allocations and frees,
@@ -37,10 +43,12 @@ func countingAllocProc(
     case AllocatorMode.alloc.rawValue:
         guard size > 0 else { return nil }
         box.pointee.allocs += 1
+        box.pointee.bytesAllocated += size
         return UnsafeMutableRawPointer.allocate(byteCount: size, alignment: alignment)
     case AllocatorMode.free.rawValue:
         if let ptr = oldPtr {
             box.pointee.frees += 1
+            box.pointee.bytesFreed += oldSize
             ptr.deallocate()
         }
         return nil
@@ -50,16 +58,19 @@ func countingAllocProc(
         guard size > 0 else {
             if let ptr = oldPtr {
                 box.pointee.frees += 1
+                box.pointee.bytesFreed += oldSize
                 ptr.deallocate()
             }
             return nil
         }
         box.pointee.allocs += 1
+        box.pointee.bytesAllocated += size
         let fresh = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: alignment)
         if let old = oldPtr, oldSize > 0 {
             fresh.copyMemory(from: old, byteCount: min(oldSize, size))
             old.deallocate()
             box.pointee.frees += 1
+            box.pointee.bytesFreed += oldSize
         }
         return fresh
     default:

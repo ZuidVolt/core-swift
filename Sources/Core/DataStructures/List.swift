@@ -255,6 +255,31 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
         let align = MemoryLayout<Element>.alignment
         let newBytes = newCap * stride
 
+        // Fast path: backends with true reallocation (system realloc, mimalloc,
+        // jemalloc) can often extend in place — one proc call, zero copy.
+        // Backends without it (arenas copy, pools keep-or-reject) fall through.
+        if let base = buffer.baseAddress {
+            let oldBytes = currentCap * stride
+            if let raw = allocator.resize(
+                pointer: UnsafeMutableRawPointer(base),
+                oldBytes: oldBytes,
+                newBytes: newBytes,
+                alignment: align
+            ) {
+                let typed = raw.bindMemory(to: Element.self, capacity: newCap)
+                self.buffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
+                return
+            }
+        } else if currentCap == 0 {
+            // No live buffer yet: plain allocation, no resize possible.
+            guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
+                panic("List allocation failed")
+            }
+            let typed = raw.bindMemory(to: Element.self, capacity: newCap)
+            self.buffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
+            return
+        }
+
         guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
             panic("List allocation failed")
         }
@@ -286,6 +311,29 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
         let stride = MemoryLayout<Element>.stride
         let align = MemoryLayout<Element>.alignment
         let newBytes = newCap * stride
+
+        // Fast path: in-place extension where the backend supports it.
+        // A nil resize leaves all state untouched, so fallthrough is safe.
+        if let base = buffer.baseAddress {
+            let oldBytes = currentCap * stride
+            if let raw = allocator.resize(
+                pointer: UnsafeMutableRawPointer(base),
+                oldBytes: oldBytes,
+                newBytes: newBytes,
+                alignment: align
+            ) {
+                let typed = raw.bindMemory(to: Element.self, capacity: newCap)
+                self.buffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
+                return true
+            }
+        } else if currentCap == 0 {
+            guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
+                return false
+            }
+            let typed = raw.bindMemory(to: Element.self, capacity: newCap)
+            self.buffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
+            return true
+        }
 
         guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
             return false
