@@ -1,4 +1,4 @@
-// Sources/Core/DataStructures/FixedHashMap.swift
+// Sources/Core/DataStructures/InlineHashMap.swift
 public import CoreCxx
 
 /// A fixed-capacity, cache-friendly hash map backed by a freestanding 16-byte SIMD SwissTable engine.

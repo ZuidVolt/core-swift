@@ -1,4 +1,4 @@
-// Sources/Core/DataStructures/FixedHashSet.swift
+// Sources/Core/DataStructures/InlineHashSet.swift
 public import CoreCxx
 
 /// A fixed-capacity, cache-friendly unique set backed by a freestanding 16-byte SIMD SwissTable engine.
