@@ -153,7 +153,13 @@ print("    Pool remaining blocks after: \(pool.remainingBlocks) / \(pool.totalBl
 // ============================================================================
 print("\n[3] GenerationalPool: ABA Invariant Verification...")
 
-struct Entity {
+struct Entity: BitwiseCopyable {
+    var id: Int
+    var tag: Int64
+    var hp: Int32
+}
+
+struct FixedEntity {
     var id: Int
     var name: InlineString<16>
     var hp: Int32
@@ -165,10 +171,7 @@ var staleKeys: [SlotKey] = []
 
 // Insert 500 entities
 for i in 0..<500 {
-    var fs = InlineString<16>()
-    _ = fs.tryWriteString("Entity_")
-    _ = fs.tryAppend(i)
-    let key = genPool.insert(Entity(id: i, name: fs, hp: 100))
+    let key = genPool.insert(Entity(id: i, tag: Int64(i) * 1000 + 7, hp: 100))
     activeKeys.append(key)
 }
 
@@ -182,10 +185,7 @@ for i in 0..<250 {
 // Insert 250 new entities (these reuse the physical slots with NEW generations)
 var recycledKeys: [SlotKey] = []
 for i in 500..<750 {
-    var fs = InlineString<16>()
-    _ = fs.tryWriteString("Recycled_")
-    _ = fs.tryAppend(i)
-    let key = genPool.insert(Entity(id: i, name: fs, hp: 200))
+    let key = genPool.insert(Entity(id: i, tag: Int64(i) * 1000 + 7, hp: 200))
     recycledKeys.append(key)
 }
 
@@ -212,14 +212,14 @@ print("    Recycled handles valid & isolated: \(recycledValid) / \(recycledKeys.
 // ============================================================================
 print("\n[3b] FixedGenerationalPool (100% Inline, Zero Dynamic Heap Allocations)...")
 
-var fixedGenPool = InlineGenerationalPool<Entity, 1024>()
+var fixedGenPool = InlineGenerationalPool<FixedEntity, 1024>()
 let fixedPoolTimer = StopWatch()
 var fixedActiveKeys: [SlotKey] = []
 for i in 0..<500 {
     var fs = InlineString<16>()
     _ = fs.tryWriteString("Fixed_")
     _ = fs.tryAppend(i)
-    let key = fixedGenPool.insert(Entity(id: i, name: fs, hp: 100))
+    let key = fixedGenPool.insert(FixedEntity(id: i, name: fs, hp: 100))
     fixedActiveKeys.append(key)
 }
 for i in 0..<250 {
@@ -229,7 +229,7 @@ for i in 500..<750 {
     var fs = InlineString<16>()
     _ = fs.tryWriteString("FixedRecyc_")
     _ = fs.tryAppend(i)
-    _ = fixedGenPool.insert(Entity(id: i, name: fs, hp: 200))
+    _ = fixedGenPool.insert(FixedEntity(id: i, name: fs, hp: 200))
 }
 let fixedMs = fixedPoolTimer.elapsedMs()
 print(String(format: "    FixedGenerationalPool cycle: %.2f ms (zero heap, inline storage)", fixedMs))

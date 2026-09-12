@@ -123,8 +123,7 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// Returns `false` without modifying string if capacity is exceeded.
     @inlinable
     public mutating func tryAppendFormatted<I: BinaryInteger>(_ value: I, radix: Int = 10, uppercase: Bool = false)
-        -> Bool
-    {
+        -> Bool {
         withTransaction { str in
             var ok = true
             if I.isSigned {
@@ -150,8 +149,7 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// Returns `false` without modifying string if capacity is exceeded.
     @inlinable
     public mutating func tryAppendHex<I: BinaryInteger>(_ value: I, prefix: Bool = false, uppercase: Bool = false)
-        -> Bool
-    {
+        -> Bool {
         withTransaction { str in
             var ok = true
             formatHex(UInt64(value), prefix: prefix, uppercase: uppercase) { byte in

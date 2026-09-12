@@ -134,25 +134,25 @@ struct GenerationalPoolUnitTests {
 
     @Test("Basic insertion, subscript access, and count tracking")
     func testBasicOperations() {
-        var pool = GenerationalPool<String>(initialCapacity: 4)
+        var pool = GenerationalPool<Int>(initialCapacity: 4)
 
-        let k1 = pool.insert("Node-A")
-        let k2 = pool.insert("Node-B")
-        let k3 = pool.insert("Node-C")
+        let k1 = pool.insert(101)
+        let k2 = pool.insert(102)
+        let k3 = pool.insert(103)
 
         let c1 = pool.count
         #expect(c1 == 3)
         let empty1 = pool.isEmpty
         #expect(!empty1)
-        #expect(pool[k1] == "Node-A")
-        #expect(pool[k2] == "Node-B")
-        #expect(pool[k3] == "Node-C")
+        #expect(pool[k1] == 101)
+        #expect(pool[k2] == 102)
+        #expect(pool[k3] == 103)
         let hasK1 = pool.contains(k1)
         #expect(hasK1)
 
         // Mutation via subscript
-        pool[k1] = "Node-A-Updated"
-        #expect(pool[k1] == "Node-A-Updated")
+        pool[k1] = 111
+        #expect(pool[k1] == 111)
     }
 
     @Test("Stale handle detection and double-free safety")
@@ -182,16 +182,16 @@ struct GenerationalPoolUnitTests {
 
     @Test("ABA problem prevention: slot reuse increments generation")
     func testABAPrevention() {
-        var pool = GenerationalPool<String>(initialCapacity: 2)
+        var pool = GenerationalPool<Int>(initialCapacity: 2)
 
-        let kOld = pool.insert("Original")
+        let kOld = pool.insert(1001)
         #expect(kOld.generation == 1)
 
         let removed = pool.remove(kOld)
-        #expect(removed == "Original")
+        #expect(removed == 1001)
 
         // Insert new item: Reuses physical slot index of kOld
-        let kNew = pool.insert("Replacement")
+        let kNew = pool.insert(2002)
         #expect(kNew.index == kOld.index)
         #expect(kNew.generation == kOld.generation + 1)
 
@@ -201,7 +201,7 @@ struct GenerationalPoolUnitTests {
         #expect(!hasOld)
 
         // The new key accesses the replacement value
-        #expect(pool[kNew] == "Replacement")
+        #expect(pool[kNew] == 2002)
         let hasNew = pool.contains(kNew)
         #expect(hasNew)
     }
