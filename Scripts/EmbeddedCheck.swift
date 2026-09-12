@@ -437,5 +437,283 @@ for target in embeddedTargets {
     }
 }
 
+// MARK: - Swift Embedded Stage (gated on Swift 6.4 + embedded stdlib)
+//
+// Compiles every Sources/Core/**/*.swift for the bare-metal targets below using
+// the same freestanding C++ headers the C++ stage validates.
+//
+// Master switch: set to `true` once a Swift ≥ 6.4 toolchain shipping
+// lib/swift/embedded/ is available. While `false`, the Swift stage is skipped
+// silently (no warning) and only the C++ checks run. When re-enabled, the
+// discovery gate below still enforces version ≥ 6.4 + embedded stdlib presence,
+// so an older embedded-capable toolchain (e.g. 6.3.x) can never slip through —
+// it fails with an explicit version error instead.
+//
+// Discovery order (when enabled):
+//   1. $SWIFT_EMBEDDED_SWIFTC (explicit override)
+//   2. /usr/bin/swiftc, then `which swiftc`
+// The first candidate that is both version >= 6.4 AND ships the embedded
+// stdlib for armv7em-none-none-eabi wins. Rationale: our sources require Swift
+// 6.4 language semantics (relaxed ~Copyable/~Escapable conformances, subscript
+// lifetime inference); older embedded-capable toolchains (e.g. 6.3.x) cannot
+// parse them, so running the stage there would only produce version noise.
+//
+// NOTE on triples: Swift uses `riscv32-none-none-eabi` where the C++ matrix
+// above uses `riscv32-unknown-none-elf`. The vendor field does not affect
+// codegen (identical rv32imc/ilp32); only arch/ABI must match for linking.
+// (Declared as `var` so the compiler does not emit dead-code warnings while
+// the stage is switched off; treat as a constant.)
+var swiftEmbeddedChecksEnabled = false
+
+struct SwiftEmbeddedTarget: Sendable {
+    let id: String
+    let name: String
+    let triple: String
+    let xccFlags: [String]
+}
+
+let swiftEmbeddedTargets: [SwiftEmbeddedTarget] = [
+    SwiftEmbeddedTarget(
+        id: "m4",
+        name: "ARM Cortex-M4",
+        triple: "armv7em-none-none-eabi",
+        xccFlags: ["-mcpu=cortex-m4", "-mthumb"]
+    ),
+    SwiftEmbeddedTarget(
+        id: "rv32",
+        name: "RISC-V 32-bit",
+        triple: "riscv32-none-none-eabi",
+        xccFlags: ["-march=rv32imc", "-mabi=ilp32"]
+    ),
+]
+
+func swiftVersion(of swiftc: String) -> (major: Int, minor: Int)? {
+    let res = runCommand(swiftc, ["--version"], echoOnError: false)
+    guard res.exitCode == 0 else { return nil }
+    let first = res.output.components(separatedBy: .newlines).first ?? ""
+    // Match the compiler version ("Apple Swift version 6.4", "Swift version
+    // 6.4-dev"), NOT the driver line ("swift-driver version: 1.168.5").
+    guard let marker = first.range(of: "Swift version ") else { return nil }
+    let rest = String(first[marker.upperBound...])
+    guard let r = rest.range(of: #"^\d+\.\d+"#, options: .regularExpression) else { return nil }
+    let parts = rest[r].split(separator: ".").compactMap({ Int($0) })
+    guard parts.count >= 2 else { return nil }
+    return (parts[0], parts[1])
+}
+
+func toolchainRoot(forSwiftc swiftc: String) -> String? {
+    var path = swiftc
+    if let dest = try? fileManager.destinationOfSymbolicLink(atPath: path) {
+        path =
+            dest.hasPrefix("/")
+            ? dest : (URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(dest).path)
+    }
+    // Expect <root>/usr/bin/swiftc
+    let url = URL(fileURLWithPath: path)
+    guard url.lastPathComponent == "swiftc" else { return nil }
+    let bin = url.deletingLastPathComponent()
+    guard bin.lastPathComponent == "bin" else { return nil }
+    let usr = bin.deletingLastPathComponent()
+    guard usr.lastPathComponent == "usr" else { return nil }
+    return usr.deletingLastPathComponent().path
+}
+
+/// Returns a swiftc that can compile our sources for bare metal, or nil with
+/// a human-readable reason describing the newest unsuitable candidate found.
+func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
+    let override = ProcessInfo.processInfo.environment["SWIFT_EMBEDDED_SWIFTC"].flatMap {
+        $0.isEmpty ? nil : $0
+    }
+    var candidates: [String] = []
+    if let override {
+        candidates.append(override)
+    }
+    candidates += ["/usr/bin/swiftc", which("swiftc")]
+
+    var bestNote = "no swiftc candidate executed successfully"
+    for swiftc in candidates {
+        let isOverride = (swiftc == override)
+        guard let ver = swiftVersion(of: swiftc) else {
+            if isOverride {
+                fputs("Error: SWIFT_EMBEDDED_SWIFTC=\(swiftc) could not be executed.\n", stderr)
+                exit(1)
+            }
+            continue
+        }
+        let label = "\(swiftc) (Swift \(ver.major).\(ver.minor))"
+        guard ver.major > 6 || (ver.major == 6 && ver.minor >= 4) else {
+            if isOverride {
+                fputs(
+                    "Error: SWIFT_EMBEDDED_SWIFTC=\(swiftc) is Swift \(ver.major).\(ver.minor), older than the required Swift 6.4.\n",
+                    stderr)
+                exit(1)
+            }
+            bestNote = "\(label) is older than the required Swift 6.4"
+            continue
+        }
+        if let root = toolchainRoot(forSwiftc: swiftc) {
+            let emb = "\(root)/usr/lib/swift/embedded/armv7em-none-none-eabi"
+            var isDir: ObjCBool = false
+            if fileManager.fileExists(atPath: emb, isDirectory: &isDir), isDir.boolValue {
+                return (swiftc, "Swift \(ver.major).\(ver.minor) + embedded stdlib")
+            }
+        }
+        if isOverride {
+            fputs(
+                "Error: SWIFT_EMBEDDED_SWIFTC=\(swiftc) (Swift \(ver.major).\(ver.minor)) ships no lib/swift/embedded/ stdlib.\n",
+                stderr)
+            exit(1)
+        }
+        bestNote = "\(label) ships no lib/swift/embedded/ stdlib"
+    }
+    print("⚠ Swift embedded checks SKIPPED: \(bestNote).")
+    print("  The Swift stage requires a Swift ≥ 6.4 toolchain shipping an embedded stdlib")
+    print("  (lib/swift/embedded/<triple>/); it stays disabled until 6.4 embedded ships.")
+    print("  Set SWIFT_EMBEDDED_SWIFTC=/path/to/swiftc to override discovery.")
+    print("  C++ freestanding checks still run below.")
+    return nil
+}
+
+func coreSwiftSources() -> [String] {
+    var out: [String] = []
+    guard let enumerator = fileManager.enumerator(atPath: "Sources/Core") else { return out }
+    for case let relative as String in enumerator where relative.hasSuffix(".swift") {
+        out.append("Sources/Core/\(relative)")
+    }
+    return out.sorted()
+}
+
+func resolveCoreCxxModuleMap() -> String {
+    let generated = [
+        ".build/out/Intermediates.noindex/GeneratedModuleMaps/CoreCxx.modulemap",
+        ".build/out/Intermediates.noindex/Core.build/Debug/CoreCxx-t.build/CoreCxx.modulemap",
+        ".build/out/Intermediates.noindex/Core.build/Release/CoreCxx-t.build/CoreCxx.modulemap",
+    ]
+    for path in generated where fileManager.fileExists(atPath: path) {
+        return path
+    }
+    // No SwiftPM-generated map (clean checkout): synthesize a minimal umbrella
+    // map outside Sources/ so it never interferes with the package itself.
+    let synth = ".build/CoreCxx.embedded.modulemap"
+    let absInclude = URL(fileURLWithPath: fileManager.currentDirectoryPath)
+        .appendingPathComponent("Sources/CoreCxx/include").path
+    let contents = "module CoreCxx [system] {\n  umbrella \"\(absInclude)\"\n  export *\n}\n"
+    try? contents.write(toFile: synth, atomically: true, encoding: .utf8)
+    return synth
+}
+
+func swiftEmbeddedBaseArgs(triple: String) -> [String] {
+    // Proven flag set: Embedded + Lifetimes + NonescapableTypes. If a future
+    // 6.4-final toolchain renames these features, the retry below drops them.
+    [
+        "-enable-experimental-feature", "Embedded",
+        "-enable-experimental-feature", "Lifetimes",
+        "-enable-experimental-feature", "NonescapableTypes",
+        "-target", triple,
+    ]
+}
+
+if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
+    print("⚙ Swift embedded stage: \(tool.detail) (\(tool.swiftc))")
+    let swiftSources = coreSwiftSources()
+    guard !swiftSources.isEmpty else {
+        fputs("Error: No Swift sources found under Sources/Core\n", stderr)
+        exit(1)
+    }
+    let modulemap = resolveCoreCxxModuleMap()
+
+    var swiftNewest = Date.distantPast
+    for src in swiftSources {
+        if let m = getMTime(url: URL(fileURLWithPath: src)), m > swiftNewest {
+            swiftNewest = m
+        }
+    }
+    // Headers feed the Swift compile through C++ interop: reuse the C++ mtime.
+    swiftNewest = max(swiftNewest, newestHeaderMTime)
+
+    for target in swiftEmbeddedTargets {
+        let objPath = "\(buildDir)/core_swift_\(target.id).o"
+        let objMTime = getMTime(url: URL(fileURLWithPath: objPath))
+        if let objMTime, swiftNewest <= objMTime {
+            print("  ✓ Core Swift [\(target.id)] up to date (\(objPath))")
+            continue
+        }
+
+        var args = swiftEmbeddedBaseArgs(triple: target.triple)
+        for flag in target.xccFlags { args += ["-Xcc", flag] }
+        args +=
+            [
+                "-Xcc", "-std=c++2b",
+                "-Xcc", "-ffreestanding",
+                "-Xcc", "-fno-exceptions",
+                "-Xcc", "-fno-rtti",
+                "-Xcc", "-nostdinc++",
+                "-wmo", "-Osize",
+                "-D", "Embedded",
+                "-parse-as-library",
+                "-module-name", "Core",
+                "-cxx-interoperability-mode=default",
+                "-Xcc", "-fmodule-map-file=\(modulemap)",
+                "-I\(cxxIncludeDir)",
+                "-o", objPath, "-c",
+            ] + swiftSources
+
+        func displayTarget() -> EmbeddedTarget {
+            EmbeddedTarget(
+                id: "swift-\(target.id)",
+                name: "\(target.name) (Swift \(target.triple))",
+                flags: ["-target \(target.triple)"] + target.xccFlags
+            )
+        }
+
+        var result = runCommand(tool.swiftc, args)
+        if result.exitCode != 0
+            && (result.output.contains("unknown argument") || result.output.contains("unknown feature"))
+        {
+            // Future toolchain renamed the experimental features: retry once
+            // with only the Embedded feature flag and re-report if it persists.
+            var retryArgs: [String] = []
+            var skipNext = false
+            for (index, arg) in args.enumerated() {
+                if skipNext {
+                    skipNext = false
+                    continue
+                }
+                if arg == "-enable-experimental-feature",
+                    index + 1 < args.count,
+                    args[index + 1] == "Lifetimes" || args[index + 1] == "NonescapableTypes"
+                {
+                    skipNext = true
+                    continue
+                }
+                retryArgs.append(arg)
+            }
+            result = runCommand(tool.swiftc, retryArgs)
+        }
+
+        guard result.exitCode == 0 else {
+            reportFailure(
+                title: "Swift Embedded Compilation Failed",
+                target: displayTarget(),
+                unit: "Sources/Core/**/*.swift (\(swiftSources.count) files)",
+                category: "Embedded Swift Compilation Failure",
+                details: [
+                    "Swift compiler: \(tool.swiftc) (\(tool.detail))",
+                    "Target object: \(objPath)",
+                    "Compiler exited with code \(result.exitCode)",
+                ],
+                suggestions: [
+                    "Ensure the toolchain is Swift ≥ 6.4 with lib/swift/embedded/ for \(target.triple).",
+                    "Verify Sources/Core uses only Embedded-safe constructs (no classes, no Foundation, explicit allocators).",
+                    "If a 6.4-final toolchain renamed experimental features, update swiftEmbeddedBaseArgs().",
+                    "Set SWIFT_EMBEDDED_SWIFTC to pin a known-good compiler.",
+                ],
+                rawOutput: result.output
+            )
+        }
+        print("  ✓ Core Swift [\(target.id)] compiled (\(swiftSources.count) files → \(objPath))")
+    }
+}
+
 // Compact, clean success output
 print("✔ checks passed!")

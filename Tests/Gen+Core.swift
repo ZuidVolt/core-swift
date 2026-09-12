@@ -82,7 +82,7 @@ extension Gen where Value == [InlineListOp] {
 }
 
 extension Gen where Value == FixedListOp {
-    /// Produces a generator of single FixedArray operations with bounded indices and values.
+    /// Produces a generator of single FixedList operations with bounded indices and values.
     static func fixedListOp(
         maxIndex: Int = 32,
         valueRange: ClosedRange<Int> = -1000...1000
@@ -108,7 +108,7 @@ extension Gen where Value == FixedListOp {
 }
 
 extension Gen where Value == [FixedListOp] {
-    /// Produces a generator of sequences of FixedArray operations.
+    /// Produces a generator of sequences of FixedList operations.
     static func fixedListOps(
         count: ClosedRange<Int> = 1...50,
         maxIndex: Int = 32,

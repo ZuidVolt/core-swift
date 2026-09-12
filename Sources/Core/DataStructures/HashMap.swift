@@ -82,7 +82,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
             panic("Failed to allocate single storage buffer for HashMap")
         }
         self._ctrl = rawBuffer.bindMemory(to: UInt8.self, capacity: cap)
-        core_table_ctrl_init(self._ctrl, UInt(cap))
+        core_table_ctrl_init(self._ctrl, usize(cap))
 
         self._keys = (rawBuffer + keyOffset).bindMemory(to: Key.self, capacity: cap)
         self._values = (rawBuffer + valOffset).bindMemory(to: Value.self, capacity: cap)
@@ -149,7 +149,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     @inlinable
     internal func findReadSlot(forKey key: Key) -> Int {
         let hash = UInt64(bitPattern: Int64(key.hashValue))
-        var seq = core_probe_init(UInt(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), hash)
         let hasTombstones = _tombstones > 0
 
         while true {
@@ -175,7 +175,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     /// Finds the slot index for a given key, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forKey key: Key, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(UInt(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), hash)
         let hasTombstones = _tombstones > 0
         var firstTombstone: Int = -1
 
@@ -227,7 +227,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
             panic("Failed to allocate new buffer during HashMap rehash")
         }
         let newCtrl = newRaw.bindMemory(to: UInt8.self, capacity: newCap)
-        core_table_ctrl_init(newCtrl, UInt(newCap))
+        core_table_ctrl_init(newCtrl, usize(newCap))
         let newKeys = (newRaw + newKeyOffset).bindMemory(to: Key.self, capacity: newCap)
         let newValues = (newRaw + newValOffset).bindMemory(to: Value.self, capacity: newCap)
 
@@ -237,7 +237,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
                 let k = _keys.advanced(by: i).move()
                 let v = _values.advanced(by: i).move()
                 let hash = UInt64(bitPattern: Int64(k.hashValue))
-                var seq = core_probe_init(UInt(newCap), hash)
+                var seq = core_probe_init(usize(newCap), hash)
                 var inserted = false
 
                 while !inserted {
@@ -289,7 +289,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
             self[key] ?? defaultValue()
         }
         _modify {
-            if core_table_rehash_needed(UInt(_count), UInt(_tombstones), UInt(_capacity)) {
+            if core_table_rehash_needed(usize(_count), usize(_tombstones), usize(_capacity)) {
                 let newCap = (_tombstones > _count) ? _capacity : (_capacity * 2)
                 rehash(to: newCap)
             }
@@ -329,7 +329,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     @inlinable
     @discardableResult
     public mutating func insert(key: Key, value: Value) -> (inserted: Bool, oldValue: Value?) {
-        if core_table_rehash_needed(UInt(_count), UInt(_tombstones), UInt(_capacity)) {
+        if core_table_rehash_needed(usize(_count), usize(_tombstones), usize(_capacity)) {
             let newCap = (_tombstones > _count) ? _capacity : (_capacity * 2)
             rehash(to: newCap)
         }
@@ -390,7 +390,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
             }
         }
         if keepingCapacity {
-            core_table_ctrl_init(_ctrl, UInt(_capacity))
+            core_table_ctrl_init(_ctrl, usize(_capacity))
             _count = 0
             _tombstones = 0
         } else {

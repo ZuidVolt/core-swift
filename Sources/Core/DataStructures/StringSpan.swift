@@ -133,7 +133,7 @@ public struct StringSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
         }
         return bytes.withUnsafeBufferPointer { buf in
             guard let base = buf.baseAddress else { return nil }
-            let idx = core_simd_find_byte(base, UInt(buf.count), byte)
+            let idx = core_simd_find_byte(base, usize(buf.count), byte)
             return idx >= 0 ? Int(idx) : nil
         }
     }
@@ -186,7 +186,7 @@ public struct StringSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
         }
         return bytes.withUnsafeBufferPointer { buf in
             guard let base = buf.baseAddress else { return true }
-            return core_simd_is_ascii(base, UInt(buf.count)) != 0
+            return core_simd_is_ascii(base, usize(buf.count)) != 0
         }
     }
 
@@ -290,7 +290,7 @@ extension StringSpan: Equatable {
         }
         return lhs.bytes.withUnsafeBufferPointer { b1 in
             rhs.bytes.withUnsafeBufferPointer { b2 in
-                core_simd_memcmp(b1.baseAddress, b2.baseAddress, UInt(b1.count)) == 0
+                core_simd_memcmp(b1.baseAddress, b2.baseAddress, usize(b1.count)) == 0
             }
         }
     }
@@ -306,7 +306,7 @@ extension StringSpan: Equatable {
         }
         return lhs.withUnsafeBufferPointer { b1 in
             guard let p1 = b1.baseAddress else { return false }
-            return core_simd_memcmp(p1, rhs.utf8Start, UInt(lhs.count)) == 0
+            return core_simd_memcmp(p1, rhs.utf8Start, usize(lhs.count)) == 0
         }
     }
 
@@ -323,7 +323,7 @@ extension StringSpan: Comparable {
         if minLen > 0 {
             let cmp = lhs.bytes.withUnsafeBufferPointer { b1 in
                 rhs.bytes.withUnsafeBufferPointer { b2 in
-                    core_simd_memcmp(b1.baseAddress, b2.baseAddress, UInt(minLen))
+                    core_simd_memcmp(b1.baseAddress, b2.baseAddress, usize(minLen))
                 }
             }
             if cmp != 0 {
@@ -368,7 +368,7 @@ extension StringSpan {
             var val: Int64 = 0
             let ok = core_json_parse_i64(
                 UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
-                UInt(buf.count),
+                usize(buf.count),
                 &val
             )
             return ok ? val : nil
@@ -394,7 +394,7 @@ extension StringSpan {
             var val: UInt64 = 0
             let ok = core_json_parse_u64(
                 UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
-                UInt(buf.count),
+                usize(buf.count),
                 &val
             )
             return ok ? val : nil
@@ -411,7 +411,7 @@ extension StringSpan {
             var val: Double = 0.0
             let ok = core_json_parse_double(
                 UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
-                UInt(buf.count),
+                usize(buf.count),
                 &val
             )
             return ok ? val : nil

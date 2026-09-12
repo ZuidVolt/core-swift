@@ -57,7 +57,7 @@ public struct PoolAllocator: ~Copyable {
     ) {
         precondition(blockCount > 0, "blockCount must be positive")
         precondition(blockSize > 0, "blockSize must be positive")
-        let totalBytes = Int(CRPool.required_buffer_size(UInt(blockCount), UInt(blockSize), UInt(alignment)))
+        let totalBytes = Int(CRPool.required_buffer_size(usize(blockCount), usize(blockSize), usize(alignment)))
 
         guard let rawPtr = arena.pointee.allocateRaw(bytes: totalBytes, alignment: alignment) else {
             panic("Failed to allocate backing memory for PoolAllocator in Arena")
@@ -85,9 +85,9 @@ public struct PoolAllocator: ~Copyable {
         self.isHeapAllocated = false
         self.cxxPool = CRPool(
             buffer.baseAddress!.assumingMemoryBound(to: UInt8.self),
-            UInt(buffer.count),
-            UInt(blockSize),
-            UInt(align)
+            usize(buffer.count),
+            usize(blockSize),
+            usize(align)
         )
     }
 
@@ -105,9 +105,9 @@ public struct PoolAllocator: ~Copyable {
         self.isHeapAllocated = true
         self.cxxPool = CRPool(
             rawPtr.assumingMemoryBound(to: UInt8.self),
-            UInt(size),
-            UInt(blockSize),
-            UInt(align)
+            usize(size),
+            usize(blockSize),
+            usize(align)
         )
     }
 

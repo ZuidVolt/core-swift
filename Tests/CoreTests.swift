@@ -370,13 +370,13 @@ struct InlineVectorTests {
     }
 }
 
-@Suite("FixedArray Tests")
-struct FixedArrayTests {
+@Suite("FixedList Tests")
+struct FixedListTests {
 
-    @Test("FixedArray dynamic growth and indexing")
-    func testDynamicGrowthAndIndexing() {
+    @Test("Fixed capacity, deterministic OOM, and indexing")
+    func testFixedCapacityAndIndexing() {
         var arena = Arena(capacity: 8192)
-        var array = FixedList<Int>(in: &arena, capacity: 2)
+        var array = FixedList<Int, 2>(in: &arena)
 
         let count0 = array.count
         let cap0 = array.capacity
@@ -387,26 +387,27 @@ struct FixedArrayTests {
         array.append(2)
         let count2 = array.count
         #expect(count2 == 2)
+        let full = array.isFull
+        #expect(full)
 
-        // Triggers growth
-        array.append(3)
-        let count3 = array.count
-        let cap3 = array.capacity
-        #expect(count3 == 3)
-        #expect(cap3 >= 4)
+        // At capacity: tryAppend fails deterministically with zero state change.
+        let rejected = array.tryAppend(3)
+        #expect(!rejected)
+        let countStill = array.count
+        #expect(countStill == 2)
+        let capStill = array.capacity
+        #expect(capStill == 2)
 
         let v0 = array[0]
         let v1 = array[1]
-        let v2 = array[2]
         #expect(v0 == 1)
         #expect(v1 == 2)
-        #expect(v2 == 3)
     }
 
-    @Test("FixedArray span views and in-place mutation")
+    @Test("FixedList span views and in-place mutation")
     func testSpanViews() {
         var arena = Arena(capacity: 4096)
-        var array = FixedList<Int>(in: &arena, capacity: 4)
+        var array = FixedList<Int, 4>(in: &arena)
         array.append(10)
         array.append(20)
 
@@ -423,23 +424,24 @@ struct FixedArrayTests {
         }
     }
 
-    @Test("Model-based dynamic growth property against shadow array")
-    func testFixedArrayStateMachineProperty() async {
+    @Test("Model-based bounded operations property against shadow array")
+    func testFixedListStateMachineProperty() async {
         let opsGen = Gen<[FixedListOp]>.fixedListOps(count: 15...60, maxIndex: 32, valueRange: -1000...1000)
         await propertyCheck(input: opsGen) { ops in
             var arena = Arena(capacity: 64 * 1024)
-            var array = FixedList<Int>(in: &arena, capacity: 2)
+            var array = FixedList<Int, 128>(in: &arena)
             var shadow: [Int] = []
 
             for op in ops {
                 switch op {
                 case .append(let val):
+                    // At most 60 ops: ceiling of 128 never reached, trapping append safe.
                     array.append(val)
                     shadow.append(val)
                 case .tryAppend(let val):
-                    let didAppend = array.tryAppend(val)
-                    #expect(didAppend)
-                    shadow.append(val)
+                    if array.tryAppend(val) {
+                        shadow.append(val)
+                    }
                 case .popLast:
                     let popped = array.popLast()
                     let expected = shadow.popLast()
@@ -461,7 +463,7 @@ struct FixedArrayTests {
 
                 #expect(count == shadow.count)
                 #expect(isEmpty == shadow.isEmpty)
-                #expect(capacity >= shadow.count)
+                #expect(capacity == 128)
 
                 for i in 0..<shadow.count {
                     let elem = array[i]
@@ -479,9 +481,9 @@ struct FixedArrayTests {
     }
 
     #if !Embedded
-        @Test("FixedArray with default system allocator")
-        func testFixedArraySystemAllocator() {
-            var array = FixedList<Int>(capacity: 8)
+        @Test("FixedList with default system allocator")
+        func testFixedListSystemAllocator() {
+            var array = FixedList<Int, 8>()
             array.append(100)
             array.append(200)
             let count = array.count
@@ -492,6 +494,60 @@ struct FixedArrayTests {
             #expect(v1 == 200)
         }
     #endif
+
+    @Test("Single upfront allocation, zero steady-state allocation")
+    func testFixedListSingleAllocation() {
+        var box = CountBox()
+        withUnsafeMutablePointer(to: &box) { boxPtr in
+            let alloc = Allocator(
+                proc: countingAllocProc,
+                context: UnsafeMutableRawPointer(boxPtr)
+            )
+            do {
+                var array = FixedList<Int, 16>(allocator: alloc)
+                #expect(boxPtr.pointee.allocs == 1, "Init must reserve the full buffer in one allocation")
+
+                for i in 0..<16 {
+                    let ok = array.tryAppend(i)
+                    #expect(ok)
+                }
+                let full = array.isFull
+                #expect(full)
+                #expect(boxPtr.pointee.allocs == 1, "Steady-state inserts must not allocate")
+
+                let rejected = array.tryAppend(999)
+                #expect(!rejected)
+                #expect(boxPtr.pointee.allocs == 1, "Rejected inserts must not allocate")
+
+                array.removeAll()
+                #expect(boxPtr.pointee.allocs == 1)
+                #expect(boxPtr.pointee.frees == 0)
+                let emptyAfterClear = array.isEmpty
+                #expect(emptyAfterClear)
+
+                let rk = array.tryAppend(1234)
+                #expect(rk)
+                #expect(boxPtr.pointee.allocs == 1)
+            }
+            #expect(boxPtr.pointee.frees == boxPtr.pointee.allocs, "Upfront buffer must be freed at deinit")
+        }
+    }
+
+    @Test("Arena bump pointer frozen after init")
+    func testFixedListArenaFrozen() {
+        var arena = Arena(capacity: 4096)
+        var array = FixedList<Int, 8>(in: &arena)
+        let afterInit = arena.offset
+        for i in 0..<8 {
+            array.append(i * 10)
+        }
+        let afterFill = arena.offset
+        #expect(afterFill == afterInit, "Steady state must not advance the bump pointer")
+        let rejected = array.tryAppend(999)
+        #expect(!rejected)
+        let afterOverflow = arena.offset
+        #expect(afterOverflow == afterInit, "Overflow must not allocate")
+    }
 }
 
 @Suite("Array & ContiguousArray Span Bridge Tests")

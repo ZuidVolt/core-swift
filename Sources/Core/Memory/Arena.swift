@@ -18,11 +18,11 @@ public struct Arena: ~Copyable {
     @inlinable
     public init(virtualReservation bytes: Int) {
         let size = max(bytes, 1)
-        if let vptr = core_virtual_reserve(UInt(size)) {
+        if let vptr = core_virtual_reserve(usize(size)) {
             self.memory = UnsafeMutableRawBufferPointer(start: vptr, count: size)
             self.cxxArena = CRArena(
                 vptr.assumingMemoryBound(to: UInt8.self),
-                UInt(size)
+                usize(size)
             )
             self.isVirtual = true
         } else {
@@ -31,7 +31,7 @@ public struct Arena: ~Copyable {
             self.memory = UnsafeMutableRawBufferPointer(start: rawPtr, count: size)
             self.cxxArena = CRArena(
                 rawPtr.assumingMemoryBound(to: UInt8.self),
-                UInt(size)
+                usize(size)
             )
             self.isVirtual = false
         }
@@ -45,7 +45,7 @@ public struct Arena: ~Copyable {
         self.memory = buffer
         self.cxxArena = CRArena(
             buffer.baseAddress!.assumingMemoryBound(to: UInt8.self),
-            UInt(buffer.count)
+            usize(buffer.count)
         )
         self.isVirtual = false
     }
@@ -58,7 +58,7 @@ public struct Arena: ~Copyable {
 
     deinit {
         if isVirtual, let base = memory.baseAddress {
-            core_virtual_free(base, UInt(memory.count))
+            core_virtual_free(base, usize(memory.count))
         } else if !isVirtual, memory.baseAddress != nil, !memory.isEmpty {
             // If fallback heap was used, cleanup
         }
@@ -89,7 +89,7 @@ public struct Arena: ~Copyable {
         bytes: Int,
         alignment: Int = 8
     ) -> UnsafeMutableRawPointer? {
-        guard let ptr = cxxArena.alloc(UInt(bytes), UInt(alignment)) else {
+        guard let ptr = cxxArena.alloc(usize(bytes), usize(alignment)) else {
             return nil
         }
         return ptr
@@ -105,7 +105,7 @@ public struct Arena: ~Copyable {
     @inlinable
     public mutating func rewind(to checkpoint: Int) {
         precondition(checkpoint >= 0 && checkpoint <= Int(cxxArena.capacity), "Invalid checkpoint offset")
-        cxxArena.offset = UInt(checkpoint)
+        cxxArena.offset = usize(checkpoint)
     }
 
     /// Executes a scoped closure with automatic checkpoint rewind on exit (Odin's `Arena_Temp`).
