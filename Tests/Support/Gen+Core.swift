@@ -1,15 +1,11 @@
 import Core
 import PropertyBased
 
-enum InlineListOp: Sendable, Equatable {
-    case append(Int)
-    case tryAppend(Int)
-    case popLast
-    case update(index: Int, value: Int)
-    case removeAll
-}
-
-enum FixedListOp: Sendable, Equatable {
+/// Model operations shared by the inline and fixed small-list state machines.
+/// Both `InlineList` (stack-resident) and `FixedList` (single heap allocation)
+/// expose identical append/pop/update/removeAll semantics, so one operation
+/// enum drives both harnesses — keeping them in sync by construction.
+enum SmallListOp: Sendable, Equatable {
     case append(Int)
     case tryAppend(Int)
     case popLast
@@ -40,12 +36,12 @@ struct AllocationRequest: Sendable, Equatable {
     }
 }
 
-extension Gen where Value == InlineListOp {
-    /// Produces a generator of single InlineVector operations with bounded indices and values.
-    static func inlineListOp(
-        maxIndex: Int = 16,
-        valueRange: ClosedRange<Int> = -100...100
-    ) -> Generator<InlineListOp, Shrink.None<InlineListOp>> {
+extension Gen where Value == SmallListOp {
+    /// Produces a generator of single small-list operations with bounded indices and values.
+    static func smallListOp(
+        maxIndex: Int = 32,
+        valueRange: ClosedRange<Int> = -1000...1000
+    ) -> Generator<SmallListOp, Shrink.None<SmallListOp>> {
         Generator { rng in
             let kind = Int.random(in: 0...4, using: &rng)
             let val = Int.random(in: valueRange, using: &rng)
@@ -66,68 +62,18 @@ extension Gen where Value == InlineListOp {
     }
 }
 
-extension Gen where Value == [InlineListOp] {
-    /// Produces a generator of sequences of InlineVector operations.
-    static func inlineListOps(
+extension Gen where Value == [SmallListOp] {
+    /// Produces a generator of sequences of small-list operations.
+    static func smallListOps(
         count: ClosedRange<Int> = 1...50,
-        maxIndex: Int = 16,
-        valueRange: ClosedRange<Int> = -100...100
-    ) -> Generator<[InlineListOp], Shrink.None<[InlineListOp]>> {
+        maxIndex: Int = 32,
+        valueRange: ClosedRange<Int> = -1000...1000
+    ) -> Generator<[SmallListOp], Shrink.None<[SmallListOp]>> {
         Generator { rng in
             let n = Int.random(in: count, using: &rng)
-            let opGen = Gen<InlineListOp>.inlineListOp(maxIndex: maxIndex, valueRange: valueRange)
+            let opGen = Gen<SmallListOp>.smallListOp(maxIndex: maxIndex, valueRange: valueRange)
             return (0..<n).map { _ in opGen.run(using: &rng) }
         }
-    }
-}
-
-extension Gen where Value == FixedListOp {
-    /// Produces a generator of single FixedList operations with bounded indices and values.
-    static func fixedListOp(
-        maxIndex: Int = 32,
-        valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<FixedListOp, Shrink.None<FixedListOp>> {
-        Generator { rng in
-            let kind = Int.random(in: 0...4, using: &rng)
-            let val = Int.random(in: valueRange, using: &rng)
-            switch kind {
-            case 0:
-                return .append(val)
-            case 1:
-                return .tryAppend(val)
-            case 2:
-                return .popLast
-            case 3:
-                let idx = maxIndex > 0 ? Int.random(in: 0..<maxIndex, using: &rng) : 0
-                return .update(index: idx, value: val)
-            default:
-                return .removeAll
-            }
-        }
-    }
-}
-
-extension Gen where Value == [FixedListOp] {
-    /// Produces a generator of sequences of FixedList operations.
-    static func fixedListOps(
-        count: ClosedRange<Int> = 1...50,
-        maxIndex: Int = 32,
-        valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<[FixedListOp], Shrink.None<[FixedListOp]>> {
-        Generator { rng in
-            let n = Int.random(in: count, using: &rng)
-            let opGen = Gen<FixedListOp>.fixedListOp(maxIndex: maxIndex, valueRange: valueRange)
-            return (0..<n).map { _ in opGen.run(using: &rng) }
-        }
-    }
-
-    /// Legacy alias for arena array sequence generator
-    static func arenaArrayOps(
-        count: ClosedRange<Int> = 1...50,
-        maxIndex: Int = 32,
-        valueRange: ClosedRange<Int> = -1000...1000
-    ) -> Generator<[FixedListOp], Shrink.None<[FixedListOp]>> {
-        fixedListOps(count: count, maxIndex: maxIndex, valueRange: valueRange)
     }
 }
 

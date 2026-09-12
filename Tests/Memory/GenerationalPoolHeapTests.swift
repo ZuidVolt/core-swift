@@ -25,57 +25,6 @@
 import Core
 import Testing
 
-// MARK: - Counting allocator (shared explicit-allocator test helper)
-
-struct CountBox {
-    var allocs: Int = 0
-    var frees: Int = 0
-}
-
-func countingAllocProc(
-    context: UnsafeMutableRawPointer?,
-    mode: Int32,
-    size: Int,
-    alignment: Int,
-    oldPtr: UnsafeMutableRawPointer?,
-    oldSize: Int
-) -> UnsafeMutableRawPointer? {
-    guard let ctx = context else { return nil }
-    let box = ctx.assumingMemoryBound(to: CountBox.self)
-    switch mode {
-    case AllocatorMode.alloc.rawValue:
-        guard size > 0 else { return nil }
-        box.pointee.allocs += 1
-        return UnsafeMutableRawPointer.allocate(byteCount: size, alignment: alignment)
-    case AllocatorMode.free.rawValue:
-        if let ptr = oldPtr {
-            box.pointee.frees += 1
-            ptr.deallocate()
-        }
-        return nil
-    case AllocatorMode.freeAll.rawValue:
-        return nil
-    case AllocatorMode.resize.rawValue:
-        guard size > 0 else {
-            if let ptr = oldPtr {
-                box.pointee.frees += 1
-                ptr.deallocate()
-            }
-            return nil
-        }
-        box.pointee.allocs += 1
-        let fresh = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: alignment)
-        if let old = oldPtr, oldSize > 0 {
-            fresh.copyMemory(from: old, byteCount: min(oldSize, size))
-            old.deallocate()
-            box.pointee.frees += 1
-        }
-        return fresh
-    default:
-        return nil
-    }
-}
-
 @Suite("GenerationalPool No-Implicit-Malloc Tests")
 struct GenerationalPoolHeapTests {
 
