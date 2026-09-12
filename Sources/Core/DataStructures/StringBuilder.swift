@@ -1,16 +1,48 @@
 // Sources/Core/DataStructures/StringBuilder.swift
 
-/// A dynamic string builder allocated inside an explicit Arena.
-/// Amortizes growth in the arena with zero ARC and zero standard heap allocation.
-/// Strictly move-only (~Copyable) to ensure exclusive ownership over its arena buffer.
+/// A dynamic UTF-8 string builder backed by an explicit procedural `Allocator`.
+/// Amortizes growth geometrically with zero ARC and zero hidden heap allocation:
+/// every byte is traceable to the allocator it was created with.
+/// Strictly move-only (`~Copyable`) to ensure exclusive ownership over its buffer.
+///
+/// ### Allocation control vs Swift `String`
+/// `String` exists in Embedded Swift too — but its storage is managed by the
+/// Swift compiler/runtime (ARC, CoW, SSO), invisible to explicit allocators.
+/// The builder inverts that: construction, formatting, and lending (`StringSpan`,
+/// `finish()`, `toNullTerminatedCString()`) stay under your allocator's control.
+/// The boundary is explicit — any API that takes or returns a Swift `String`
+/// (`writeString(_: String)`, `write(_:)`, `toString()`, `description`) crosses
+/// into compiler-controlled allocation. Build here, lend spans through your
+/// pipeline, and materialize `String` only where you accept that trade.
 public struct StringBuilder: ~Copyable {
     @usableFromInline
-    internal var storage: FixedList<UInt8>
+    internal var storage: List<UInt8>
 
-    /// Initializes a StringBuilder allocated within the provided Arena.
+    /// Initializes an empty builder using an explicit allocator
+    /// (defaults to the active `Allocator.default`).
     @inlinable
-    public init(in arena: UnsafeMutablePointer<Arena>, initialCapacity: Int = 32) {
-        self.storage = FixedList<UInt8>(in: arena, initialCapacity: initialCapacity)
+    public init(capacity: Int = 32, allocator: Allocator = .default) {
+        self.storage = List<UInt8>(capacity: capacity, allocator: allocator)
+    }
+
+    /// Convenience initializer allocating the builder within an Arena.
+    @inlinable
+    public init(in arena: inout Arena, initialCapacity: Int = 32) {
+        var alloc: Allocator = .system
+        arena.withAllocator { a in
+            alloc = a
+        }
+        self.init(capacity: initialCapacity, allocator: alloc)
+    }
+
+    /// Convenience initializer allocating the builder using an Arena pointer.
+    @inlinable
+    public init(in arenaPtr: UnsafeMutablePointer<Arena>, initialCapacity: Int = 32) {
+        var alloc: Allocator = .system
+        arenaPtr.pointee.withAllocator { a in
+            alloc = a
+        }
+        self.init(capacity: initialCapacity, allocator: alloc)
     }
 
     /// Number of active UTF-8 bytes currently in the builder.
@@ -19,7 +51,7 @@ public struct StringBuilder: ~Copyable {
         storage.count
     }
 
-    /// Current capacity allocated in the arena.
+    /// Current allocated capacity in bytes.
     @inlinable
     public var capacity: Int {
         storage.capacity
@@ -52,6 +84,8 @@ public struct StringBuilder: ~Copyable {
     }
 
     /// Appends the UTF-8 bytes from a Swift `String`.
+    /// - Note: The `String`'s own storage stays compiler-managed; only the
+    ///   copied bytes enter this builder's allocator-controlled buffer.
     @inlinable
     public mutating func writeString(_ string: String) {
         for b in string.utf8 {
@@ -113,10 +147,10 @@ public struct StringBuilder: ~Copyable {
         }
     }
 
-    /// Resets the builder length to zero without deallocating arena storage.
+    /// Resets the builder length to zero, keeping allocated capacity for reuse.
     @inlinable
     public mutating func clear() {
-        storage.removeAll()
+        storage.removeAll(keepingCapacity: true)
     }
 
     /// Accesses the byte at the specified index.
@@ -139,8 +173,9 @@ public struct StringBuilder: ~Copyable {
         storage.asSpan()
     }
 
-    /// Seals and consumes the builder, returning an arena-allocated raw buffer pointer
-    /// that outlives the builder and remains valid until the Arena is reset or freed.
+    /// Seals and consumes the builder, returning a raw buffer pointer over the
+    /// active bytes. The buffer is owned by this builder's allocator and stays
+    /// valid until that allocator reclaims it (Arena reset, pool free, `free`).
     @inlinable
     public consuming func finish() -> UnsafeBufferPointer<UInt8> {
         let buf = storage.buffer
@@ -148,28 +183,36 @@ public struct StringBuilder: ~Copyable {
         return UnsafeBufferPointer(start: buf.baseAddress, count: count)
     }
 
-    /// Appends a null terminator `\0` in the arena buffer without incrementing `count`,
+    /// Appends a null terminator `\0` in the buffer without incrementing `count`,
     /// returning a zero-copy C string pointer (Odin `strings.to_cstring` style).
+    /// The pointer borrows from this builder's allocator-controlled storage.
     @inlinable
     public mutating func toNullTerminatedCString() -> UnsafePointer<CChar> {
         if storage.count == storage.capacity {
+            // Ensures room for the terminator (also materializes storage
+            // when capacity is still zero).
             storage.append(0)
             _ = storage.popLast()
         }
         guard let base = storage.buffer.baseAddress else {
-            return "".withCString { $0 }
+            fatalError("StringBuilder: allocator could not provide C-string storage")
         }
         base.advanced(by: storage.count).pointee = 0
         return UnsafeRawPointer(base).assumingMemoryBound(to: CChar.self)
     }
 
     /// Appends the UTF-8 bytes of the given string.
+    /// - Note: Crossing into compiler-controlled allocation for the source;
+    ///   see the type-level documentation.
     @inlinable
     public mutating func write(_ string: String) {
         writeString(string)
     }
 
-    /// Converts the current contents to a standard heap-allocated Swift String.
+    /// Converts the current contents to a Swift `String`.
+    /// - Note: The returned `String` is compiler-managed (ARC/CoW/SSO) — this
+    ///   is the explicit point where allocation control leaves your allocator.
+    ///   Prefer lending `asStringSpan()` wherever the pipeline allows it.
     @inlinable
     public func toString() -> String {
         asStringSpan().toString()

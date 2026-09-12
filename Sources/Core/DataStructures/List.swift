@@ -273,6 +273,39 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
         self.buffer = newBuffer
     }
 
+    /// Attempts geometric growth, returning `false` (without modifying state)
+    /// if the allocator cannot fulfill the request.
+    @usableFromInline
+    @inline(never)
+    internal mutating func growSafely(minimumCapacity: Int = 0) -> Bool {
+        let currentCap = buffer.count
+        var newCap = currentCap == 0 ? 16 : currentCap * 2
+        if newCap < minimumCapacity {
+            newCap = minimumCapacity
+        }
+        let stride = MemoryLayout<Element>.stride
+        let align = MemoryLayout<Element>.alignment
+        let newBytes = newCap * stride
+
+        guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
+            return false
+        }
+        let typed = raw.bindMemory(to: Element.self, capacity: newCap)
+        let newBuffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
+
+        if _count > 0, let src = buffer.baseAddress, let dst = newBuffer.baseAddress {
+            dst.initialize(from: src, count: _count)
+        }
+
+        if let base = buffer.baseAddress {
+            let oldBytes = currentCap * stride
+            allocator.deallocate(pointer: UnsafeMutableRawPointer(base), bytes: oldBytes, alignment: align)
+        }
+
+        self.buffer = newBuffer
+        return true
+    }
+
     // MARK: - Mutations
 
     /// Appends a new element to the end of the list, growing storage dynamically if needed.
@@ -283,6 +316,19 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
         }
         buffer[_count] = element
         _count += 1
+    }
+
+    /// Attempts to append a new element, returning `false` without modifying
+    /// state if the allocator cannot fulfill a growth request.
+    @inlinable
+    @discardableResult
+    public mutating func tryAppend(_ element: Element) -> Bool {
+        if _count == buffer.count {
+            guard growSafely() else { return false }
+        }
+        buffer[_count] = element
+        _count += 1
+        return true
     }
 
     /// Appends the elements of a sequence to the end of the list.
