@@ -276,7 +276,7 @@ public struct BoundedGenerationalPool<Element: BitwiseCopyable, let MaxCapacity:
     @inlinable
     public mutating func insert(_ element: Element) -> SlotKey {
         guard let key = tryInsert(element) else {
-            preconditionFailure("BoundedGenerationalPool capacity exceeded")
+            panic("BoundedGenerationalPool capacity exceeded")
         }
         return key
     }
@@ -431,7 +431,7 @@ public struct InlineGenerationalPool<Element, let Capacity: Int>: ~Copyable {
     @inlinable
     public mutating func insert(_ element: Element) -> SlotKey {
         guard let key = tryInsert(element) else {
-            preconditionFailure("FixedGenerationalPool capacity exceeded")
+            panic("FixedGenerationalPool capacity exceeded")
         }
         return key
     }

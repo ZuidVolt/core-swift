@@ -190,7 +190,7 @@ public struct InlineHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable 
                 _values[slot] = val
             } else {
                 guard insertSlot >= 0 else {
-                    preconditionFailure("FixedHashMap capacity exceeded (all slots occupied)")
+                    panic("FixedHashMap capacity exceeded (all slots occupied)")
                 }
                 precondition(!isFull, "FixedHashMap load factor exceeded 87.5% maximum")
 
@@ -233,7 +233,7 @@ public struct InlineHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable 
         }
 
         guard insertSlot >= 0 else {
-            preconditionFailure("FixedHashMap capacity exceeded (all slots occupied)")
+            panic("FixedHashMap capacity exceeded (all slots occupied)")
         }
 
         precondition(!isFull, "FixedHashMap load factor exceeded 87.5% maximum")

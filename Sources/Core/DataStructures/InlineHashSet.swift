@@ -172,7 +172,7 @@ public struct InlineHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
         }
 
         guard insertSlot >= 0 else {
-            preconditionFailure("FixedHashSet capacity exceeded")
+            panic("FixedHashSet capacity exceeded")
         }
 
         precondition(!isFull, "FixedHashSet load factor exceeded 87.5% maximum")
@@ -202,7 +202,7 @@ public struct InlineHashSet<Element: Hashable, let Capacity: Int>: ~Copyable {
         }
 
         guard insertSlot >= 0 else {
-            preconditionFailure("FixedHashSet capacity exceeded")
+            panic("FixedHashSet capacity exceeded")
         }
 
         precondition(!isFull, "FixedHashSet load factor exceeded 87.5% maximum")

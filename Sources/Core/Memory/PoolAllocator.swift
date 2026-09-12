@@ -60,7 +60,7 @@ public struct PoolAllocator: ~Copyable {
         let totalBytes = Int(CRPool.required_buffer_size(UInt(blockCount), UInt(blockSize), UInt(alignment)))
 
         guard let rawPtr = arena.pointee.allocateRaw(bytes: totalBytes, alignment: alignment) else {
-            fatalError("Failed to allocate backing memory for PoolAllocator in Arena")
+            panic("Failed to allocate backing memory for PoolAllocator in Arena")
         }
 
         self.init(

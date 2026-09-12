@@ -58,7 +58,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
 
         let (totalBytes, elemOffset, maxAlign) = Self.bufferLayout(capacity: cap)
         guard let rawBuffer = allocator.allocate(bytes: totalBytes, alignment: maxAlign) else {
-            fatalError("Failed to allocate single storage buffer for HashSet")
+            panic("Failed to allocate single storage buffer for HashSet")
         }
         self._ctrl = rawBuffer.bindMemory(to: UInt8.self, capacity: cap)
         core_table_ctrl_init(self._ctrl, UInt(cap))
@@ -200,7 +200,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
         let newCap = max(16, nextPowerOfTwo(newCapacity))
         let (newTotal, newElemOffset, newAlign) = Self.bufferLayout(capacity: newCap)
         guard let newRaw = allocator.allocate(bytes: newTotal, alignment: newAlign) else {
-            fatalError("Failed to allocate new buffer during HashSet rehash")
+            panic("Failed to allocate new buffer during HashSet rehash")
         }
         let newCtrl = newRaw.bindMemory(to: UInt8.self, capacity: newCap)
         core_table_ctrl_init(newCtrl, UInt(newCap))
@@ -260,7 +260,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
         }
 
         guard insertSlot >= 0 else {
-            fatalError("No insertion slot available even after rehash")
+            panic("No insertion slot available even after rehash")
         }
 
         if _tombstones > 0, _ctrl[insertSlot] == 0xFF {
@@ -294,7 +294,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
         }
 
         guard insertSlot >= 0 else {
-            fatalError("No insertion slot available even after rehash")
+            panic("No insertion slot available even after rehash")
         }
 
         if _tombstones > 0, _ctrl[insertSlot] == 0xFF {
@@ -344,7 +344,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             self._tombstones = 0
             let (newTotal, elemOffset, maxAlign) = Self.bufferLayout(capacity: 16)
             guard let raw = allocator.allocate(bytes: newTotal, alignment: maxAlign) else {
-                fatalError("Failed to allocate buffer for HashSet.removeAll")
+                panic("Failed to allocate buffer for HashSet.removeAll")
             }
             self._ctrl = raw.bindMemory(to: UInt8.self, capacity: 16)
             core_table_ctrl_init(self._ctrl, 16)

@@ -25,7 +25,7 @@ public struct ByteBuffer: ~Copyable {
     public init(capacity: Int = 32, allocator: Allocator = .default) {
         let cap = max(16, capacity)
         guard let raw = allocator.allocate(bytes: cap, alignment: 16) else {
-            fatalError("ByteBuffer allocation failed")
+            panic("ByteBuffer allocation failed")
         }
         self.storage = raw.bindMemory(to: UInt8.self, capacity: cap)
         self._count = 0
@@ -60,7 +60,7 @@ public struct ByteBuffer: ~Copyable {
             newCap *= 2
         }
         guard let newRaw = allocator.allocate(bytes: newCap, alignment: 16) else {
-            fatalError("ByteBuffer reallocation failed")
+            panic("ByteBuffer reallocation failed")
         }
         let newStorage = newRaw.bindMemory(to: UInt8.self, capacity: newCap)
         if _count > 0 {
@@ -157,7 +157,7 @@ public struct ByteBuffer: ~Copyable {
             allocator.deallocate(pointer: UnsafeMutableRawPointer(storage), bytes: _capacity, alignment: 16)
             self._capacity = 16
             guard let raw = allocator.allocate(bytes: 16, alignment: 16) else {
-                fatalError("ByteBuffer reset allocation failed")
+                panic("ByteBuffer reset allocation failed")
             }
             self.storage = raw.bindMemory(to: UInt8.self, capacity: 16)
         }

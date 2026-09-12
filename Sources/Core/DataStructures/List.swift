@@ -32,7 +32,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
             let totalBytes = cap * MemoryLayout<Element>.stride
             let align = MemoryLayout<Element>.alignment
             guard let raw = allocator.allocate(bytes: totalBytes, alignment: align) else {
-                fatalError("List allocation failed")
+                panic("List allocation failed")
             }
             let typed = raw.bindMemory(to: Element.self, capacity: cap)
             self.buffer = UnsafeMutableBufferPointer(start: typed, count: cap)
@@ -256,7 +256,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
         let newBytes = newCap * stride
 
         guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
-            fatalError("List allocation failed")
+            panic("List allocation failed")
         }
         let typed = raw.bindMemory(to: Element.self, capacity: newCap)
         let newBuffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
@@ -309,9 +309,11 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
     // MARK: - Mutations
 
     /// Appends a new element to the end of the list, growing storage dynamically if needed.
+    /// Growth is geometrically amortized (at most log2(n) growths per n appends),
+    /// so the growth branch is marked cold to keep the append fast path compact.
     @inlinable
     public mutating func append(_ element: Element) {
-        if _count == buffer.count {
+        if _slowPath(_count == buffer.count) {
             grow()
         }
         buffer[_count] = element
@@ -323,7 +325,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
     @inlinable
     @discardableResult
     public mutating func tryAppend(_ element: Element) -> Bool {
-        if _count == buffer.count {
+        if _slowPath(_count == buffer.count) {
             guard growSafely() else { return false }
         }
         buffer[_count] = element

@@ -20,7 +20,7 @@ public struct FixedList<Element: BitwiseCopyable>: ~Copyable {
         let totalBytes = cap * MemoryLayout<Element>.stride
         let align = MemoryLayout<Element>.alignment
         guard let raw = allocator.allocate(bytes: totalBytes, alignment: align) else {
-            fatalError("FixedArray allocation failed")
+            panic("FixedArray allocation failed")
         }
         let typed = raw.bindMemory(to: Element.self, capacity: cap)
         self.buffer = UnsafeMutableBufferPointer(start: typed, count: cap)
@@ -79,9 +79,11 @@ public struct FixedList<Element: BitwiseCopyable>: ~Copyable {
     }
 
     /// Appends an element to the array, growing the allocated buffer if needed.
+    /// Growth is geometrically amortized, so the growth branch is marked cold
+    /// to keep the append fast path compact.
     @inlinable
     public mutating func append(_ element: Element) {
-        if _count == buffer.count {
+        if _slowPath(_count == buffer.count) {
             grow()
         }
         buffer[_count] = element
@@ -91,7 +93,7 @@ public struct FixedList<Element: BitwiseCopyable>: ~Copyable {
     /// Attempts to append an element, returning `false` if the allocator cannot fulfill a growth request.
     @inlinable
     public mutating func tryAppend(_ element: Element) -> Bool {
-        if _count == buffer.count {
+        if _slowPath(_count == buffer.count) {
             guard growSafely() else { return false }
         }
         buffer[_count] = element
@@ -106,7 +108,7 @@ public struct FixedList<Element: BitwiseCopyable>: ~Copyable {
         let newBytes = newCap * MemoryLayout<Element>.stride
         let align = MemoryLayout<Element>.alignment
         guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
-            fatalError("FixedArray growth allocation failed")
+            panic("FixedArray growth allocation failed")
         }
         let typed = raw.bindMemory(to: Element.self, capacity: newCap)
         let newBuffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
