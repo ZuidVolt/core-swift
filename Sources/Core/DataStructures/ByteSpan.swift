@@ -393,7 +393,7 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
     @inlinable
     public func firstIndex(of target: UInt8) -> Int? {
         withUnsafeBufferPointer { buf in
-            let idx = core_bytes_find_byte(buf.baseAddress, UInt(buf.count), target)
+            let idx = core_bytes_find_byte(buf.baseAddress, usize(buf.count), target)
             return idx >= 0 ? Int(idx) : nil
         }
     }
@@ -422,7 +422,7 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
     @inlinable
     public func crc32(seed: UInt32 = 0) -> UInt32 {
         withUnsafeBufferPointer { buf in
-            core_bytes_crc32(seed, buf.baseAddress, UInt(buf.count))
+            core_bytes_crc32(seed, buf.baseAddress, usize(buf.count))
         }
     }
 
@@ -433,7 +433,7 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
     @_lifetime(borrow self)
     public func asStringSpan() -> StringSpan? {
         let isValidAscii = withUnsafeBufferPointer { buf in
-            core_simd_is_ascii(buf.baseAddress, UInt(buf.count)) != 0
+            core_simd_is_ascii(buf.baseAddress, usize(buf.count)) != 0
         }
         if isValidAscii {
             return StringSpan(self.bytes)
@@ -500,7 +500,7 @@ extension ByteSpan: Equatable {
         if lhs.isEmpty { return true }
         return lhs.withUnsafeBufferPointer { lbuf in
             rhs.withUnsafeBufferPointer { rbuf in
-                core_bytes_equal(lbuf.baseAddress, rbuf.baseAddress, UInt(lbuf.count))
+                core_bytes_equal(lbuf.baseAddress, rbuf.baseAddress, usize(lbuf.count))
             }
         }
     }

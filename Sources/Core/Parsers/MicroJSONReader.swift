@@ -63,7 +63,7 @@ public struct MicroJSONReader: ~Copyable, ~Escapable {
             let ptr = buf.baseAddress.map {
                 UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self)
             }
-            core_json_reader_init(&r, ptr, UInt(buf.count))
+            core_json_reader_init(&r, ptr, usize(buf.count))
         }
         self.state = r
         self.source = span
@@ -117,7 +117,7 @@ public struct MicroJSONReader: ~Copyable, ~Escapable {
         let ok = core_json_find(
             &r,
             key.utf8Start,
-            UInt(key.utf8CodeUnitCount),
+            usize(key.utf8CodeUnitCount),
             &outVal
         )
         self.state = r
@@ -144,7 +144,7 @@ public struct MicroJSONReader: ~Copyable, ~Escapable {
             }
             let kPtr = UnsafeRawPointer(kStart).assumingMemoryBound(to: CChar.self)
             var outVal = core_string_view()
-            let ok = core_json_find(&r, kPtr, UInt(kBuf.count), &outVal)
+            let ok = core_json_find(&r, kPtr, usize(kBuf.count), &outVal)
             guard ok, let vData = outVal.data else {
                 return nil
             }
@@ -206,9 +206,9 @@ extension StringSpan {
             var outVal = core_string_view()
             let found = core_json_find_direct(
                 UnsafeRawPointer(jsonStart).assumingMemoryBound(to: CChar.self),
-                UInt(jsonBuf.count),
+                usize(jsonBuf.count),
                 key.utf8Start,
-                UInt(key.utf8CodeUnitCount),
+                usize(key.utf8CodeUnitCount),
                 &outVal
             )
             guard found, let valData = outVal.data else {
@@ -239,9 +239,9 @@ extension StringSpan {
                 var outVal = core_string_view()
                 let found = core_json_find_direct(
                     UnsafeRawPointer(jsonStart).assumingMemoryBound(to: CChar.self),
-                    UInt(jsonBuf.count),
+                    usize(jsonBuf.count),
                     UnsafeRawPointer(keyStart).assumingMemoryBound(to: CChar.self),
-                    UInt(keyBuf.count),
+                    usize(keyBuf.count),
                     &outVal
                 )
                 guard found, let valData = outVal.data else {
@@ -274,9 +274,9 @@ extension StringSpan {
                 var outVal = core_string_view()
                 let found = core_json_find_direct(
                     UnsafeRawPointer(jsonStart).assumingMemoryBound(to: CChar.self),
-                    UInt(jsonBuf.count),
+                    usize(jsonBuf.count),
                     keyStart,
-                    UInt(keyBuf.count - 1),
+                    usize(keyBuf.count - 1),
                     &outVal
                 )
                 guard found, let valData = outVal.data else {
@@ -303,7 +303,7 @@ extension StringSpan {
             }
             let t = core_json_peek_type(
                 UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
-                UInt(buf.count)
+                usize(buf.count)
             )
             return MicroJSONType(rawValue: UInt8(t)) ?? .invalid
         }

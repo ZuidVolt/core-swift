@@ -61,7 +61,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             panic("Failed to allocate single storage buffer for HashSet")
         }
         self._ctrl = rawBuffer.bindMemory(to: UInt8.self, capacity: cap)
-        core_table_ctrl_init(self._ctrl, UInt(cap))
+        core_table_ctrl_init(self._ctrl, usize(cap))
         self._elements = (rawBuffer + elemOffset).bindMemory(to: Element.self, capacity: cap)
     }
 
@@ -125,7 +125,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     @inlinable
     internal func findReadSlot(forElement element: Element) -> Int {
         let hash = UInt64(bitPattern: Int64(element.hashValue))
-        var seq = core_probe_init(UInt(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), hash)
         let hasTombstones = _tombstones > 0
 
         while true {
@@ -151,7 +151,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     /// Finds the slot index for a given element, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forElement element: Element, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(UInt(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), hash)
         let hasTombstones = _tombstones > 0
         var firstTombstone: Int = -1
 
@@ -203,7 +203,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             panic("Failed to allocate new buffer during HashSet rehash")
         }
         let newCtrl = newRaw.bindMemory(to: UInt8.self, capacity: newCap)
-        core_table_ctrl_init(newCtrl, UInt(newCap))
+        core_table_ctrl_init(newCtrl, usize(newCap))
         let newElems = (newRaw + newElemOffset).bindMemory(to: Element.self, capacity: newCap)
 
         // Transfer active items using move
@@ -211,7 +211,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             if _ctrl[i] < 0x80 {
                 let el = _elements.advanced(by: i).move()
                 let hash = UInt64(bitPattern: Int64(el.hashValue))
-                var seq = core_probe_init(UInt(newCap), hash)
+                var seq = core_probe_init(usize(newCap), hash)
                 var inserted = false
 
                 while !inserted {
@@ -248,7 +248,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     @inlinable
     @discardableResult
     public mutating func insert(_ element: Element) -> (inserted: Bool, memberAfterInsert: Element) {
-        if core_table_rehash_needed(UInt(_count), UInt(_tombstones), UInt(_capacity)) {
+        if core_table_rehash_needed(usize(_count), usize(_tombstones), usize(_capacity)) {
             let newCap = (_tombstones > _count) ? _capacity : (_capacity * 2)
             rehash(to: newCap)
         }
@@ -280,7 +280,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     @inlinable
     @discardableResult
     public mutating func update(with newMember: Element) -> Element? {
-        if core_table_rehash_needed(UInt(_count), UInt(_tombstones), UInt(_capacity)) {
+        if core_table_rehash_needed(usize(_count), usize(_tombstones), usize(_capacity)) {
             let newCap = (_tombstones > _count) ? _capacity : (_capacity * 2)
             rehash(to: newCap)
         }
@@ -333,7 +333,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             }
         }
         if keepingCapacity {
-            core_table_ctrl_init(_ctrl, UInt(_capacity))
+            core_table_ctrl_init(_ctrl, usize(_capacity))
             _count = 0
             _tombstones = 0
         } else {

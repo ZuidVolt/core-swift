@@ -94,7 +94,7 @@ public struct Allocator: Copyable {
         ///
         /// // 2. All collections now allocate from appArena automatically without passing an allocator:
         /// var buffer = ByteBuffer(capacity: 128)
-        /// var array = FixedArray<Int>(capacity: 16)
+        /// var array = FixedList<Int, 16>()
         /// var map = HashMap<Int, Int>(capacity: 32)
         /// ```
         ///

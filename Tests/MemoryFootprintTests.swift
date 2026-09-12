@@ -76,13 +76,15 @@ struct MemoryFootprintTests {
         #endif
     }
 
-    @Test("FixedList heap/arena handle footprint is strictly buffer + count + allocator")
+    @Test("FixedList handle footprint is strictly one List buffer handle (no inline storage)")
     func testFixedListLayout() {
         #if arch(arm64) || arch(x86_64)
-            // FixedList<Int64>: UnsafeMutableBufferPointer (16) + count (8) + Allocator (16) = 40 bytes
-            #expect(MemoryLayout<FixedList<Int64>>.size == 40)
-            #expect(MemoryLayout<FixedList<Int64>>.stride == 40)
-            #expect(MemoryLayout<FixedList<Int64>>.alignment == 8)
+            // FixedList<Int64, N>: single List handle = buffer (16) + count (8) + Allocator (16) = 40 bytes.
+            // MaxCapacity is a compile-time parameter: zero bytes regardless of N.
+            #expect(MemoryLayout<FixedList<Int64, 8>>.size == 40)
+            #expect(MemoryLayout<FixedList<Int64, 8>>.stride == 40)
+            #expect(MemoryLayout<FixedList<Int64, 8>>.alignment == 8)
+            #expect(MemoryLayout<FixedList<Int64, 1024>>.size == 40)
         #endif
     }
 

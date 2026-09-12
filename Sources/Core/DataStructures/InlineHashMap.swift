@@ -68,7 +68,7 @@ public struct InlineHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable 
     /// Whether the table has reached the 87.5% maximum load factor threshold.
     @inlinable
     public var isFull: Bool {
-        core_table_rehash_needed(UInt(_count), UInt(_tombstones), UInt(Capacity))
+        core_table_rehash_needed(usize(_count), usize(_tombstones), usize(Capacity))
     }
 
     /// Validates that the requested capacity does not exceed the compile-time bound.
@@ -84,7 +84,7 @@ public struct InlineHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable 
     @inlinable
     internal func findReadSlot(forKey key: Key) -> Int {
         let hash = UInt64(bitPattern: Int64(key.hashValue))
-        var seq = core_probe_init(UInt(Capacity), hash)
+        var seq = core_probe_init(usize(Capacity), hash)
         let hasTombstones = _tombstones > 0
 
         return withUnsafePointer(to: _ctrl) { ctrlPtr in
@@ -113,7 +113,7 @@ public struct InlineHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable 
     /// Finds the slot index for a given key, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forKey key: Key, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(UInt(Capacity), hash)
+        var seq = core_probe_init(usize(Capacity), hash)
         let hasTombstones = _tombstones > 0
         var firstTombstone: Int = -1
 

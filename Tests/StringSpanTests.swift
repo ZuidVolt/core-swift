@@ -226,9 +226,9 @@ struct StringSpanUnitTests {
         }
     }
 
-    @Test("FixedArray<UInt8> to StringSpan bridge")
-    func testFixedArrayBridge() {
-        var fa = FixedList<UInt8>(capacity: 16)
+    @Test("FixedList<UInt8> to StringSpan bridge")
+    func testFixedListBridge() {
+        var fa = FixedList<UInt8, 16>()
         fa.append(UInt8(ascii: "C"))
         fa.append(UInt8(ascii: "o"))
         fa.append(UInt8(ascii: "r"))
