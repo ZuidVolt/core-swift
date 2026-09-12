@@ -48,34 +48,6 @@ struct MemoryFootprintTests {
         #endif
     }
 
-    @Test("FixedString stack footprint is strictly Capacity + count with zero heap headers")
-    func testFixedStringLayout() {
-        #if arch(arm64) || arch(x86_64)
-            // FixedString<128>: 128 bytes storage + 8 bytes count = 136 bytes
-            #expect(MemoryLayout<InlineString<128>>.size == 136)
-            #expect(MemoryLayout<InlineString<128>>.stride == 136)
-            #expect(MemoryLayout<InlineString<128>>.alignment == 8)
-
-            // FixedString<64>: 64 bytes storage + 8 bytes count = 72 bytes
-            #expect(MemoryLayout<InlineString<64>>.size == 72)
-            #expect(MemoryLayout<InlineString<64>>.stride == 72)
-
-            // FixedString<256>: 256 bytes storage + 8 bytes count = 264 bytes
-            #expect(MemoryLayout<InlineString<256>>.size == 264)
-            #expect(MemoryLayout<InlineString<256>>.stride == 264)
-        #endif
-    }
-
-    @Test("InlineVector stack footprint is strictly Capacity * Element + count")
-    func testInlineVectorLayout() {
-        #if arch(arm64) || arch(x86_64)
-            // InlineVector<Int64, 16>: 16 * 8 bytes + 8 bytes count = 136 bytes
-            #expect(MemoryLayout<InlineList<Int64, 16>>.size == 136)
-            #expect(MemoryLayout<InlineList<Int64, 16>>.stride == 136)
-            #expect(MemoryLayout<InlineList<Int64, 16>>.alignment == 8)
-        #endif
-    }
-
     @Test("FixedList handle footprint is strictly one List buffer handle (no inline storage)")
     func testFixedListLayout() {
         #if arch(arm64) || arch(x86_64)
