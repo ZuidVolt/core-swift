@@ -4,11 +4,11 @@ import Testing
 
 @testable import Core
 
-@Suite("FixedString & Formatter Formal Verification")
-struct FixedStringVerification {
+@Suite("InlineString & Formatter Formal Verification")
+struct InlineStringVerification {
 
-    @Test("Prove FixedString capacity and null-terminator memory bounds using Z3")
-    func verifyFixedStringCapacityBounds() {
+    @Test("Prove InlineString capacity and null-terminator memory bounds using Z3")
+    func verifyInlineStringCapacityBounds() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
