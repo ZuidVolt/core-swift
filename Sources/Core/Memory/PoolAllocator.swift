@@ -57,6 +57,10 @@ public struct PoolAllocator: ~Copyable {
     ) {
         precondition(blockCount > 0, "blockCount must be positive")
         precondition(blockSize > 0, "blockSize must be positive")
+        precondition(
+            alignment > 0 && (alignment & (alignment - 1)) == 0,
+            "PoolAllocator alignment must be a non-zero power of two (C++ mask math assumes it)"
+        )
         let totalBytes = Int(CRPool.required_buffer_size(usize(blockCount), usize(blockSize), usize(alignment)))
 
         guard let rawPtr = arena.pointee.allocateRaw(bytes: totalBytes, alignment: alignment) else {
@@ -80,6 +84,10 @@ public struct PoolAllocator: ~Copyable {
     ) {
         precondition(buffer.baseAddress != nil, "Pool buffer baseAddress cannot be nil")
         precondition(blockSize > 0, "blockSize must be positive")
+        precondition(
+            alignment > 0 && (alignment & (alignment - 1)) == 0,
+            "PoolAllocator alignment must be a non-zero power of two (C++ mask math assumes it)"
+        )
         let align = max(alignment, MemoryLayout<UnsafeRawPointer>.size)
 
         self.isHeapAllocated = false
@@ -98,6 +106,10 @@ public struct PoolAllocator: ~Copyable {
         blockSize: Int,
         alignment: Int = 8
     ) {
+        precondition(
+            alignment > 0 && (alignment & (alignment - 1)) == 0,
+            "PoolAllocator alignment must be a non-zero power of two (C++ mask math assumes it)"
+        )
         let size = max(capacityBytes, 64)
         let align = max(alignment, MemoryLayout<UnsafeRawPointer>.size)
         let rawPtr = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: align)

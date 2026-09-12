@@ -1,6 +1,31 @@
 #pragma once
 
 // ============================================================================
+// 0. Validation Contract: C++ Never Traps, Swift Owns All Bounds Checking
+// ----------------------------------------------------------------------------
+// CoreCxx functions MUST NOT trap at runtime: no assert(), no abort(), no
+// __builtin_trap(), no __builtin_unreachable(). A C++ trap bypasses the Swift
+// Panic hook (no embedded cleanup, no test interception) — it is a black hole.
+//
+// Instead, two rules apply:
+//
+//  1. C++ functions are TOTAL over their inputs: invalid arguments produce
+//     sentinel results (nullptr, false, -1, 0), never traps. Callers decide
+//     what a sentinel means (panic, fallible return, nil propagation).
+//  2. All input validation lives in Swift, at the FFI boundary, using the
+//     standard library `precondition` — which is mode-coupled (present in
+//     debug and release, stripped under -Ounchecked), unlike the always-on
+//     `runtimePrecondition` family. Non-power-of-two alignments, nil buffers,
+//     and out-of-range indices must be rejected there, before C++ runs.
+//
+// Invariants C++ cannot check itself (SIMD tail readability, table load
+// factors, `_Nonnull` pointer validity) are established Swift-side at
+// allocation/init time and assumed, never re-checked per call. This contract
+// is enforced by Scripts/EmbeddedCheck.swift, which fails the build on any
+// runtime trap primitive in CoreCxx sources.
+// ============================================================================
+
+// ============================================================================
 // 1. Language Feature & Standard Library Elimination
 // ============================================================================
 

@@ -155,6 +155,72 @@ for h in headerFiles {
     }
 }
 
+// 2b. Runtime trap-primitive ban (validation contract, see core_freestanding.hpp §0).
+// CoreCxx must never trap: a C++ trap bypasses the Swift Panic hook (no embedded
+// cleanup, no test interception). Compile-time static_assert/_Static_assert are
+// explicitly allowed; everything below aborts, traps, or kills at RUNTIME.
+let trapBannedTokens = [
+    "__builtin_trap", "__builtin_abort", "__builtin_unreachable",
+    "abort(", "assert(", "unreachable(",
+    "__assert", "__assert_fail", "__assert_rtn",
+]
+let trapDisplayTarget = embeddedTargets[0]
+var inBlockComment = false
+for relPath in (cppFiles.map { "\(cxxSourceDir)/\($0)" } + headerFiles) {
+    guard let content = try? String(contentsOfFile: relPath, encoding: .utf8) else { continue }
+    for (lineIndex, rawLine) in content.components(separatedBy: .newlines).enumerated() {
+        // Strip comments: policy prose routinely names the banned primitives
+        // (e.g. "no assert(), no abort()"). Only code is scanned. Block
+        // comments are tracked across lines; string literals are left intact
+        // (reword any message literal that trips the scan).
+        var line = rawLine
+        if inBlockComment {
+            if let end = line.range(of: "*/") {
+                line = String(line[end.upperBound...])
+                inBlockComment = false
+            } else {
+                continue
+            }
+        }
+        while let start = line.range(of: "/*") {
+            if let end = line.range(of: "*/", range: start.upperBound..<line.endIndex) {
+                line.removeSubrange(start.lowerBound..<end.upperBound)
+            } else {
+                line = String(line[..<start.lowerBound])
+                inBlockComment = true
+                break
+            }
+        }
+        if inBlockComment { continue }
+        if let comment = line.range(of: "//") {
+            line = String(line[..<comment.lowerBound])
+        }
+        let isStaticAssert = line.contains("static_assert") || line.contains("_Static_assert")
+        for token in trapBannedTokens {
+            if token == "assert(" && isStaticAssert { continue }
+            if line.contains(token) {
+                reportFailure(
+                    title: "Runtime Trap Primitive '\(token)' in CoreCxx",
+                    target: trapDisplayTarget,
+                    unit: "\(relPath):\(lineIndex + 1)",
+                    category: "Validation Contract Violation (core_freestanding.hpp §0)",
+                    details: [
+                        "Source file: \(relPath), line \(lineIndex + 1)",
+                        "Matched token: '\(token)'",
+                        "C++ traps bypass the Swift Panic hook: no embedded cleanup runs, no test can intercept.",
+                    ],
+                    suggestions: [
+                        "Return a sentinel (nullptr, false, -1, 0) and let the Swift caller decide (panic, fallible return, nil propagation).",
+                        "Move the validation to Swift at the FFI boundary using stdlib `precondition` (mode-coupled) — never `runtimePrecondition` (always-on).",
+                        "Compile-time checks via static_assert remain allowed.",
+                    ],
+                    rawOutput: line.trimmingCharacters(in: .whitespaces)
+                )
+            }
+        }
+    }
+}
+
 let clangxx = which("clang++")
 let llvmNm = which("llvm-nm")
 let llvmAr = which("llvm-ar")
@@ -196,6 +262,10 @@ let compilationResults = await withTaskGroup(of: UnitCompilationResult.self) { g
                     "-fno-exceptions",
                     "-fno-rtti",
                     "-nostdinc++",
+                    // One section per function/data item so firmware links with
+                    // -Wl,--gc-sections can drop unused C++ (else whole .text rides along).
+                    "-ffunction-sections",
+                    "-fdata-sections",
                     "-I\(cxxIncludeDir)",
                     "-DCORE_FREESTANDING=1",
                     "-Wnullability",
