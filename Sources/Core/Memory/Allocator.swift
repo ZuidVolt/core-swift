@@ -62,6 +62,13 @@ public struct Allocator: Copyable {
     }
 
     /// Resizes an allocation in-place or copies to a newly allocated block.
+    ///
+    /// Backend contract (load-bearing — `List` growth relies on it):
+    /// - On success, the first `min(oldBytes, newBytes)` bytes are preserved
+    ///   and the old allocation is consumed (do not free it yourself).
+    /// - On failure (`nil`), the old allocation is left completely untouched.
+    /// Backends that cannot resize (fixed pools) return `nil` unless the
+    /// request fits the existing block, in which case they may return it as-is.
     @inlinable
     public func resize(
         pointer: UnsafeMutableRawPointer,
