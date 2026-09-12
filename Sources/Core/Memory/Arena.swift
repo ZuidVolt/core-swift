@@ -84,11 +84,19 @@ public struct Arena: ~Copyable {
 
     /// Allocates an uninitialized contiguous raw buffer of `bytes` with specified power-of-two alignment.
     /// Returns `nil` deterministically on capacity exhaustion without throwing.
+    ///
+    /// The alignment contract is validated Swift-side (C++ assumes power-of-two
+    /// mask math and never checks): stdlib `precondition`, so it is present in
+    /// debug and release but stripped under `-Ounchecked` like all FFI guards.
     @inlinable
     public mutating func allocateRaw(
         bytes: Int,
         alignment: Int = 8
     ) -> UnsafeMutableRawPointer? {
+        precondition(
+            alignment > 0 && (alignment & (alignment - 1)) == 0,
+            "Arena alignment must be a non-zero power of two"
+        )
         guard let ptr = cxxArena.alloc(usize(bytes), usize(alignment)) else {
             return nil
         }
