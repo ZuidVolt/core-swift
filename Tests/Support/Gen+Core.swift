@@ -662,3 +662,109 @@ extension Gen where Value == ArbitrarySliceQuery {
         }
     }
 }
+
+// MARK: - I/O Property Testing Generators
+
+enum DescriptorOp: Sendable, Equatable {
+    case write([UInt8])
+    case read(count: Int)
+    case seek(offset: Int64, whence: SeekWhence)
+    case sync
+    case truncate(Int64)
+    case setNonBlocking(Bool)
+}
+
+extension Gen where Value == [UInt8] {
+    /// Generates arbitrary byte arrays with common I/O boundary lengths (0, 1, 16, 512, 4096, 8192).
+    static func ioBytes(
+        sizeRange: ClosedRange<Int> = 0...8192
+    ) -> Generator<[UInt8], Shrink.None<[UInt8]>> {
+        Generator { rng in
+            // Bias toward boundary sizes strictly within the caller's requested sizeRange
+            let candidates = [sizeRange.lowerBound, sizeRange.lowerBound + 1, 4095, 4096, 4097, sizeRange.upperBound]
+                .filter { sizeRange.contains($0) }
+            let len: Int
+            if !candidates.isEmpty && Bool.random(using: &rng) {
+                len = candidates.randomElement(using: &rng)!
+            } else {
+                len = Int.random(in: sizeRange, using: &rng)
+            }
+            var bytes = [UInt8]()
+            bytes.reserveCapacity(len)
+            for _ in 0..<len {
+                bytes.append(UInt8.random(in: 0...255, using: &rng))
+            }
+            return bytes
+        }
+    }
+}
+
+extension Gen where Value == DescriptorOp {
+    /// Generates a single operation for testing FileDescriptor state transitions.
+    static func descriptorOp(
+        maxPayloadSize: Int = 1024,
+        maxSeekOffset: Int64 = 4096
+    ) -> Generator<DescriptorOp, Shrink.None<DescriptorOp>> {
+        Generator { rng in
+            let kind = Int.random(in: 0...5, using: &rng)
+            switch kind {
+            case 0:
+                let len = Int.random(in: 0...maxPayloadSize, using: &rng)
+                var bytes = [UInt8]()
+                for _ in 0..<len {
+                    bytes.append(UInt8.random(in: 0...255, using: &rng))
+                }
+                return .write(bytes)
+            case 1:
+                let count = Int.random(in: 0...maxPayloadSize, using: &rng)
+                return .read(count: count)
+            case 2:
+                let offset = Int64.random(in: -maxSeekOffset...maxSeekOffset, using: &rng)
+                let whenceKind = Int.random(in: 0...2, using: &rng)
+                let whence: SeekWhence = whenceKind == 0 ? .start : (whenceKind == 1 ? .current : .end)
+                return .seek(offset: offset, whence: whence)
+            case 3:
+                return .sync
+            case 4:
+                let len = Int64.random(in: 0...maxSeekOffset, using: &rng)
+                return .truncate(len)
+            default:
+                let nonBlock = Bool.random(using: &rng)
+                return .setNonBlocking(nonBlock)
+            }
+        }
+    }
+}
+
+extension Gen where Value == [DescriptorOp] {
+    /// Generates a sequence of descriptor operations for state-machine testing.
+    static func descriptorOps(
+        count: ClosedRange<Int> = 1...20,
+        maxPayloadSize: Int = 512
+    ) -> Generator<[DescriptorOp], Shrink.None<[DescriptorOp]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let opGen = Gen<DescriptorOp>.descriptorOp(maxPayloadSize: maxPayloadSize)
+            return (0..<n).map { _ in opGen.run(using: &rng) }
+        }
+    }
+}
+
+extension Gen where Value == OpenOptions {
+    /// Generates randomized OpenOptions configurations for testing flag translation.
+    static func openOptions() -> Generator<OpenOptions, Shrink.None<OpenOptions>> {
+        Generator { rng in
+            var opts = OpenOptions()
+            opts = opts.read(Bool.random(using: &rng))
+            opts = opts.write(Bool.random(using: &rng))
+            opts = opts.append(Bool.random(using: &rng))
+            opts = opts.truncate(Bool.random(using: &rng))
+            opts = opts.create(Bool.random(using: &rng))
+            opts = opts.createNew(Bool.random(using: &rng))
+            opts = opts.nonBlocking(Bool.random(using: &rng))
+            opts = opts.closeOnExec(Bool.random(using: &rng))
+            opts = opts.sync(Bool.random(using: &rng))
+            return opts
+        }
+    }
+}

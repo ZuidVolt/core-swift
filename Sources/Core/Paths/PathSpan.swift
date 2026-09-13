@@ -444,6 +444,22 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
         }
         return .success(())
     }
+
+    /// Borrows this path as a null-terminated C-string inside a scoped closure.
+    ///
+    /// Stages the path bytes and an implicit null terminator onto the stack
+    /// via `withUnsafeTemporaryAllocation`, guaranteeing zero heap allocation.
+    @inlinable
+    public func withCString<R>(_ body: (UnsafePointer<CChar>) throws -> R) rethrows -> R {
+        try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: count + 1) { buffer in
+            for i in 0..<count {
+                buffer[i] = span[i]
+            }
+            buffer[count] = 0
+            let rawPtr = UnsafeRawPointer(buffer.baseAddress!)
+            return try body(rawPtr.assumingMemoryBound(to: CChar.self))
+        }
+    }
 }
 
 #if !Embedded
