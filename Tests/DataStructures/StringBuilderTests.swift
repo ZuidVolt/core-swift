@@ -1,10 +1,11 @@
 import Core
+import Testing
+
 #if canImport(Darwin)
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
 #endif
-import Testing
 
 @Suite("StringBuilder Unit Tests")
 struct StringBuilderUnitTests {

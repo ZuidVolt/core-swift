@@ -1,6 +1,5 @@
-import Testing
-
 import Core
+import Testing
 
 @Suite("FixedList Tests")
 struct FixedListUnitTests {
@@ -8,7 +7,7 @@ struct FixedListUnitTests {
     @Test("Fixed capacity, deterministic OOM, and indexing")
     func testFixedCapacityAndIndexing() {
         var arena = Arena(capacity: 8192)
-        var array = FixedList<Int, 2>(in: &arena)
+        var array = FixedList<2, Int>(in: &arena)
 
         let count0 = array.count
         let cap0 = array.capacity
@@ -39,7 +38,7 @@ struct FixedListUnitTests {
     @Test("FixedList span views and in-place mutation")
     func testSpanViews() {
         var arena = Arena(capacity: 4096)
-        var array = FixedList<Int, 4>(in: &arena)
+        var array = FixedList<4, Int>(in: &arena)
         array.append(10)
         array.append(20)
 
@@ -59,7 +58,7 @@ struct FixedListUnitTests {
     #if !Embedded
         @Test("FixedList with default system allocator")
         func testFixedListSystemAllocator() {
-            var array = FixedList<Int, 8>()
+            var array = FixedList<8, Int>()
             array.append(100)
             array.append(200)
             let count = array.count
@@ -80,7 +79,7 @@ struct FixedListUnitTests {
                 context: UnsafeMutableRawPointer(boxPtr)
             )
             do {
-                var array = FixedList<Int, 16>(allocator: alloc)
+                var array = FixedList<16, Int>(allocator: alloc)
                 #expect(boxPtr.pointee.allocs == 1, "Init must reserve the full buffer in one allocation")
 
                 for i in 0..<16 {
@@ -112,7 +111,7 @@ struct FixedListUnitTests {
     @Test("Arena bump pointer frozen after init")
     func testFixedListArenaFrozen() {
         var arena = Arena(capacity: 4096)
-        var array = FixedList<Int, 8>(in: &arena)
+        var array = FixedList<8, Int>(in: &arena)
         let afterInit = arena.offset
         for i in 0..<8 {
             array.append(i * 10)

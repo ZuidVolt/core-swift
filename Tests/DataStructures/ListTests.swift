@@ -13,7 +13,11 @@ struct ListTests {
     func testInitializers() {
         // Default init with default capacity
         let list1 = List<Int>()
-        let c1 = list1.count, cap1 = list1.capacity, e1 = list1.isEmpty, f1 = list1.first, l1 = list1.last
+        let c1 = list1.count
+        let cap1 = list1.capacity
+        let e1 = list1.isEmpty
+        let f1 = list1.first
+        let l1 = list1.last
         #expect(c1 == 0)
         #expect(cap1 >= 16)
         #expect(e1)
@@ -22,14 +26,17 @@ struct ListTests {
 
         // Zero capacity lazy init
         let list2 = List<Int>(capacity: 0)
-        let c2 = list2.count, cap2 = list2.capacity, e2 = list2.isEmpty
+        let c2 = list2.count
+        let cap2 = list2.capacity
+        let e2 = list2.isEmpty
         #expect(c2 == 0)
         #expect(cap2 == 0)
         #expect(e2)
 
         // Repeating init
         let list3 = List<Int>(repeating: 42, count: 5)
-        let c3 = list3.count, cap3 = list3.capacity
+        let c3 = list3.count
+        let cap3 = list3.capacity
         #expect(c3 == 5)
         #expect(cap3 >= 5)
         for i in 0..<5 {
@@ -59,7 +66,10 @@ struct ListTests {
             // Swift Array init
             let arr = [100, 200, 300]
             let list6 = List<Int>(arr)
-            let c6 = list6.count, a0 = list6[0], a1 = list6[1], a2 = list6[2]
+            let c6 = list6.count
+            let a0 = list6[0]
+            let a1 = list6[1]
+            let a2 = list6[2]
             #expect(c6 == 3)
             #expect(a0 == 100)
             #expect(a1 == 200)

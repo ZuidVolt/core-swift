@@ -7,7 +7,7 @@ struct InlineListUnitTests {
 
     @Test("Basic inline array initialization and properties")
     func testBasicProperties() {
-        var array = InlineList<Int, 8>()
+        var array = InlineList<8, Int>()
         let emptyInitially = array.isEmpty
         let fullInitially = array.isFull
         #expect(emptyInitially)
@@ -29,7 +29,7 @@ struct InlineListUnitTests {
 
     @Test("tryAppend handles capacity exhaustion without crashing")
     func testTryAppend() {
-        var array = InlineList<Int, 3>()
+        var array = InlineList<3, Int>()
         let r1 = array.tryAppend(1)
         let r2 = array.tryAppend(2)
         let r3 = array.tryAppend(3)
@@ -47,7 +47,7 @@ struct InlineListUnitTests {
 
     @Test("popLast removes elements in reverse order")
     func testPopLast() {
-        var array = InlineList<Int, 4>()
+        var array = InlineList<4, Int>()
         array.append(100)
         array.append(200)
 
@@ -64,7 +64,7 @@ struct InlineListUnitTests {
 
     @Test("Span and MutableSpan views over active elements")
     func testSpanViews() {
-        var array = InlineList<Int, 8>()
+        var array = InlineList<8, Int>()
         array.append(1)
         array.append(2)
         array.append(3)

@@ -1,6 +1,5 @@
-import Testing
-
 import Core
+import Testing
 
 @Suite("Array & ContiguousArray Span Bridge Tests")
 struct ArraySpanTests {

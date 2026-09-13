@@ -1,7 +1,6 @@
+import Core
 import PropertyBased
 import Testing
-
-import Core
 
 @Suite("Arena Allocator Tests")
 struct ArenaTests {

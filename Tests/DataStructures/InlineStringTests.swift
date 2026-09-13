@@ -67,6 +67,33 @@ struct InlineStringUnitTests {
         #expect(!a3)
     }
 
+    @Test("Byte literals bind to the byte overload, never integer formatting")
+    func testByteLiteralDisambiguation() {
+        // Regression: append(_ value: Int) / tryAppend(_ value: Int) used to
+        // exist alongside the UInt8 overloads, and bare literals (0x2F, 0x20)
+        // silently bound to integer formatting ("47", "32"). The Int overloads
+        // are removed; this test pins the disambiguation — it fails to compile
+        // if a same-name integer overload ever returns.
+        var s = InlineString<16>()
+        let wroteSpace = s.tryAppend(0x20)
+        #expect(wroteSpace)
+        #expect(s.count == 1)
+        #expect(s[0] == 0x20)
+        s.append(0x2F)
+        #expect(s.count == 2)
+        #expect(s[1] == 0x2F)
+        s.withCString { ptr in
+            #expect(strcmp(ptr, " /") == 0)
+        }
+        // Integer formatting remains available under its explicit name.
+        var n = InlineString<16>()
+        let wroteInt = n.tryAppendFormatted(42)
+        #expect(wroteInt)
+        n.withCString { ptr in
+            #expect(strcmp(ptr, "42") == 0)
+        }
+    }
+
     @Test("C-string null-termination interop")
     func testCStringInterop() {
         let s: InlineString<32> = "ZeroCopyCString"
@@ -122,10 +149,11 @@ struct InlineStringUnitTests {
 
         #expect(s.toString() == "42 -123 0XDEADBEEF")
 
-        // Overload ergonomics: append(Int) and tryAppend(Int)
+        // Integer formatting uses its explicit name (bare literals always
+        // bind to the byte overload — see testByteLiteralDisambiguation).
         var s2 = InlineString<16>()
         s2.writeString("Val:")
-        s2.append(999)
+        s2.appendFormatted(999)
         #expect(s2.toString() == "Val:999")
 
         // Capacity bounds rollback on overflow

@@ -51,12 +51,12 @@ struct MemoryFootprintTests {
     @Test("FixedList handle footprint is strictly one List buffer handle (no inline storage)")
     func testFixedListLayout() {
         #if arch(arm64) || arch(x86_64)
-            // FixedList<Int64, N>: single List handle = buffer (16) + count (8) + Allocator (16) = 40 bytes.
+            // FixedList<N, Int64>: single List handle = buffer (16) + count (8) + Allocator (16) = 40 bytes.
             // MaxCapacity is a compile-time parameter: zero bytes regardless of N.
-            #expect(MemoryLayout<FixedList<Int64, 8>>.size == 40)
-            #expect(MemoryLayout<FixedList<Int64, 8>>.stride == 40)
-            #expect(MemoryLayout<FixedList<Int64, 8>>.alignment == 8)
-            #expect(MemoryLayout<FixedList<Int64, 1024>>.size == 40)
+            #expect(MemoryLayout<FixedList<8, Int64>>.size == 40)
+            #expect(MemoryLayout<FixedList<8, Int64>>.stride == 40)
+            #expect(MemoryLayout<FixedList<8, Int64>>.alignment == 8)
+            #expect(MemoryLayout<FixedList<1024, Int64>>.size == 40)
         #endif
     }
 
@@ -76,8 +76,8 @@ struct MemoryFootprintTests {
             // SlotEntry for Int64: generation (4 bytes) + padding (4) + value (16 bytes for Optional<Int64> in struct) + nextFree (4) -> aligned
             // Total pool size is determined strictly by Capacity * SlotEntry + freeHead (4) + _count (8).
             // Crucially, it must NOT contain initializedSlots (an extra 4/8 bytes of bloat).
-            let size = MemoryLayout<InlineGenerationalPool<Int64, 8>>.size
-            let stride = MemoryLayout<InlineGenerationalPool<Int64, 8>>.stride
+            let size = MemoryLayout<InlineGenerationalPool<8, Int64>>.size
+            let stride = MemoryLayout<InlineGenerationalPool<8, Int64>>.stride
             #expect(size > 0)
             #expect(stride >= size)
         #endif
@@ -116,7 +116,7 @@ struct MemoryFootprintTests {
 
     @Test("InlineVector elements physically reside on the stack (zero heap backing)")
     func testInlineVectorStackContainment() {
-        var array = InlineList<Int64, 8>()
+        var array = InlineList<8, Int64>()
         array.append(42)
         array.append(99)
         var stackMarker: Int = 0
@@ -158,7 +158,7 @@ struct MemoryFootprintTests {
 
     @Test("FixedGenerationalPool: 50,000 cycles maintain 100% free-list integrity and zero state corruption")
     func testFixedGenerationalPoolCycleIntegrity() {
-        var pool = InlineGenerationalPool<Int, 64>()
+        var pool = InlineGenerationalPool<64, Int>()
         var ok = true
 
         for cycle in 0..<50_000 {

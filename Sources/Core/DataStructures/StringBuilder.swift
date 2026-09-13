@@ -36,13 +36,11 @@ public struct StringBuilder: ~Copyable {
     }
 
     /// Convenience initializer allocating the builder using an Arena pointer.
+    /// Uses the pointer directly (`arenaPtr.allocator`) — no temporary,
+    /// no writeback window: the handle addresses the pointee itself.
     @inlinable
     public init(in arenaPtr: UnsafeMutablePointer<Arena>, initialCapacity: Int = 32) {
-        var alloc: Allocator = .system
-        arenaPtr.pointee.withAllocator { a in
-            alloc = a
-        }
-        self.init(capacity: initialCapacity, allocator: alloc)
+        self.init(capacity: initialCapacity, allocator: arenaPtr.allocator)
     }
 
     /// Number of active UTF-8 bytes currently in the builder.

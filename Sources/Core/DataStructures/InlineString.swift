@@ -159,18 +159,6 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
         }
     }
 
-    /// Appends an integer directly formatted as base 10. Traps if capacity is exceeded.
-    @inlinable
-    public mutating func append(_ value: Int) {
-        appendFormatted(value)
-    }
-
-    /// Attempts to append an integer directly formatted as base 10. Returns `false` if capacity is exceeded.
-    @inlinable
-    public mutating func tryAppend(_ value: Int) -> Bool {
-        tryAppendFormatted(value)
-    }
-
     /// Appends a `StringSpan`. Traps if the combined length exceeds capacity.
     @inlinable
     public mutating func writeString(_ span: StringSpan) {

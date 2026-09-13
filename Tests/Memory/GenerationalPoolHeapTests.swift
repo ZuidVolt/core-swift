@@ -166,16 +166,16 @@ struct InlineGenerationalPoolHeapTests {
         #if arch(arm64) || arch(x86_64)
             // A heap-backed design would be a fixed ~32 bytes regardless of Capacity.
             // Inline storage must grow by exactly (64-8) entries between these two.
-            let s8 = MemoryLayout<InlineGenerationalPool<Int, 8>>.size
-            let s64 = MemoryLayout<InlineGenerationalPool<Int, 64>>.size
+            let s8 = MemoryLayout<InlineGenerationalPool<8, Int>>.size
+            let s64 = MemoryLayout<InlineGenerationalPool<64, Int>>.size
             let delta = s64 - s8
             #expect(delta > 0, "Size must grow with Capacity (heap design would stay constant)")
             #expect(delta % 56 == 0, "Growth must be a whole multiple of the entry stride")
             let entryStride = delta / 56
             #expect(entryStride >= 12, "Entry stride too small for gen+value+free link")
             // No tail padding from indirection: stride == size.
-            #expect(MemoryLayout<InlineGenerationalPool<Int, 8>>.stride == s8)
-            #expect(MemoryLayout<InlineGenerationalPool<Int, 64>>.stride == s64)
+            #expect(MemoryLayout<InlineGenerationalPool<8, Int>>.stride == s8)
+            #expect(MemoryLayout<InlineGenerationalPool<64, Int>>.stride == s64)
             // And the base size is exactly Capacity entries + freeHead + count.
             #expect(s8 == 8 * entryStride + 16, "Unexpected hidden fields (heap pointer?)")
         #endif
@@ -183,7 +183,7 @@ struct InlineGenerationalPoolHeapTests {
 
     @Test("pool body physically resides in the stack frame")
     func testPoolLivesOnStack() {
-        var pool = InlineGenerationalPool<Int, 16>()
+        var pool = InlineGenerationalPool<16, Int>()
         for i in 0..<16 { _ = pool.tryInsert(i) }
         var stackMarker: Int = 0
         withUnsafePointer(to: &stackMarker) { markerPtr in
@@ -202,7 +202,7 @@ struct InlineGenerationalPoolHeapTests {
 
     @Test("tryInsert at capacity returns nil with zero state change, repeatedly")
     func testCapacityOverflowIsDeterministic() {
-        var pool = InlineGenerationalPool<Int, 4>()
+        var pool = InlineGenerationalPool<4, Int>()
         for i in 0..<4 { _ = pool.tryInsert(i * 10) }
         let full = pool.isFull
         #expect(full)
@@ -220,13 +220,16 @@ struct InlineGenerationalPoolHeapTests {
 
     @Test("50,000 insert/remove cycles keep ABA guarantees with zero corruption")
     func testStressInsertRemoveABA() {
-        var pool = InlineGenerationalPool<Int, 32>()
+        var pool = InlineGenerationalPool<32, Int>()
         var ok = true
         for cycle in 0..<50_000 {
             var keys: [SlotKey] = []
             keys.reserveCapacity(32)
             for i in 0..<32 {
-                guard let k = pool.tryInsert(cycle * 1000 + i) else { ok = false; break }
+                guard let k = pool.tryInsert(cycle * 1000 + i) else {
+                    ok = false
+                    break
+                }
                 keys.append(k)
             }
             if !ok { break }
@@ -234,28 +237,40 @@ struct InlineGenerationalPoolHeapTests {
             var stale: [SlotKey] = []
             for (n, k) in keys.enumerated() where n % 2 == 0 {
                 let gone = pool.remove(k)
-                if gone == nil { ok = false; break }
+                if gone == nil {
+                    ok = false
+                    break
+                }
                 stale.append(k)
             }
             if !ok { break }
             for s in stale {
-                if pool[s] != nil { ok = false; break }
+                if pool[s] != nil {
+                    ok = false
+                    break
+                }
             }
             if !ok { break }
             for i in stride(from: 0, to: 32, by: 2) {
-                if pool.tryInsert(-i) == nil { ok = false; break }
+                if pool.tryInsert(-i) == nil {
+                    ok = false
+                    break
+                }
             }
             if !ok { break }
             pool.removeAll()
             let emptyNow = pool.isEmpty
-            if !emptyNow { ok = false; break }
+            if !emptyNow {
+                ok = false
+                break
+            }
         }
         #expect(ok, "State diverged during stress — possible memory corruption")
     }
 
     @Test("removeAll re-chains the free list deterministically from index 0")
     func testRemoveAllRechainsDeterministically() {
-        var pool = InlineGenerationalPool<Int, 8>()
+        var pool = InlineGenerationalPool<8, Int>()
         for i in 0..<8 { _ = pool.tryInsert(i) }
         pool.removeAll()
         let emptyAfterClear = pool.isEmpty
@@ -283,7 +298,7 @@ struct BoundedGenerationalPoolHeapTests {
                 context: UnsafeMutableRawPointer(boxPtr)
             )
             do {
-                var pool = BoundedGenerationalPool<Int, 16>(allocator: alloc)
+                var pool = BoundedGenerationalPool<16, Int>(allocator: alloc)
                 #expect(boxPtr.pointee.allocs == 1, "Init must reserve the full buffer in one allocation")
 
                 // Fill to the ceiling: zero further allocations (no growth, ever).
@@ -326,7 +341,7 @@ struct BoundedGenerationalPoolHeapTests {
     func testArenaBackingFrozenAfterInit() {
         var arena = Arena(capacity: 4096)
         let base = arena.offset
-        var pool = BoundedGenerationalPool<Int, 8>(in: &arena)
+        var pool = BoundedGenerationalPool<8, Int>(in: &arena)
         let afterInit = arena.offset
         #expect(afterInit > base, "Init must reserve the buffer in the arena")
         for i in 0..<8 { _ = pool.tryInsert(i * 10) }
@@ -342,7 +357,7 @@ struct BoundedGenerationalPoolHeapTests {
 
     @Test("ABA safety, subscript mutation, and contains")
     func testABASafetyAndAccess() {
-        var pool = BoundedGenerationalPool<Int, 2>()
+        var pool = BoundedGenerationalPool<2, Int>()
         let kOld = pool.tryInsert(1001)!
         let removed = pool.remove(kOld)
         #expect(removed == 1001)
@@ -362,7 +377,7 @@ struct BoundedGenerationalPoolHeapTests {
 
     @Test("removeAll re-chains from index 0 with bumped generations")
     func testRemoveAllRechainsDeterministically() {
-        var pool = BoundedGenerationalPool<Int, 8>()
+        var pool = BoundedGenerationalPool<8, Int>()
         for i in 0..<8 { _ = pool.tryInsert(i) }
         pool.removeAll()
         let emptyAfterClear = pool.isEmpty
@@ -384,7 +399,7 @@ struct BoundedGenerationalPoolHeapTests {
                 proc: countingAllocProc,
                 context: UnsafeMutableRawPointer(boxPtr)
             )
-            var pool = BoundedGenerationalPool<Int, 0>(allocator: alloc)
+            var pool = BoundedGenerationalPool<0, Int>(allocator: alloc)
             #expect(boxPtr.pointee.allocs == 0, "Zero-capacity pool must not allocate")
             let rejected = pool.tryInsert(1)
             #expect(rejected == nil)

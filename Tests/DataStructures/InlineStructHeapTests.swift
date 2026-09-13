@@ -16,14 +16,14 @@
 //
 // ## Size Formulas
 //
-// InlineHashMap<Key, Value, N>:
+// InlineHashMap<N, Key, Value>:
 //   N * 1  (ctrl bytes, UInt8 each)
 // + N * stride(Key?)
 // + N * stride(Value?)
 // + 8  (_count: Int)
 // + 8  (_tombstones: Int)
 //
-// InlineHashSet<Element, N>:
+// InlineHashSet<N, Element>:
 //   N * 1  (ctrl bytes)
 // + N * stride(Element?)
 // + 8  (_count: Int)
@@ -84,7 +84,7 @@ struct InlineStructHeapTests {
     // MARK: InlineHashMap — MemoryLayout proofs
     // =========================================================================
 
-    @Test("InlineHashMap<Int32,Int32,N> size matches field formula: N + 2*N*stride(Int32?) + 16")
+    @Test("InlineHashMap<16, Int32, Int32> size matches field formula: N + 2*N*stride(Int32?) + 16")
     func testInlineHashMapLayoutInt32() {
         #if arch(arm64) || arch(x86_64)
             // Optional<Int32>.stride == 8 (4 bytes value + 4 bytes tag, enum-aligned to 8)
@@ -95,25 +95,25 @@ struct InlineStructHeapTests {
             let n16 = 16 + 2 * 16 * opt32stride + 16
             let n32 = 32 + 2 * 32 * opt32stride + 16
             let n64 = 64 + 2 * 64 * opt32stride + 16
-            #expect(MemoryLayout<InlineHashMap<Int32, Int32, 16>>.size == n16)
-            #expect(MemoryLayout<InlineHashMap<Int32, Int32, 32>>.size == n32)
-            #expect(MemoryLayout<InlineHashMap<Int32, Int32, 64>>.size == n64)
+            #expect(MemoryLayout<InlineHashMap<16, Int32, Int32>>.size == n16)
+            #expect(MemoryLayout<InlineHashMap<32, Int32, Int32>>.size == n32)
+            #expect(MemoryLayout<InlineHashMap<64, Int32, Int32>>.size == n64)
             #expect(
-                MemoryLayout<InlineHashMap<Int32, Int32, 16>>.stride
-                    == MemoryLayout<InlineHashMap<Int32, Int32, 16>>.size
+                MemoryLayout<InlineHashMap<16, Int32, Int32>>.stride
+                    == MemoryLayout<InlineHashMap<16, Int32, Int32>>.size
             )
         #endif
     }
 
-    @Test("InlineHashMap<Int,Int,N> size matches field formula: N + 2*N*stride(Int?) + 16")
+    @Test("InlineHashMap<16, Int, Int> size matches field formula: N + 2*N*stride(Int?) + 16")
     func testInlineHashMapLayoutInt() {
         #if arch(arm64) || arch(x86_64)
             // Optional<Int>.stride == 16 (8 bytes value + 8 bytes tag on 64-bit)
             let optIntStride = MemoryLayout<Int?>.stride  // 16
             let n16 = 16 + 2 * 16 * optIntStride + 16
             let n32 = 32 + 2 * 32 * optIntStride + 16
-            #expect(MemoryLayout<InlineHashMap<Int, Int, 16>>.size == n16)
-            #expect(MemoryLayout<InlineHashMap<Int, Int, 32>>.size == n32)
+            #expect(MemoryLayout<InlineHashMap<16, Int, Int>>.size == n16)
+            #expect(MemoryLayout<InlineHashMap<32, Int, Int>>.size == n32)
         #endif
     }
 
@@ -121,7 +121,7 @@ struct InlineStructHeapTests {
     // MARK: InlineHashSet — MemoryLayout proofs
     // =========================================================================
 
-    @Test("InlineHashSet<Int32,N> size matches field formula: N + N*stride(Int32?) + 16")
+    @Test("InlineHashSet<16, Int32> size matches field formula: N + N*stride(Int32?) + 16")
     func testInlineHashSetLayoutInt32() {
         #if arch(arm64) || arch(x86_64)
             let opt32stride = MemoryLayout<Int32?>.stride  // 8
@@ -131,23 +131,23 @@ struct InlineStructHeapTests {
             let n16 = 16 + 16 * opt32stride + 16
             let n32 = 32 + 32 * opt32stride + 16
             let n64 = 64 + 64 * opt32stride + 16
-            #expect(MemoryLayout<InlineHashSet<Int32, 16>>.size == n16)
-            #expect(MemoryLayout<InlineHashSet<Int32, 32>>.size == n32)
-            #expect(MemoryLayout<InlineHashSet<Int32, 64>>.size == n64)
+            #expect(MemoryLayout<InlineHashSet<16, Int32>>.size == n16)
+            #expect(MemoryLayout<InlineHashSet<32, Int32>>.size == n32)
+            #expect(MemoryLayout<InlineHashSet<64, Int32>>.size == n64)
             #expect(
-                MemoryLayout<InlineHashSet<Int32, 16>>.stride == MemoryLayout<InlineHashSet<Int32, 16>>.size
+                MemoryLayout<InlineHashSet<16, Int32>>.stride == MemoryLayout<InlineHashSet<16, Int32>>.size
             )
         #endif
     }
 
-    @Test("InlineHashSet<Int,N> size matches field formula: N + N*stride(Int?) + 16")
+    @Test("InlineHashSet<16, Int> size matches field formula: N + N*stride(Int?) + 16")
     func testInlineHashSetLayoutInt() {
         #if arch(arm64) || arch(x86_64)
             let optIntStride = MemoryLayout<Int?>.stride  // 16
             let n16 = 16 + 16 * optIntStride + 16
             let n32 = 32 + 32 * optIntStride + 16
-            #expect(MemoryLayout<InlineHashSet<Int, 16>>.size == n16)
-            #expect(MemoryLayout<InlineHashSet<Int, 32>>.size == n32)
+            #expect(MemoryLayout<InlineHashSet<16, Int>>.size == n16)
+            #expect(MemoryLayout<InlineHashSet<32, Int>>.size == n32)
         #endif
     }
 
@@ -209,9 +209,9 @@ struct InlineStructHeapTests {
     // MARK: Stack-address proximity — InlineHashMap
     // =========================================================================
 
-    @Test("InlineHashMap<Int32,Int32,16> control bytes physically reside in the stack frame")
+    @Test("InlineHashMap<16, Int32, Int32> control bytes physically reside in the stack frame")
     func testHashMapOnStack() {
-        var map = InlineHashMap<Int32, Int32, 16>()
+        var map = InlineHashMap<16, Int32, Int32>()
         for i in 0..<8 { map[Int32(i)] = Int32(i * 10) }
         var stackMarker: Int32 = 0
         // The struct itself is on the stack — take its address directly
@@ -229,9 +229,9 @@ struct InlineStructHeapTests {
     // MARK: Stack-address proximity — InlineHashSet
     // =========================================================================
 
-    @Test("InlineHashSet<Int32,16> struct physically resides in the stack frame")
+    @Test("InlineHashSet<16, Int32> struct physically resides in the stack frame")
     func testHashSetOnStack() {
-        var set = InlineHashSet<Int32, 16>()
+        var set = InlineHashSet<16, Int32>()
         for i: Int32 in 0..<8 { set.insert(i) }
         var stackMarker: Int32 = 0
         withUnsafePointer(to: &stackMarker) { markerPtr in
@@ -270,7 +270,7 @@ struct InlineStructHeapTests {
     func testHashMapOOM() {
         // InlineHashMap enforces an 87.5% load factor cap (~14 of 16 slots for N=16).
         // Insert 10 entries (62.5% load) — well within the limit.
-        var map = InlineHashMap<Int32, Int32, 16>()
+        var map = InlineHashMap<16, Int32, Int32>()
         for i: Int32 in 0..<10 {
             map[i] = i * 2
         }
@@ -279,7 +279,7 @@ struct InlineStructHeapTests {
         // The struct size is a compile-time constant — it literally cannot change.
         // Verify it matches our formula: N + 2*N*stride(Int32?) + 16
         let expectedSize = 16 + 2 * 16 * MemoryLayout<Int32?>.stride + 16
-        #expect(MemoryLayout<InlineHashMap<Int32, Int32, 16>>.size == expectedSize)
+        #expect(MemoryLayout<InlineHashMap<16, Int32, Int32>>.size == expectedSize)
 
         // Insert unique keys — all updates, not new insertions beyond count
         for i: Int32 in 0..<10 {
@@ -316,7 +316,7 @@ struct InlineStructHeapTests {
 
     @Test("50 000 InlineHashMap insert/lookup/remove cycles maintain correct values")
     func testHashMapStress() {
-        var map = InlineHashMap<Int32, Int32, 16>()
+        var map = InlineHashMap<16, Int32, Int32>()
         var ok = true
         for cycle in 0..<50_000 {
             let key = Int32(cycle & 0x7)  // keys 0..7, stays in capacity
@@ -334,7 +334,7 @@ struct InlineStructHeapTests {
             // Reset every 6 cycles: with 8 unique keys and N=16, tombstones reach
             // 87.5% (14/16) after ~6 insert/remove pairs without a reset.
             if cycle % 6 == 5 {
-                map = InlineHashMap<Int32, Int32, 16>()
+                map = InlineHashMap<16, Int32, Int32>()
             }
         }
         #expect(ok, "InlineHashMap values diverged — possible memory corruption")
@@ -342,7 +342,7 @@ struct InlineStructHeapTests {
 
     @Test("50 000 InlineHashSet insert/contains/remove cycles maintain correct membership")
     func testHashSetStress() {
-        var set = InlineHashSet<Int32, 16>()
+        var set = InlineHashSet<16, Int32>()
         var ok = true
         for cycle in 0..<50_000 {
             let elem = Int32(cycle & 0x7)  // elements 0..7
@@ -358,7 +358,7 @@ struct InlineStructHeapTests {
             }
             // Reset every 6 cycles to prevent tombstone accumulation
             if cycle % 6 == 5 {
-                set = InlineHashSet<Int32, 16>()
+                set = InlineHashSet<16, Int32>()
             }
         }
         #expect(ok, "InlineHashSet membership diverged — possible memory corruption")

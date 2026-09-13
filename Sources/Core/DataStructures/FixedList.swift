@@ -14,7 +14,7 @@
 ///
 /// `Element: BitwiseCopyable` is required so the buffer can relocate with a
 /// single `memcpy` without drop-glue or retain/release traffic.
-public struct FixedList<Element: BitwiseCopyable, let MaxCapacity: Int>: ~Copyable {
+public struct FixedList<let MaxCapacity: Int, Element: BitwiseCopyable>: ~Copyable {
     @usableFromInline
     internal var storage: List<Element>
 
@@ -37,13 +37,11 @@ public struct FixedList<Element: BitwiseCopyable, let MaxCapacity: Int>: ~Copyab
     }
 
     /// Convenience initializer reserving the buffer using an Arena pointer.
+    /// Uses the pointer directly (`arenaPtr.allocator`) — no temporary,
+    /// no writeback window: the handle addresses the pointee itself.
     @inlinable
     public init(in arenaPtr: UnsafeMutablePointer<Arena>) {
-        var alloc: Allocator = .system
-        arenaPtr.pointee.withAllocator { a in
-            alloc = a
-        }
-        self.init(allocator: alloc)
+        self.init(allocator: arenaPtr.allocator)
     }
 
     /// Number of active elements currently stored in the list.
