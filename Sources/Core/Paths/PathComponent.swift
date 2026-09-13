@@ -217,7 +217,7 @@ public enum PathComponent: ~Escapable, Copyable, Sendable, Equatable {
     case prefix(PathPrefix)
 }
 /// Every way lexical path surgery can fail. Small by design: syntactic paths
-/// have few failure modes (I/O failures belong to `FileError`, capacity to
+/// have few failure modes (I/O failures belong to `IO.Error`, capacity to
 /// this enum's one resource case). Notably absent: an encoding case — paths
 /// are UTF-8-only by construction (`StringSpan` inherits validity from
 /// Swift's `String`), so invalid input cannot arrive through any public API.

@@ -14,7 +14,7 @@ final class VirtualIO: @unchecked Sendable {
 
     final class VirtualFile: @unchecked Sendable {
         var data: [UInt8]
-        var permissions: FilePermissions
+        var permissions: FS.Permissions
         var mtimeNanos: Int64
         var isLocked: Bool
         var lockOp: CInt
@@ -24,7 +24,7 @@ final class VirtualIO: @unchecked Sendable {
 
         init(
             data: [UInt8] = [],
-            permissions: FilePermissions = .defaultFile,
+            permissions: FS.Permissions = .defaultFile,
             mtimeNanos: Int64 = 1_700_000_000_000_000_000,
             isPipe: Bool = false
         ) {
@@ -48,6 +48,32 @@ final class VirtualIO: @unchecked Sendable {
         var isNonBlocking: Bool
         var isPipeReadEnd: Bool
         var isPipeWriteEnd: Bool
+        var path: String?
+        var isDirectory: Bool
+
+        init(
+            file: VirtualFile,
+            offset: Int64,
+            isReadAllowed: Bool,
+            isWriteAllowed: Bool,
+            isAppend: Bool,
+            isNonBlocking: Bool,
+            isPipeReadEnd: Bool,
+            isPipeWriteEnd: Bool,
+            path: String? = nil,
+            isDirectory: Bool = false
+        ) {
+            self.file = file
+            self.offset = offset
+            self.isReadAllowed = isReadAllowed
+            self.isWriteAllowed = isWriteAllowed
+            self.isAppend = isAppend
+            self.isNonBlocking = isNonBlocking
+            self.isPipeReadEnd = isPipeReadEnd
+            self.isPipeWriteEnd = isPipeWriteEnd
+            self.path = path
+            self.isDirectory = isDirectory
+        }
     }
 
     let platform: SimulatedPlatform
@@ -101,6 +127,30 @@ final class VirtualIO: @unchecked Sendable {
         let isAppend = (flags & 0x0008) != 0 || (flags & 0o2000) != 0 || (flags & 1024) != 0
         let isNonBlock = (flags & 0x0004) != 0 || (flags & 0o4000) != 0 || (flags & 2048) != 0
 
+        let isDirectory =
+            (flags & 0x0010_0000) != 0 || (flags & 0x0020_0000) != 0 || (flags & 0o020_0000) != 0
+            || (flags & 65536) != 0
+
+        if isDirectory {
+            let file = files[path] ?? VirtualFile(permissions: FS.Permissions(rawValue: mode))
+            files[path] = file
+            let fd = nextFd
+            nextFd += 1
+            descriptors[fd] = DescriptorEntry(
+                file: file,
+                offset: 0,
+                isReadAllowed: true,
+                isWriteAllowed: false,
+                isAppend: false,
+                isNonBlocking: isNonBlock,
+                isPipeReadEnd: false,
+                isPipeWriteEnd: false,
+                path: path,
+                isDirectory: true
+            )
+            return fd
+        }
+
         if let existing = files[path] {
             if isCreate && isExcl {
                 lastErrno = 17 // EEXIST
@@ -120,7 +170,9 @@ final class VirtualIO: @unchecked Sendable {
                 isAppend: isAppend,
                 isNonBlocking: isNonBlock,
                 isPipeReadEnd: false,
-                isPipeWriteEnd: false
+                isPipeWriteEnd: false,
+                path: path,
+                isDirectory: false
             )
             return fd
         } else {
@@ -128,7 +180,7 @@ final class VirtualIO: @unchecked Sendable {
                 lastErrno = 2 // ENOENT
                 return -1
             }
-            let newFile = VirtualFile(permissions: FilePermissions(rawValue: mode))
+            let newFile = VirtualFile(permissions: FS.Permissions(rawValue: mode))
             files[path] = newFile
             let fd = nextFd
             nextFd += 1
@@ -140,10 +192,30 @@ final class VirtualIO: @unchecked Sendable {
                 isAppend: isAppend,
                 isNonBlocking: isNonBlock,
                 isPipeReadEnd: false,
-                isPipeWriteEnd: false
+                isPipeWriteEnd: false,
+                path: path,
+                isDirectory: false
             )
             return fd
         }
+    }
+
+    func openat(dirfd: CInt, path: String, flags: CInt, mode: UInt32) -> CInt {
+        lastErrno = 0
+        if path.hasPrefix("/") {
+            return open(path: path, flags: flags, mode: mode)
+        }
+        guard let dirEntry = descriptors[dirfd] else {
+            lastErrno = 9 // EBADF
+            return -1
+        }
+        guard dirEntry.isDirectory else {
+            lastErrno = 20 // ENOTDIR
+            return -1
+        }
+        let basePath = dirEntry.path ?? ""
+        let resolved = basePath.hasSuffix("/") ? "\(basePath)\(path)" : "\(basePath)/\(path)"
+        return open(path: resolved, flags: flags, mode: mode)
     }
 
     func close(fd: CInt) -> CInt {
@@ -499,11 +571,28 @@ final class VirtualIO: @unchecked Sendable {
         return totalRead
     }
 
+    func unlink(path: String) -> CInt {
+        guard files.removeValue(forKey: path) != nil else {
+            lastErrno = 2 // ENOENT
+            return -1
+        }
+        return 0
+    }
+
+    func rename(oldPath: String, newPath: String) -> CInt {
+        guard let file = files.removeValue(forKey: oldPath) else {
+            lastErrno = 2 // ENOENT
+            return -1
+        }
+        files[newPath] = file
+        return 0
+    }
+
     // MARK: - Backend Generation
 
-    func makeBackend() -> IOBackend {
+    func makeBackend() -> IO.Backend {
         let ctx = Unmanaged.passUnretained(self).toOpaque()
-        return IOBackend(
+        return IO.Backend(
             open: vOpen,
             close: vClose,
             read: vRead,
@@ -521,6 +610,9 @@ final class VirtualIO: @unchecked Sendable {
             setNonBlocking: vSetNonBlocking,
             writev: vWritev,
             readv: vReadv,
+            openat: vOpenAt,
+            unlink: vUnlink,
+            rename: vRename,
             getErrno: vGetErrno,
             platform: platform == .darwin ? .darwin : .linux,
             context: ctx
@@ -537,6 +629,11 @@ private func vSelf(_ ctx: UnsafeMutableRawPointer?) -> VirtualIO {
 private func vOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: CInt, mode: UInt32) -> CInt {
     guard let path else { return -1 }
     return vSelf(ctx).open(path: String(cString: path), flags: flags, mode: mode)
+}
+
+private func vOpenAt(ctx: UnsafeMutableRawPointer?, dirfd: CInt, path: UnsafePointer<CChar>?, flags: CInt, mode: UInt32) -> CInt {
+    guard let path else { return -1 }
+    return vSelf(ctx).openat(dirfd: dirfd, path: String(cString: path), flags: flags, mode: mode)
 }
 
 private func vClose(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
@@ -611,4 +708,14 @@ private func vReadv(ctx: UnsafeMutableRawPointer?, fd: CInt, iovs: UnsafeMutable
 
 private func vGetErrno(ctx: UnsafeMutableRawPointer?) -> Int32 {
     vSelf(ctx).lastErrno
+}
+
+private func vUnlink(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> CInt {
+    guard let path else { return -1 }
+    return vSelf(ctx).unlink(path: String(cString: path))
+}
+
+private func vRename(ctx: UnsafeMutableRawPointer?, oldPath: UnsafePointer<CChar>?, newPath: UnsafePointer<CChar>?) -> CInt {
+    guard let oldPath, let newPath else { return -1 }
+    return vSelf(ctx).rename(oldPath: String(cString: oldPath), newPath: String(cString: newPath))
 }

@@ -1,4 +1,4 @@
-// Sources/Core/IO/IOBackend.swift
+// Sources/Core/OS/IOBackend.swift
 
 import CoreCxx
 
@@ -8,24 +8,28 @@ import CoreCxx
     import Glibc
 #endif
 
-/// Platform semantics for virtual and host IO backends.
-public enum IOPlatform: Sendable, BitwiseCopyable, Equatable, Hashable {
-    case darwin
-    case linux
-    case freestanding
+extension IO {
+    /// Platform semantics for virtual and host IO backends.
+    public enum Platform: Sendable, BitwiseCopyable, Equatable, Hashable {
+        case darwin
+        case linux
+        case freestanding
 
-    public static var current: Self {
-        #if canImport(Darwin)
-            return .darwin
-        #elseif canImport(Glibc)
-            return .linux
-        #else
-            return .freestanding
-        #endif
+        public static var current: Self {
+            #if canImport(Darwin)
+                return .darwin
+            #elseif canImport(Glibc)
+                return .linux
+            #else
+                return .freestanding
+            #endif
+        }
     }
 }
 
 public typealias OpenHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, CInt, UInt32) -> CInt
+public typealias OpenAtHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafePointer<CChar>?, CInt, UInt32) -> CInt
 public typealias CloseHook = @convention(c) (UnsafeMutableRawPointer?, CInt) -> CInt
 public typealias ReadHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, Int) -> Int
 public typealias WriteHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, Int) -> Int
@@ -50,6 +54,9 @@ public typealias IsNonBlockingHook = @convention(c) (UnsafeMutableRawPointer?, C
 public typealias SetNonBlockingHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt) -> CInt
 public typealias WritevHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, CInt) -> Int
 public typealias ReadvHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, CInt) -> Int
+public typealias UnlinkHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> CInt
+public typealias RenameHook =
+    @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> CInt
 public typealias GetErrnoHook = @convention(c) (UnsafeMutableRawPointer?) -> Int32
 
 /// Portable vector descriptor matching POSIX `struct iovec` memory layout (16 bytes on 64-bit platforms).
@@ -66,184 +73,213 @@ internal struct IOVec: BitwiseCopyable, @unchecked Sendable {
     }
 }
 
-/// The active I/O backend hook table for descriptor operations.
-///
-/// Dual-mode design mirroring `ClockBackend`:
-/// - On hosted systems (`#if !Embedded`), defaults to direct POSIX kernel syscalls.
-/// - On bare-metal embedded targets, firmware installs hardware UART/SPI/flash hooks at boot.
-/// - In test environments, `FileDescriptor.withBackend` allows deterministic mock I/O testing.
-public struct IOBackend: Copyable, @unchecked Sendable {
-    public var openHook: OpenHook
-    public var closeHook: CloseHook
-    public var readHook: ReadHook
-    public var writeHook: WriteHook
-    public var preadHook: PReadHook
-    public var pwriteHook: PWriteHook
-    public var seekHook: SeekHook
-    public var syncHook: SyncHook
-    public var pipeHook: PipeHook
-    public var flockHook: LockHook
-    public var statHook: StatHook
-    public var truncateHook: TruncateHook
-    public var duplicateHook: DuplicateHook
-    public var isNonBlockingHook: IsNonBlockingHook
-    public var setNonBlockingHook: SetNonBlockingHook
-    public var writevHook: WritevHook
-    public var readvHook: ReadvHook
-    public var getErrnoHook: GetErrnoHook
-    public var platform: IOPlatform
-    public var context: UnsafeMutableRawPointer?
+extension IO {
+    /// The active I/O backend hook table for descriptor operations.
+    ///
+    /// Dual-mode design mirroring `ClockBackend`:
+    /// - On hosted systems (`#if !Embedded`), defaults to direct POSIX kernel syscalls.
+    /// - On bare-metal embedded targets, firmware installs hardware UART/SPI/flash hooks at boot.
+    /// - In test environments, `FS.File.withBackend` allows deterministic mock I/O testing.
+    public struct Backend: Copyable, @unchecked Sendable {
+        public var openHook: OpenHook
+        public var openatHook: OpenAtHook
+        public var closeHook: CloseHook
+        public var readHook: ReadHook
+        public var writeHook: WriteHook
+        public var preadHook: PReadHook
+        public var pwriteHook: PWriteHook
+        public var seekHook: SeekHook
+        public var syncHook: SyncHook
+        public var pipeHook: PipeHook
+        public var flockHook: LockHook
+        public var statHook: StatHook
+        public var truncateHook: TruncateHook
+        public var duplicateHook: DuplicateHook
+        public var isNonBlockingHook: IsNonBlockingHook
+        public var setNonBlockingHook: SetNonBlockingHook
+        public var writevHook: WritevHook
+        public var readvHook: ReadvHook
+        public var unlinkHook: UnlinkHook
+        public var renameHook: RenameHook
+        public var getErrnoHook: GetErrnoHook
+        public var platform: Platform
+        public var context: UnsafeMutableRawPointer?
 
-    @inlinable
-    public init(
-        open: OpenHook,
-        close: CloseHook,
-        read: ReadHook,
-        write: WriteHook,
-        pread: PReadHook,
-        pwrite: PWriteHook,
-        seek: SeekHook,
-        sync: SyncHook,
-        pipe: PipeHook,
-        flock: LockHook,
-        stat: StatHook,
-        truncate: TruncateHook,
-        duplicate: DuplicateHook,
-        isNonBlocking: IsNonBlockingHook,
-        setNonBlocking: SetNonBlockingHook,
-        writev: WritevHook,
-        readv: ReadvHook,
-        getErrno: GetErrnoHook? = nil,
-        platform: IOPlatform = .current,
-        context: UnsafeMutableRawPointer? = nil
-    ) {
-        self.openHook = open
-        self.closeHook = close
-        self.readHook = read
-        self.writeHook = write
-        self.preadHook = pread
-        self.pwriteHook = pwrite
-        self.seekHook = seek
-        self.syncHook = sync
-        self.pipeHook = pipe
-        self.flockHook = flock
-        self.statHook = stat
-        self.truncateHook = truncate
-        self.duplicateHook = duplicate
-        self.isNonBlockingHook = isNonBlocking
-        self.setNonBlockingHook = setNonBlocking
-        self.writevHook = writev
-        self.readvHook = readv
-        #if !Embedded
-            self.getErrnoHook = getErrno ?? hostGetErrno
-        #else
-            self.getErrnoHook = getErrno ?? unconfiguredGetErrno
-        #endif
-        self.platform = platform
-        self.context = context
-    }
+        @inlinable
+        public init(
+            open: OpenHook,
+            close: CloseHook,
+            read: ReadHook,
+            write: WriteHook,
+            pread: PReadHook,
+            pwrite: PWriteHook,
+            seek: SeekHook,
+            sync: SyncHook,
+            pipe: PipeHook,
+            flock: LockHook,
+            stat: StatHook,
+            truncate: TruncateHook,
+            duplicate: DuplicateHook,
+            isNonBlocking: IsNonBlockingHook,
+            setNonBlocking: SetNonBlockingHook,
+            writev: WritevHook,
+            readv: ReadvHook,
+            openat: OpenAtHook? = nil,
+            unlink: UnlinkHook? = nil,
+            rename: RenameHook? = nil,
+            getErrno: GetErrnoHook? = nil,
+            platform: Platform = .current,
+            context: UnsafeMutableRawPointer? = nil
+        ) {
+            self.openHook = open
+            self.closeHook = close
+            self.readHook = read
+            self.writeHook = write
+            self.preadHook = pread
+            self.pwriteHook = pwrite
+            self.seekHook = seek
+            self.syncHook = sync
+            self.pipeHook = pipe
+            self.flockHook = flock
+            self.statHook = stat
+            self.truncateHook = truncate
+            self.duplicateHook = duplicate
+            self.isNonBlockingHook = isNonBlocking
+            self.setNonBlockingHook = setNonBlocking
+            self.writevHook = writev
+            self.readvHook = readv
+            #if !Embedded
+                self.openatHook = openat ?? hostOpenAt
+                self.unlinkHook = unlink ?? hostUnlink
+                self.renameHook = rename ?? hostRename
+                self.getErrnoHook = getErrno ?? hostGetErrno
+            #else
+                self.openatHook = openat ?? unconfiguredOpenAt
+                self.unlinkHook = unlink ?? unconfiguredUnlink
+                self.renameHook = rename ?? unconfiguredRename
+                self.getErrnoHook = getErrno ?? unconfiguredGetErrno
+            #endif
+            self.platform = platform
+            self.context = context
+        }
 
-    // MARK: - Inlinable Forwarding Helpers
+        // MARK: - Inlinable Forwarding Helpers
 
-    @inlinable
-    public func open(_ path: UnsafePointer<CChar>?, _ flags: CInt, _ mode: UInt32) -> CInt {
-        openHook(context, path, flags, mode)
-    }
+        @inlinable
+        public func open(_ path: UnsafePointer<CChar>?, _ flags: CInt, _ mode: UInt32) -> CInt {
+            openHook(context, path, flags, mode)
+        }
 
-    @inlinable
-    public func close(_ fd: CInt) -> CInt {
-        closeHook(context, fd)
-    }
+        @inlinable
+        public func openat(_ dirfd: CInt, _ path: UnsafePointer<CChar>?, _ flags: CInt, _ mode: UInt32) -> CInt {
+            openatHook(context, dirfd, path, flags, mode)
+        }
 
-    @inlinable
-    public func read(_ fd: CInt, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int {
-        readHook(context, fd, buf, count)
-    }
+        @inlinable
+        public func close(_ fd: CInt) -> CInt {
+            closeHook(context, fd)
+        }
 
-    @inlinable
-    public func write(_ fd: CInt, _ buf: UnsafeRawPointer?, _ count: Int) -> Int {
-        writeHook(context, fd, buf, count)
-    }
+        @inlinable
+        public func read(_ fd: CInt, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int {
+            readHook(context, fd, buf, count)
+        }
 
-    @inlinable
-    public func pread(_ fd: CInt, _ buf: UnsafeMutableRawPointer?, _ count: Int, _ offset: Int64) -> Int {
-        preadHook(context, fd, buf, count, offset)
-    }
+        @inlinable
+        public func write(_ fd: CInt, _ buf: UnsafeRawPointer?, _ count: Int) -> Int {
+            writeHook(context, fd, buf, count)
+        }
 
-    @inlinable
-    public func pwrite(_ fd: CInt, _ buf: UnsafeRawPointer?, _ count: Int, _ offset: Int64) -> Int {
-        pwriteHook(context, fd, buf, count, offset)
-    }
+        @inlinable
+        public func pread(_ fd: CInt, _ buf: UnsafeMutableRawPointer?, _ count: Int, _ offset: Int64) -> Int {
+            preadHook(context, fd, buf, count, offset)
+        }
 
-    @inlinable
-    public func seek(_ fd: CInt, _ offset: Int64, _ whence: CInt) -> Int64 {
-        seekHook(context, fd, offset, whence)
-    }
+        @inlinable
+        public func pwrite(_ fd: CInt, _ buf: UnsafeRawPointer?, _ count: Int, _ offset: Int64) -> Int {
+            pwriteHook(context, fd, buf, count, offset)
+        }
 
-    @inlinable
-    public func sync(_ fd: CInt) -> CInt {
-        syncHook(context, fd)
-    }
+        @inlinable
+        public func seek(_ fd: CInt, _ offset: Int64, _ whence: CInt) -> Int64 {
+            seekHook(context, fd, offset, whence)
+        }
 
-    @inlinable
-    public func pipe(_ fds: UnsafeMutablePointer<CInt>?, _ flags: CInt) -> CInt {
-        pipeHook(context, fds, flags)
-    }
+        @inlinable
+        public func sync(_ fd: CInt) -> CInt {
+            syncHook(context, fd)
+        }
 
-    @inlinable
-    public func flock(_ fd: CInt, _ operation: CInt) -> CInt {
-        flockHook(context, fd, operation)
-    }
+        @inlinable
+        public func pipe(_ fds: UnsafeMutablePointer<CInt>?, _ flags: CInt) -> CInt {
+            pipeHook(context, fds, flags)
+        }
 
-    @inlinable
-    public func stat(
-        _ fd: CInt,
-        _ size: UnsafeMutablePointer<UInt64>?,
-        _ mode: UnsafeMutablePointer<UInt32>?,
-        _ mtime: UnsafeMutablePointer<Int64>?
-    ) -> CInt {
-        statHook(context, fd, size, mode, mtime)
-    }
+        @inlinable
+        public func flock(_ fd: CInt, _ operation: CInt) -> CInt {
+            flockHook(context, fd, operation)
+        }
 
-    @inlinable
-    public func truncate(_ fd: CInt, _ length: Int64) -> CInt {
-        truncateHook(context, fd, length)
-    }
+        @inlinable
+        public func stat(
+            _ fd: CInt,
+            _ size: UnsafeMutablePointer<UInt64>?,
+            _ mode: UnsafeMutablePointer<UInt32>?,
+            _ mtime: UnsafeMutablePointer<Int64>?
+        ) -> CInt {
+            statHook(context, fd, size, mode, mtime)
+        }
 
-    @inlinable
-    public func duplicate(_ fd: CInt) -> CInt {
-        duplicateHook(context, fd)
-    }
+        @inlinable
+        public func truncate(_ fd: CInt, _ length: Int64) -> CInt {
+            truncateHook(context, fd, length)
+        }
 
-    @inlinable
-    public func isNonBlocking(_ fd: CInt) -> CInt {
-        isNonBlockingHook(context, fd)
-    }
+        @inlinable
+        public func duplicate(_ fd: CInt) -> CInt {
+            duplicateHook(context, fd)
+        }
 
-    @inlinable
-    public func setNonBlocking(_ fd: CInt, _ enable: CInt) -> CInt {
-        setNonBlockingHook(context, fd, enable)
-    }
+        @inlinable
+        public func isNonBlocking(_ fd: CInt) -> CInt {
+            isNonBlockingHook(context, fd)
+        }
 
-    @inlinable
-    public func writev(_ fd: CInt, _ iov: UnsafeRawPointer?, _ count: CInt) -> Int {
-        writevHook(context, fd, iov, count)
-    }
+        @inlinable
+        public func setNonBlocking(_ fd: CInt, _ enable: CInt) -> CInt {
+            setNonBlockingHook(context, fd, enable)
+        }
 
-    @inlinable
-    public func readv(_ fd: CInt, _ iov: UnsafeMutableRawPointer?, _ count: CInt) -> Int {
-        readvHook(context, fd, iov, count)
-    }
+        @inlinable
+        public func writev(_ fd: CInt, _ iov: UnsafeRawPointer?, _ count: CInt) -> Int {
+            writevHook(context, fd, iov, count)
+        }
 
-    @inlinable
-    public func getErrno() -> Int32 {
-        getErrnoHook(context)
-    }
+        @inlinable
+        public func readv(_ fd: CInt, _ iov: UnsafeMutableRawPointer?, _ count: CInt) -> Int {
+            readvHook(context, fd, iov, count)
+        }
 
-    @inlinable
-    public func lastError() -> FileError {
-        let code = getErrno()
-        return FileError.fromErrno(code, platform: platform)
+        @inlinable
+        public func unlink(_ path: UnsafePointer<CChar>?) -> CInt {
+            unlinkHook(context, path)
+        }
+
+        @inlinable
+        public func rename(_ oldPath: UnsafePointer<CChar>?, _ newPath: UnsafePointer<CChar>?) -> CInt {
+            renameHook(context, oldPath, newPath)
+        }
+
+        @inlinable
+        public func getErrno() -> Int32 {
+            getErrnoHook(context)
+        }
+
+        @inlinable
+        public func lastError() -> IO.Error {
+            let code = getErrno()
+            return IO.Error.fromErrno(code, platform: platform)
+        }
     }
 }
 
@@ -261,6 +297,18 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         #elseif canImport(Glibc)
             return Glibc.open(path, flags, mode_t(mode))
         #endif
+    }
+
+    @usableFromInline
+    internal func hostOpenAt(
+        _ context: UnsafeMutableRawPointer?,
+        dirfd: CInt,
+        path: UnsafePointer<CChar>?,
+        flags: CInt,
+        mode: UInt32
+    ) -> CInt {
+        guard let path else { return -1 }
+        return core_openat(dirfd, path, flags, mode)
     }
 
     @usableFromInline
@@ -419,6 +467,34 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         #endif
     }
 
+    @usableFromInline
+    internal func hostUnlink(_ context: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> CInt {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.unlink(path)
+        #elseif canImport(Glibc)
+            return Glibc.unlink(path)
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostRename(
+        _ context: UnsafeMutableRawPointer?,
+        oldPath: UnsafePointer<CChar>?,
+        newPath: UnsafePointer<CChar>?
+    ) -> CInt {
+        guard let oldPath, let newPath else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.rename(oldPath, newPath)
+        #elseif canImport(Glibc)
+            return Glibc.rename(oldPath, newPath)
+        #else
+            return -1
+        #endif
+    }
+
 #else
     @usableFromInline
     internal func unconfiguredOpen(
@@ -427,11 +503,33 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: CInt,
         _: UInt32
     ) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredUnlink(_: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredRename(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafePointer<CChar>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredOpenAt(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: UnsafePointer<CChar>?,
+        _: CInt,
+        _: UInt32
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredClose(_: UnsafeMutableRawPointer?, _: CInt) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredRead(
@@ -440,7 +538,7 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: UnsafeMutableRawPointer?,
         _: Int
     ) -> Int {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredWrite(
@@ -449,7 +547,7 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: UnsafeRawPointer?,
         _: Int
     ) -> Int {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredPRead(
@@ -459,7 +557,7 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: Int,
         _: Int64
     ) -> Int {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredPWrite(
@@ -469,7 +567,7 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: Int,
         _: Int64
     ) -> Int {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredSeek(
@@ -478,11 +576,11 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: Int64,
         _: CInt
     ) -> Int64 {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredSync(_: UnsafeMutableRawPointer?, _: CInt) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredPipe(
@@ -490,11 +588,11 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: UnsafeMutablePointer<CInt>?,
         _: CInt
     ) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredLock(_: UnsafeMutableRawPointer?, _: CInt, _: CInt) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredStat(
@@ -504,31 +602,31 @@ public struct IOBackend: Copyable, @unchecked Sendable {
         _: UnsafeMutablePointer<UInt32>?,
         _: UnsafeMutablePointer<Int64>?
     ) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredTruncate(_: UnsafeMutableRawPointer?, _: CInt, _: Int64) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredDuplicate(_: UnsafeMutableRawPointer?, _: CInt) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredIsNonBlocking(_: UnsafeMutableRawPointer?, _: CInt) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredSetNonBlocking(_: UnsafeMutableRawPointer?, _: CInt, _: CInt) -> CInt {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredWritev(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeRawPointer?, _: CInt) -> Int {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredReadv(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, _: CInt) -> Int {
-        panic("IOBackend unconfigured")
+        panic("IO.Backend unconfigured")
     }
     @usableFromInline
     internal func unconfiguredGetErrno(_: UnsafeMutableRawPointer?) -> Int32 {

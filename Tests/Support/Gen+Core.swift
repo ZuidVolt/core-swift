@@ -668,7 +668,7 @@ extension Gen where Value == ArbitrarySliceQuery {
 enum DescriptorOp: Sendable, Equatable {
     case write([UInt8])
     case read(count: Int)
-    case seek(offset: Int64, whence: SeekWhence)
+    case seek(offset: Int64, whence: FS.SeekOrigin)
     case sync
     case truncate(Int64)
     case setNonBlocking(Bool)
@@ -721,7 +721,7 @@ extension Gen where Value == DescriptorOp {
             case 2:
                 let offset = Int64.random(in: -maxSeekOffset...maxSeekOffset, using: &rng)
                 let whenceKind = Int.random(in: 0...2, using: &rng)
-                let whence: SeekWhence = whenceKind == 0 ? .start : (whenceKind == 1 ? .current : .end)
+                let whence: FS.SeekOrigin = whenceKind == 0 ? .start : (whenceKind == 1 ? .current : .end)
                 return .seek(offset: offset, whence: whence)
             case 3:
                 return .sync
@@ -750,11 +750,11 @@ extension Gen where Value == [DescriptorOp] {
     }
 }
 
-extension Gen where Value == OpenOptions {
-    /// Generates randomized OpenOptions configurations for testing flag translation.
-    static func openOptions() -> Generator<OpenOptions, Shrink.None<OpenOptions>> {
+extension Gen where Value == FS.Options {
+    /// Generates randomized FS.Options configurations for testing flag translation.
+    static func openOptions() -> Generator<FS.Options, Shrink.None<FS.Options>> {
         Generator { rng in
-            var opts = OpenOptions()
+            var opts = FS.Options()
             opts = opts.read(Bool.random(using: &rng))
             opts = opts.write(Bool.random(using: &rng))
             opts = opts.append(Bool.random(using: &rng))
