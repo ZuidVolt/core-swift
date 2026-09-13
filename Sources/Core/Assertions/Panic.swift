@@ -152,7 +152,7 @@ internal func appendStaticBytes(
 ) {
     s.withUTF8Buffer { src in
         var i = src.startIndex
-        while count < buf.count - 1 && i < src.endIndex {
+        while count < buf.count - 1, i < src.endIndex {
             buf[count] = CChar(bitPattern: src[i])
             count += 1
             i = src.index(after: i)
