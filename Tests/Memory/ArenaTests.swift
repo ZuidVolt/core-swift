@@ -25,6 +25,21 @@ struct ArenaTests {
         #expect(arena.remainingBytes == 1024)
     }
 
+    @Test("Hostile sizes fail closed without corrupting the arena (overflow regression)")
+    func testArenaOverflowTotality() {
+        var arena = Arena(capacity: 1024)
+        // Near-SIZE_MAX requests must return nil with offset untouched —
+        // unchecked offset+padding+size wraps and would otherwise hand out
+        // a wild pointer (CRArena::alloc __builtin_add_overflow fix).
+        #expect(arena.allocateRaw(bytes: Int.max, alignment: 8) == nil)
+        #expect(arena.allocateRaw(bytes: Int.max - 100, alignment: 16) == nil)
+        #expect(arena.offset == 0)
+        #expect(arena.remainingBytes == 1024)
+        // Arena is fully usable afterwards.
+        #expect(arena.allocateRaw(bytes: 16, alignment: 8) != nil)
+        #expect(arena.offset == 16)
+    }
+
     @Test("Allocations satisfy power-of-two alignment invariants")
     func testAlignmentInvariant() async {
         // Test alignments: 1, 2, 4, 8, 16, 32, 64

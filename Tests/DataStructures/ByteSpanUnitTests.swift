@@ -368,9 +368,33 @@ struct MutableByteSpanAndWriterTests {
         }
     }
 
+    @Test("Unaligned multi-byte writes at odd offsets (M0 HardFault regression)")
+    func testUnalignedWritesOddOffsets() {
+        // Every write below lands on an ODD offset, where storeBytes(of:as:)
+        // is UB and HardFaults strict-alignment ARM. Passes on arm64/x86
+        // regardless — the value is the memcpy codegen guarantee, not the host.
+        var buffer: [UInt8] = Array(repeating: 0, count: 32)
+        buffer.withMutableByteSpan { byteSpan in
+            byteSpan.writeUInt8(0xFF, at: 0) // force odd base for all below
+            byteSpan.writeUInt16LE(0x1234, at: 1) // bytes 1-2
+            byteSpan.writeUInt16BE(0x5678, at: 3) // bytes 3-4
+            byteSpan.writeUInt32LE(0xAABB_CCDD, at: 5) // bytes 5-8
+            byteSpan.writeUInt32BE(0x1122_3344, at: 9) // bytes 9-12
+            byteSpan.writeUInt64LE(0x0102_0304_0506_0708, at: 13) // bytes 13-20
+            byteSpan.writeUInt64BE(0x1112_1314_1516_1718, at: 21) // bytes 21-28
+
+            let ro = byteSpan.asReadOnlySpan()
+            #expect(ro.readUInt16LE(at: 1) == 0x1234)
+            #expect(ro.readUInt16BE(at: 3) == 0x5678)
+            #expect(ro.readUInt32LE(at: 5) == 0xAABB_CCDD)
+            #expect(ro.readUInt32BE(at: 9) == 0x1122_3344)
+            #expect(ro.readUInt64LE(at: 13) == 0x0102_0304_0506_0708)
+            #expect(ro.readUInt64BE(at: 21) == 0x1112_1314_1516_1718)
+        }
+    }
+
     @Test("ByteWriter round-trip encoding")
-    func testByteWriterRoundTrip() {
-        var storage: [UInt8] = Array(repeating: 0, count: 16)
+    func testByteWriterRoundTrip() {        var storage: [UInt8] = Array(repeating: 0, count: 16)
         storage.withByteWriter { writer in
             let rem0 = writer.remaining
             #expect(rem0 == 16)
@@ -457,6 +481,22 @@ struct ByteBufferTests {
         #expect(r32 == 0x89AB_CDEF)
         let r64 = span.readUInt64LE(at: 6)
         #expect(r64 == 0x0102_0304_0506_0708)
+    }
+
+    @Test("ByteBuffer appends after 1-byte header (odd-offset regression)")
+    func testBinaryAppendsOddOffsets() {
+        var buf = ByteBuffer(capacity: 32)
+        buf.append(0xAA) // 1-byte header: every multi-byte append below is unaligned
+        buf.appendUInt16LE(0x1234)
+        buf.appendUInt32BE(0x89AB_CDEF)
+        buf.appendUInt64LE(0x0102_0304_0506_0708)
+
+        #expect(buf.count == 15)
+        let span = buf.asSpan()
+        #expect(span[0] == 0xAA)
+        #expect(span.readUInt16LE(at: 1) == 0x1234)
+        #expect(span.readUInt32BE(at: 3) == 0x89AB_CDEF)
+        #expect(span.readUInt64LE(at: 7) == 0x0102_0304_0506_0708)
     }
 
     #if !Embedded

@@ -14,9 +14,10 @@
 //     what a sentinel means (panic, fallible return, nil propagation).
 //  2. All input validation lives in Swift, at the FFI boundary, using the
 //     standard library `precondition` — which is mode-coupled (present in
-//     debug and release, stripped under -Ounchecked), unlike the always-on
+//     debug and release, stripped under `-Ounchecked`), unlike the always-on
 //     `runtimePrecondition` family. Non-power-of-two alignments, nil buffers,
-//     and out-of-range indices must be rejected there, before C++ runs.
+//     out-of-range indices, and table capacities (power-of-two >= 16) must be
+//     rejected there, before C++ runs.
 //
 // Invariants C++ cannot check itself (SIMD tail readability, table load
 // factors, `_Nonnull` pointer validity) are established Swift-side at

@@ -38,6 +38,18 @@ internal func arenaAllocatorProc(
 
 extension Arena {
     /// Executes a closure with a unified procedural Allocator handle pointing to this Arena.
+    ///
+    /// ### Lifetime contract (read before storing the handle)
+    /// The vended `Allocator` borrows this arena by raw address. Two rules apply:
+    /// - The arena must **outlive** every use of the handle.
+    /// - The arena must **not move** (assignment, capture-by-move, return,
+    ///   or any other relocation of this `~Copyable` value) while handles exist.
+    /// A move relocates the struct and silently dangles outstanding handles:
+    /// allocations through a stale handle succeed into dead storage with no
+    /// trap (verified at runtime: context address diverges from the moved
+    /// arena, stale alloc returns non-nil, moved arena's offset is untouched).
+    /// For long-lived containers prefer the `UnsafeMutablePointer<Arena>`
+    /// overloads (`init(in arenaPtr:)`), whose address is caller-stable.
     @inlinable
     public mutating func withAllocator<R>(_ body: (Allocator) throws -> R) rethrows -> R {
         try withUnsafeMutablePointer(to: &self) { ptr in
@@ -52,6 +64,8 @@ extension Arena {
 
 extension UnsafeMutablePointer where Pointee == Arena {
     /// Returns a unified procedural Allocator handle pointing to this Arena.
+    /// Same lifetime contract as `Arena.withAllocator`: the pointee must
+    /// outlive the handle and must not be moved while handles exist.
     @inlinable
     public var allocator: Allocator {
         Allocator(

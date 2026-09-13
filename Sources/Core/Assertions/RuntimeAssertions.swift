@@ -37,6 +37,22 @@ public func runtimeAssert(
     }
 }
 
+/// Static-string `runtimeAssert`: identical hook output with zero heap
+/// allocation on the failure path. String literals re-resolve here
+/// automatically; reach for the `String` overload only when the message must
+/// be computed at runtime.
+@inline(always)
+public func runtimeAssert(
+    _ condition: @autoclosure () -> Bool,
+    _ message: StaticString,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!condition()) {
+        reportViolationStatic("Assertion Failed: ", message, file: file, line: line)
+    }
+}
+
 /// A dynamic runtime assertion for contexts where the check cannot inline
 /// (function pointers, dynamic dispatch). Same semantics as `runtimeAssert`
 /// without the forced inlining — prefer `runtimeAssert` everywhere else.
@@ -58,6 +74,19 @@ public func runtimeAssertDynamic(
     }
 }
 
+/// Static-string `runtimeAssertDynamic`: zero-heap failure path, same hook output.
+@inlinable
+public func runtimeAssertDynamic(
+    _ condition: @autoclosure () -> Bool,
+    _ message: StaticString,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!condition()) {
+        reportViolationStatic("Assertion Failed: ", message, file: file, line: line)
+    }
+}
+
 /// Simple precondition: asserts a single condition before an operation.
 /// Always enabled, including `-Ounchecked` builds.
 ///
@@ -76,6 +105,19 @@ public func runtimePrecondition(
 ) {
     if _slowPath(!condition()) {
         reportViolation("Precondition Failed: \(message())", file: file, line: line)
+    }
+}
+
+/// Static-string `runtimePrecondition`: zero-heap failure path, same hook output.
+@inline(always)
+public func runtimePrecondition(
+    _ condition: @autoclosure () -> Bool,
+    _ message: StaticString,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!condition()) {
+        reportViolationStatic("Precondition Failed: ", message, file: file, line: line)
     }
 }
 
@@ -102,6 +144,23 @@ public func runtimePrecondition(
     }
 }
 
+/// Static-string tiger `runtimePrecondition`: zero-heap failure path, same hook output.
+@inline(always)
+public func runtimePrecondition(
+    positive: @autoclosure () -> Bool = true,
+    negative: @autoclosure () -> Bool = true,
+    _ message: StaticString,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!positive()) {
+        reportViolationStatic("Precondition (Positive Space) Failed: ", message, file: file, line: line)
+    }
+    if _slowPath(!negative()) {
+        reportViolationStatic("Precondition (Negative Space) Failed: ", message, file: file, line: line)
+    }
+}
+
 /// Simple postcondition: asserts a single condition after an operation.
 /// Always enabled, including `-Ounchecked` builds.
 ///
@@ -119,6 +178,19 @@ public func runtimePostcondition(
 ) {
     if _slowPath(!condition()) {
         reportViolation("Postcondition Failed: \(message())", file: file, line: line)
+    }
+}
+
+/// Static-string `runtimePostcondition`: zero-heap failure path, same hook output.
+@inline(always)
+public func runtimePostcondition(
+    _ condition: @autoclosure () -> Bool,
+    _ message: StaticString,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!condition()) {
+        reportViolationStatic("Postcondition Failed: ", message, file: file, line: line)
     }
 }
 
@@ -142,5 +214,22 @@ public func runtimePostcondition(
     }
     if _slowPath(!negative()) {
         reportViolation("Postcondition (Negative Space) Failed: \(message())", file: file, line: line)
+    }
+}
+
+/// Static-string tiger `runtimePostcondition`: zero-heap failure path, same hook output.
+@inline(always)
+public func runtimePostcondition(
+    positive: @autoclosure () -> Bool = true,
+    negative: @autoclosure () -> Bool = true,
+    _ message: StaticString,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!positive()) {
+        reportViolationStatic("Postcondition (Positive Space) Failed: ", message, file: file, line: line)
+    }
+    if _slowPath(!negative()) {
+        reportViolationStatic("Postcondition (Negative Space) Failed: ", message, file: file, line: line)
     }
 }

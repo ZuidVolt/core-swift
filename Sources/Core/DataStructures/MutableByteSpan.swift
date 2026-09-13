@@ -59,21 +59,33 @@ public struct MutableByteSpan: ~Escapable, ~Copyable {
         writeUInt8(UInt8(bitPattern: value), at: offset)
     }
 
+    // NOTE: All multi-byte writers below use copyMemory (memcpy), NEVER
+    // storeBytes(of:as:). storeBytes requires naturally-aligned destinations;
+    // after a 1-byte header/tag write any offset can be odd, which HardFaults
+    // bare-metal ARM (Cortex-M0 always, M3/M4 with UNALIGN_TRP). memcpy of
+    // 2/4/8 bytes compiles to the identical store on arm64/x86.
+
     @inlinable
     public mutating func writeUInt16LE(_ value: UInt16, at offset: Int = 0) {
         precondition(offset >= 0 && offset + 2 <= count, "MutableByteSpan writeUInt16LE out of bounds")
-        withUnsafeMutableBufferPointer { buf in
-            let raw = UnsafeMutableRawPointer(buf.baseAddress! + offset)
-            raw.storeBytes(of: value.littleEndian, as: UInt16.self)
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { src in
+            withUnsafeMutableBufferPointer { buf in
+                UnsafeMutableRawPointer(buf.baseAddress! + offset).copyMemory(
+                    from: src.baseAddress!, byteCount: 2)
+            }
         }
     }
 
     @inlinable
     public mutating func writeUInt16BE(_ value: UInt16, at offset: Int = 0) {
         precondition(offset >= 0 && offset + 2 <= count, "MutableByteSpan writeUInt16BE out of bounds")
-        withUnsafeMutableBufferPointer { buf in
-            let raw = UnsafeMutableRawPointer(buf.baseAddress! + offset)
-            raw.storeBytes(of: value.bigEndian, as: UInt16.self)
+        var be = value.bigEndian
+        withUnsafeBytes(of: &be) { src in
+            withUnsafeMutableBufferPointer { buf in
+                UnsafeMutableRawPointer(buf.baseAddress! + offset).copyMemory(
+                    from: src.baseAddress!, byteCount: 2)
+            }
         }
     }
 
@@ -90,18 +102,24 @@ public struct MutableByteSpan: ~Escapable, ~Copyable {
     @inlinable
     public mutating func writeUInt32LE(_ value: UInt32, at offset: Int = 0) {
         precondition(offset >= 0 && offset + 4 <= count, "MutableByteSpan writeUInt32LE out of bounds")
-        withUnsafeMutableBufferPointer { buf in
-            let raw = UnsafeMutableRawPointer(buf.baseAddress! + offset)
-            raw.storeBytes(of: value.littleEndian, as: UInt32.self)
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { src in
+            withUnsafeMutableBufferPointer { buf in
+                UnsafeMutableRawPointer(buf.baseAddress! + offset).copyMemory(
+                    from: src.baseAddress!, byteCount: 4)
+            }
         }
     }
 
     @inlinable
     public mutating func writeUInt32BE(_ value: UInt32, at offset: Int = 0) {
         precondition(offset >= 0 && offset + 4 <= count, "MutableByteSpan writeUInt32BE out of bounds")
-        withUnsafeMutableBufferPointer { buf in
-            let raw = UnsafeMutableRawPointer(buf.baseAddress! + offset)
-            raw.storeBytes(of: value.bigEndian, as: UInt32.self)
+        var be = value.bigEndian
+        withUnsafeBytes(of: &be) { src in
+            withUnsafeMutableBufferPointer { buf in
+                UnsafeMutableRawPointer(buf.baseAddress! + offset).copyMemory(
+                    from: src.baseAddress!, byteCount: 4)
+            }
         }
     }
 
@@ -118,18 +136,24 @@ public struct MutableByteSpan: ~Escapable, ~Copyable {
     @inlinable
     public mutating func writeUInt64LE(_ value: UInt64, at offset: Int = 0) {
         precondition(offset >= 0 && offset + 8 <= count, "MutableByteSpan writeUInt64LE out of bounds")
-        withUnsafeMutableBufferPointer { buf in
-            let raw = UnsafeMutableRawPointer(buf.baseAddress! + offset)
-            raw.storeBytes(of: value.littleEndian, as: UInt64.self)
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { src in
+            withUnsafeMutableBufferPointer { buf in
+                UnsafeMutableRawPointer(buf.baseAddress! + offset).copyMemory(
+                    from: src.baseAddress!, byteCount: 8)
+            }
         }
     }
 
     @inlinable
     public mutating func writeUInt64BE(_ value: UInt64, at offset: Int = 0) {
         precondition(offset >= 0 && offset + 8 <= count, "MutableByteSpan writeUInt64BE out of bounds")
-        withUnsafeMutableBufferPointer { buf in
-            let raw = UnsafeMutableRawPointer(buf.baseAddress! + offset)
-            raw.storeBytes(of: value.bigEndian, as: UInt64.self)
+        var be = value.bigEndian
+        withUnsafeBytes(of: &be) { src in
+            withUnsafeMutableBufferPointer { buf in
+                UnsafeMutableRawPointer(buf.baseAddress! + offset).copyMemory(
+                    from: src.baseAddress!, byteCount: 8)
+            }
         }
     }
 
@@ -167,10 +191,12 @@ public struct MutableByteSpan: ~Escapable, ~Copyable {
     public mutating func write<T: FixedWidthInteger>(_ value: T, at offset: Int = 0, endianness: Endianness = .little) {
         let size = MemoryLayout<T>.size
         precondition(offset >= 0 && offset + size <= count, "MutableByteSpan write<T> out of bounds")
-        withUnsafeMutableBufferPointer { buf in
-            let raw = UnsafeMutableRawPointer(buf.baseAddress! + offset)
-            let val = endianness == .little ? value.littleEndian : value.bigEndian
-            raw.storeBytes(of: val, as: T.self)
+        var val = endianness == .little ? value.littleEndian : value.bigEndian
+        withUnsafeBytes(of: &val) { src in
+            withUnsafeMutableBufferPointer { buf in
+                UnsafeMutableRawPointer(buf.baseAddress! + offset).copyMemory(
+                    from: src.baseAddress!, byteCount: size)
+            }
         }
     }
 

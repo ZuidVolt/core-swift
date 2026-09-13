@@ -71,9 +71,27 @@ struct PanicHookTests {
         #expect(records[2].message.contains("Assertion Failed: boom-assert"))
     }
 
+    @Test("StaticString overloads deliver byte-identical messages without interpolation")
+    func testStaticOverloadsByteIdentical() {
+        let (records, _) = withRecorder {
+            let dynamic: String = "same-text"
+            runtimeAssert(false, dynamic) // String path: formats via interpolation
+            runtimeAssert(false, "same-text") // Static path: stack assembly, zero heap
+            runtimePrecondition(false, "same-pre")
+            runtimePostcondition(positive: false, negative: true, "same-tiger")
+        }
+        #expect(records.count == 4)
+        // Byte-identical across paths: the static overloads preserve the exact
+        // prefix + message format (this test also pins overload resolution:
+        // literals must keep resolving, not go ambiguous).
+        #expect(records[0].message == records[1].message)
+        #expect(records[1].message == "Assertion Failed: same-text")
+        #expect(records[2].message == "Precondition Failed: same-pre")
+        #expect(records[3].message == "Postcondition (Positive Space) Failed: same-tiger")
+    }
+
     @Test("passing checks record nothing and cost one branch")
-    func testPassingChecksSilent() {
-        let (records, value) = withRecorder {
+    func testPassingChecksSilent() {        let (records, value) = withRecorder {
             runtimePrecondition(true, "never")
             runtimePostcondition(positive: true, negative: true, "never")
             runtimeAssert(1 == 1, "never")

@@ -1,7 +1,7 @@
 #include "core_arena.hpp"
 
 void* _Nullable CRArena::alloc(usize size, usize alignment) noexcept {
-    if (buffer == nullptr || size == 0) {
+    if (buffer == nullptr || size == 0 || alignment == 0) {
         return nullptr;
     }
 
@@ -10,8 +10,12 @@ void* _Nullable CRArena::alloc(usize size, usize alignment) noexcept {
     usize mask = alignment - 1;
     usize padding = (alignment - (current_addr & mask)) & mask;
 
-    usize new_offset = offset + padding + size;
-    if (new_offset > capacity) {
+    // Totality: offset/padding/size are untrusted inputs (FFI boundary).
+    // Unchecked addition wraps, turning a huge request into a small
+    // new_offset that passes the capacity check and corrupts memory.
+    usize new_offset = 0;
+    if (__builtin_add_overflow(offset, padding, &new_offset) ||
+        __builtin_add_overflow(new_offset, size, &new_offset) || new_offset > capacity) {
         return nullptr;
     }
 
