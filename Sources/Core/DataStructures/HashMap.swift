@@ -211,13 +211,6 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
         return (-1, firstTombstone)
     }
 
-    /// Finds the slot index for a given key, and optionally the slot for insertion.
-    @inlinable
-    internal func findSlot(forKey key: Key) -> (slot: Int, insertSlot: Int) {
-        let hash = UInt64(bitPattern: Int64(key.hashValue))
-        return findInsertSlot(forKey: key, hash: hash)
-    }
-
     /// Rehashes the table to a new capacity, purging tombstones.
     @usableFromInline
     internal mutating func rehash(to newCapacity: Int) {
@@ -363,7 +356,9 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     @inlinable
     @discardableResult
     public mutating func removeValue(forKey key: Key) -> Value? {
-        let (slot, _) = findSlot(forKey: key)
+        // Read probe suffices: removal needs the live slot, never an insert slot,
+        // so tombstone tracking and deleted-mask work are skipped.
+        let slot = findReadSlot(forKey: key)
         guard slot >= 0 else { return nil }
 
         let old = _values.advanced(by: slot).move()

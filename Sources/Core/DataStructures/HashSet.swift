@@ -187,13 +187,6 @@ public struct HashSet<Element: Hashable>: ~Copyable {
         return (-1, firstTombstone)
     }
 
-    /// Finds the slot index for a given element, and optionally the slot for insertion.
-    @inlinable
-    internal func findSlot(forElement element: Element) -> (slot: Int, insertSlot: Int) {
-        let hash = UInt64(bitPattern: Int64(element.hashValue))
-        return findInsertSlot(forElement: element, hash: hash)
-    }
-
     /// Rehashes the set to a new capacity, purging tombstones.
     @usableFromInline
     internal mutating func rehash(to newCapacity: Int) {
@@ -314,7 +307,9 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     @inlinable
     @discardableResult
     public mutating func remove(_ element: Element) -> Element? {
-        let (slot, _) = findSlot(forElement: element)
+        // Read probe suffices: removal needs the live slot, never an insert slot,
+        // so tombstone tracking and deleted-mask work are skipped.
+        let slot = findReadSlot(forElement: element)
         guard slot >= 0 else { return nil }
 
         let old = _elements.advanced(by: slot).move()
