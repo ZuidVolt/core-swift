@@ -59,6 +59,9 @@ CR_NODISCARD i64 core_writev(i32 fd, const void* _Nullable iovs, i32 count) noex
 /// Vectored read of multiple buffers using readv(2).
 CR_NODISCARD i64 core_readv(i32 fd, void* _Nullable iovs, i32 count) noexcept;
 
+/// Atomically opens a file relative to a directory file descriptor using openat(2).
+CR_NODISCARD i32 core_openat(i32 dirfd, const char* _Nonnull path, i32 flags, u32 mode) noexcept;
+
 #ifdef __cplusplus
 }
 #endif

@@ -16,12 +16,12 @@ struct VirtualIOPropertyTests {
     func testWouldBlockPlatformParity() throws {
         // Darwin backend: EAGAIN is 35
         let darwinIO = VirtualIO.darwin()
-        try FileDescriptor.withBackend(darwinIO.makeBackend()) {
-            let pipe = try Pipe.make(nonBlocking: true)
+        try FS.File.withBackend(darwinIO.makeBackend()) {
+            let pipe = try IO.Pipe.make(nonBlocking: true)
             var buf = [UInt8](repeating: 0, count: 8)
-            var err: FileError?
+            var err: IO.Error?
             buf.withMutableByteSpan { span in
-                do throws(FileError) {
+                do throws(IO.Error) {
                     _ = try pipe.readEnd.read(into: &span)
                 } catch {
                     err = error
@@ -33,12 +33,12 @@ struct VirtualIOPropertyTests {
 
         // Linux backend: EAGAIN is 11
         let linuxIO = VirtualIO.linux()
-        try FileDescriptor.withBackend(linuxIO.makeBackend()) {
-            let pipe = try Pipe.make(nonBlocking: true)
+        try FS.File.withBackend(linuxIO.makeBackend()) {
+            let pipe = try IO.Pipe.make(nonBlocking: true)
             var buf = [UInt8](repeating: 0, count: 8)
-            var err: FileError?
+            var err: IO.Error?
             buf.withMutableByteSpan { span in
-                do throws(FileError) {
+                do throws(IO.Error) {
                     _ = try pipe.readEnd.read(into: &span)
                 } catch {
                     err = error
@@ -52,14 +52,14 @@ struct VirtualIOPropertyTests {
     @Test("Linux EDEADLK (35) does not misreport as wouldBlock on Linux backend")
     func testLinuxDeadlockErrnoDistinctness() throws {
         let linuxIO = VirtualIO.linux()
-        try FileDescriptor.withBackend(linuxIO.makeBackend()) {
+        try FS.File.withBackend(linuxIO.makeBackend()) {
             // Simulate Linux kernel returning errno 35 (EDEADLK)
             linuxIO.faultNextReadErrno = 35
-            let fd = try FileDescriptor.open(path: "file.txt", flags: [.readWrite, .create])
+            let fd = try FS.File.open(path: "file.txt", flags: [.readWrite, .create])
             var buf = [UInt8](repeating: 0, count: 4)
-            var err: FileError?
+            var err: IO.Error?
             buf.withMutableByteSpan { span in
-                do throws(FileError) {
+                do throws(IO.Error) {
                     _ = try fd.read(into: &span)
                 } catch {
                     err = error
@@ -74,8 +74,8 @@ struct VirtualIOPropertyTests {
     @Test("Fault injection: read failure recovery under simulated kernel EINTR")
     func testInterruptedReadRecovery() throws {
         let vIO = VirtualIO.darwin()
-        try FileDescriptor.withBackend(vIO.makeBackend()) {
-            let fd = try FileDescriptor.open(path: "test.txt", flags: [.readWrite, .create])
+        try FS.File.withBackend(vIO.makeBackend()) {
+            let fd = try FS.File.open(path: "test.txt", flags: [.readWrite, .create])
             let data: [UInt8] = [1, 2, 3, 4]
             try data.withByteSpan { span in
                 _ = try fd.write(from: span)
@@ -103,8 +103,8 @@ struct VirtualIOPropertyTests {
             for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
                 let vIO = VirtualIO(platform: platform)
                 do {
-                    try FileDescriptor.withBackend(vIO.makeBackend()) {
-                        let fd = try FileDescriptor.open(path: "prop.bin", flags: [.readWrite, .create, .truncate])
+                    try FS.File.withBackend(vIO.makeBackend()) {
+                        let fd = try FS.File.open(path: "prop.bin", flags: [.readWrite, .create, .truncate])
                         if !bytes.isEmpty {
                             try bytes.withByteSpan { span in
                                 try fd.writeAll(from: span)
@@ -135,8 +135,8 @@ struct VirtualIOPropertyTests {
             guard !bytes.isEmpty else { return }
             let vIO = VirtualIO.linux()
             do {
-                try FileDescriptor.withBackend(vIO.makeBackend()) {
-                    let fd = try FileDescriptor.open(path: "seek.bin", flags: [.readWrite, .create])
+                try FS.File.withBackend(vIO.makeBackend()) {
+                    let fd = try FS.File.open(path: "seek.bin", flags: [.readWrite, .create])
                     try bytes.withByteSpan { span in
                         try fd.writeAll(from: span)
                     }
@@ -169,8 +169,8 @@ struct VirtualIOPropertyTests {
             guard bytes.count >= 8 else { return }
             let vIO = VirtualIO.darwin()
             do {
-                try FileDescriptor.withBackend(vIO.makeBackend()) {
-                    let fd = try FileDescriptor.open(path: "pread.bin", flags: [.readWrite, .create])
+                try FS.File.withBackend(vIO.makeBackend()) {
+                    let fd = try FS.File.open(path: "pread.bin", flags: [.readWrite, .create])
                     try bytes.withByteSpan { span in
                         try fd.writeAll(from: span)
                     }
@@ -207,8 +207,8 @@ struct VirtualIOPropertyTests {
                 vIO.maxChunkSize = chunkSize
 
                 do {
-                    try FileDescriptor.withBackend(vIO.makeBackend()) {
-                        let fd = try FileDescriptor.open(path: "buf.bin", flags: [.readWrite, .create])
+                    try FS.File.withBackend(vIO.makeBackend()) {
+                        let fd = try FS.File.open(path: "buf.bin", flags: [.readWrite, .create])
                         try bytes.withByteSpan { span in
                             try fd.writeAll(from: span)
                         }
@@ -227,12 +227,12 @@ struct VirtualIOPropertyTests {
 
     // MARK: - OpenOptions Flags Invariants
 
-    @Test("OpenOptions boolean flags preserve sound OpenFlags bitset invariants")
+    @Test("FS.Options boolean flags preserve sound FS.Flags bitset invariants")
     func testOpenOptionsInvariants() async {
-        let optGen = Gen<OpenOptions>.openOptions()
+        let optGen = Gen<FS.Options>.openOptions()
 
         await propertyCheck(input: optGen) { opts in
-            let flags = opts.flags
+            let flags: FS.Flags = opts.flags
 
             if opts.readMode && (opts.writeMode || opts.appendMode) {
                 #expect(flags.contains(.readWrite))
@@ -279,13 +279,13 @@ struct VirtualIOPropertyTests {
             // Task 1: Darwin backend verifying EAGAIN == 35
             group.addTask {
                 let darwinIO = VirtualIO.darwin()
-                try FileDescriptor.withBackend(darwinIO.makeBackend()) {
+                try FS.File.withBackend(darwinIO.makeBackend()) {
                     for _ in 0..<50 {
-                        let pipe = try Pipe.make(nonBlocking: true)
+                        let pipe = try IO.Pipe.make(nonBlocking: true)
                         var buf = [UInt8](repeating: 0, count: 4)
-                        var err: FileError?
+                        var err: IO.Error?
                         buf.withMutableByteSpan { span in
-                            do throws(FileError) {
+                            do throws(IO.Error) {
                                 _ = try pipe.readEnd.read(into: &span)
                             } catch {
                                 err = error
@@ -300,13 +300,13 @@ struct VirtualIOPropertyTests {
             // Task 2: Linux backend verifying EAGAIN == 11
             group.addTask {
                 let linuxIO = VirtualIO.linux()
-                try FileDescriptor.withBackend(linuxIO.makeBackend()) {
+                try FS.File.withBackend(linuxIO.makeBackend()) {
                     for _ in 0..<50 {
-                        let pipe = try Pipe.make(nonBlocking: true)
+                        let pipe = try IO.Pipe.make(nonBlocking: true)
                         var buf = [UInt8](repeating: 0, count: 4)
-                        var err: FileError?
+                        var err: IO.Error?
                         buf.withMutableByteSpan { span in
-                            do throws(FileError) {
+                            do throws(IO.Error) {
                                 _ = try pipe.readEnd.read(into: &span)
                             } catch {
                                 err = error
@@ -321,14 +321,14 @@ struct VirtualIOPropertyTests {
             // Task 3: Linux backend verifying errno 35 is EDEADLK, never wouldBlock
             group.addTask {
                 let linuxIO = VirtualIO.linux()
-                try FileDescriptor.withBackend(linuxIO.makeBackend()) {
+                try FS.File.withBackend(linuxIO.makeBackend()) {
                     for _ in 0..<50 {
                         linuxIO.faultNextReadErrno = 35
-                        let fd = try FileDescriptor.open(path: "deadlk.txt", flags: [.readWrite, .create])
+                        let fd = try FS.File.open(path: "deadlk.txt", flags: [.readWrite, .create])
                         var buf = [UInt8](repeating: 0, count: 4)
-                        var err: FileError?
+                        var err: IO.Error?
                         buf.withMutableByteSpan { span in
-                            do throws(FileError) {
+                            do throws(IO.Error) {
                                 _ = try fd.read(into: &span)
                             } catch {
                                 err = error
@@ -343,9 +343,9 @@ struct VirtualIOPropertyTests {
             // Task 4: Darwin virtual file data roundtrip
             group.addTask {
                 let darwinIO = VirtualIO.darwin()
-                try FileDescriptor.withBackend(darwinIO.makeBackend()) {
+                try FS.File.withBackend(darwinIO.makeBackend()) {
                     let payload: [UInt8] = [10, 20, 30, 40, 50]
-                    let fd = try FileDescriptor.open(path: "darwin_task.bin", flags: [.readWrite, .create])
+                    let fd = try FS.File.open(path: "darwin_task.bin", flags: [.readWrite, .create])
                     try payload.withByteSpan { span in
                         try fd.writeAll(from: span)
                     }
@@ -361,9 +361,9 @@ struct VirtualIOPropertyTests {
             // Task 5: Linux virtual file data roundtrip
             group.addTask {
                 let linuxIO = VirtualIO.linux()
-                try FileDescriptor.withBackend(linuxIO.makeBackend()) {
+                try FS.File.withBackend(linuxIO.makeBackend()) {
                     let payload: [UInt8] = [99, 88, 77, 66, 55]
-                    let fd = try FileDescriptor.open(path: "linux_task.bin", flags: [.readWrite, .create])
+                    let fd = try FS.File.open(path: "linux_task.bin", flags: [.readWrite, .create])
                     try payload.withByteSpan { span in
                         try fd.writeAll(from: span)
                     }

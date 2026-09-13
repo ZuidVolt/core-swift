@@ -51,6 +51,7 @@ i32 flock(i32 fd, i32 operation) noexcept;
 i32 ftruncate(i32 fd, i64 length) noexcept;
 isize writev(i32 fd, const void* iov, i32 iovcnt) noexcept;
 isize readv(i32 fd, void* iov, i32 iovcnt) noexcept;
+i32 openat(i32 dirfd, const char* path, i32 oflag, ...) noexcept;
 #ifdef __linux__
 i32 pipe2(i32* fds, i32 flags) noexcept;
 i32 fdatasync(i32 fd) noexcept;
@@ -168,6 +169,10 @@ i64 core_readv(i32 fd, void* _Nullable iovs, i32 count) noexcept {
     return static_cast<i64>(readv(fd, iovs, count));
 }
 
+i32 core_openat(i32 dirfd, const char* _Nonnull path, i32 flags, u32 mode) noexcept {
+    return openat(dirfd, path, flags, mode);
+}
+
 #else
 // Bare-metal / freestanding microcontroller stub
 void* _Nullable core_virtual_reserve(usize /*size*/) noexcept {
@@ -221,6 +226,11 @@ i64 core_writev(i32 /*fd*/, const void* _Nullable /*iovs*/, i32 /*count*/) noexc
 }
 
 i64 core_readv(i32 /*fd*/, void* _Nullable /*iovs*/, i32 /*count*/) noexcept {
+    return -1;
+}
+
+i32 core_openat(i32 /*dirfd*/, const char* _Nonnull /*path*/, i32 /*flags*/,
+                u32 /*mode*/) noexcept {
     return -1;
 }
 #endif

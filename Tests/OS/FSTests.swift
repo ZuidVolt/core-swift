@@ -8,7 +8,7 @@ import Testing
     import Glibc
 #endif
 
-@Suite("FileDescriptor Tests", .serialized)
+@Suite("FS Tests", .serialized)
 struct FileDescriptorTests {
 
     private func tempPath() -> String {
@@ -41,23 +41,23 @@ struct FileDescriptorTests {
 
     @Test("Memory layout: exactly 4 bytes (zero overhead over raw CInt)")
     func testMemoryLayout() {
-        #expect(MemoryLayout<FileDescriptor>.size == 4)
-        #expect(MemoryLayout<FileDescriptor>.stride == 4)
-        #expect(MemoryLayout<BorrowedFileDescriptor>.size == 4)
-        #expect(MemoryLayout<BorrowedFileDescriptor>.stride == 4)
-        #expect(MemoryLayout<Core.Pipe>.size == 8)
-        #expect(MemoryLayout<Core.Pipe>.stride == 8)
-        #expect(MemoryLayout<FileLock>.size == 4)
-        #expect(MemoryLayout<FileLock>.stride == 4)
-        #expect(MemoryLayout<FileMetadata>.size == 24)
-        #expect(MemoryLayout<FileMetadata>.stride == 24)
+        #expect(MemoryLayout<FS.File>.size == 4)
+        #expect(MemoryLayout<FS.File>.stride == 4)
+        #expect(MemoryLayout<FS.BorrowedFile>.size == 4)
+        #expect(MemoryLayout<FS.BorrowedFile>.stride == 4)
+        #expect(MemoryLayout<IO.Pipe>.size == 8)
+        #expect(MemoryLayout<IO.Pipe>.stride == 8)
+        #expect(MemoryLayout<FS.Lock>.size == 4)
+        #expect(MemoryLayout<FS.Lock>.stride == 4)
+        #expect(MemoryLayout<FS.Metadata>.size == 24)
+        #expect(MemoryLayout<FS.Metadata>.stride == 24)
     }
 
-    @Test("Standard streams are immortal BorrowedFileDescriptor handles")
+    @Test("Standard streams are immortal FS.BorrowedFile handles")
     func testStandardStreams() {
-        let stdin = FileDescriptor.standardInput
-        let stdout = FileDescriptor.standardOutput
-        let stderr = FileDescriptor.standardError
+        let stdin = FS.File.standardInput
+        let stdout = FS.File.standardOutput
+        let stderr = FS.File.standardError
 
         #expect(stdin.rawFd == 0)
         #expect(stdout.rawFd == 1)
@@ -72,7 +72,7 @@ struct FileDescriptorTests {
         let rawBytes: [UInt8] = Array("Hello, Odin & Rust!".utf8)
 
         // Open/create file using hosted String path
-        let fd = try FileDescriptor.open(
+        let fd = try FS.File.open(
             path: pathStr,
             flags: [.readWrite, .create, .truncate],
             permissions: 0o644
@@ -103,17 +103,17 @@ struct FileDescriptorTests {
         }
     }
 
-    @Test("Fluent OpenOptions builder parity")
+    @Test("Fluent FS.Options builder parity")
     func testOpenOptions() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let options = OpenOptions.readWrite
+        let options = FS.Options.readWrite
             .create()
             .truncate()
             .permissions(0o600)
 
-        let fd = try FileDescriptor.open(
+        let fd = try FS.File.open(
             path: pathStr,
             options: options
         )
@@ -125,12 +125,12 @@ struct FileDescriptorTests {
         }
     }
 
-    @Test("tryRead returns Result<Int, FileError> without throwing")
+    @Test("tryRead returns Result<Int, IO.Error> without throwing")
     func testTryRead() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
 
         let payload: [UInt8] = Array("Result Reactor".utf8)
         try withByteSpan(payload) { span in
@@ -167,7 +167,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
 
         let b1: [UInt8] = Array("FIRST".utf8)
         let b2: [UInt8] = Array("SECOND".utf8)
@@ -210,7 +210,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
 
         let s1: [UInt8] = Array("HEAD|".utf8)
         let s2: [UInt8] = Array("BODY|".utf8)
@@ -265,7 +265,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
 
         // Generate 5000 bytes (exceeds single 4096 chunk)
         var sourceBytes = [UInt8](repeating: 0, count: 5000)
@@ -311,12 +311,12 @@ struct FileDescriptorTests {
         #expect(inlineBuf.asSpan()[4999] == UInt8(4999 & 0xFF))
     }
 
-    @Test("FileLock RAII and withLock scoping")
+    @Test("FS.Lock RAII and withLock scoping")
     func testFileLock() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd1 = try FileDescriptor.create(path: pathStr)
+        let fd1 = try FS.File.create(path: pathStr)
 
         // withLock execution
         var executed = false
@@ -330,11 +330,11 @@ struct FileDescriptorTests {
         try fileLock.unlock()
     }
 
-    @Test("Pipe.make() bidirectional interprocess/thread communication")
+    @Test("IO.Pipe.make() bidirectional interprocess/thread communication")
     func testPipeCommunication() throws {
-        let pipe = try Core::Pipe.make()
+        let pipe = try IO.Pipe.make()
 
-        let message: [UInt8] = Array("Pipe Ping Pong".utf8)
+        let message: [UInt8] = Array("IO.Pipe Ping Pong".utf8)
         try withByteSpan(message) { writeSpan in
             try pipe.writeEnd.writeAll(from: writeSpan)
         }
@@ -347,13 +347,13 @@ struct FileDescriptorTests {
         #expect(received == message)
     }
 
-    @Test("Deterministic mock IOBackend testing with FileDescriptor.withBackend")
+    @Test("Deterministic mock IO.Backend testing with FS.File.withBackend")
     func testMockBackend() throws {
         mockOpenCalled = false
         mockWriteCalled = false
         mockBytesWritten = 0
 
-        let mockBackend = IOBackend(
+        let mockBackend = IO.Backend(
             open: mockOpen,
             close: mockClose,
             read: mockRead,
@@ -373,8 +373,8 @@ struct FileDescriptorTests {
             readv: mockReadv
         )
 
-        try FileDescriptor.withBackend(mockBackend) {
-            let fd = try FileDescriptor.open(path: "mock.txt", flags: .readWrite)
+        try FS.File.withBackend(mockBackend) {
+            let fd = try FS.File.open(path: "mock.txt", flags: .readWrite)
             #expect(fd.rawFd == 42)
             #expect(mockOpenCalled)
 
@@ -386,7 +386,7 @@ struct FileDescriptorTests {
             #expect(mockWriteCalled)
             #expect(mockBytesWritten == 3)
 
-            let pipe = try Core::Pipe.make()
+            let pipe = try IO.Pipe.make()
             #expect(pipe.readEnd.rawFd == 10)
             #expect(pipe.writeEnd.rawFd == 11)
         }
@@ -395,17 +395,17 @@ struct FileDescriptorTests {
         mockOpenCalled = false
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
-        let realFd = try FileDescriptor.create(path: pathStr)
+        let realFd = try FS.File.create(path: pathStr)
         #expect(!mockOpenCalled)
         #expect(realFd.rawFd != 42)
     }
 
-    @Test("FileMetadata query via fstat (size, fileType, permissions, timestamps)")
+    @Test("FS.Metadata query via fstat (size, fileType, permissions, timestamps)")
     func testFileMetadata() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.open(
+        let fd = try FS.File.open(
             path: pathStr,
             flags: [.readWrite, .create, .truncate],
             permissions: 0o644
@@ -430,7 +430,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         #expect(try fd.metadata().size == 0)
 
         // Expand to 1024 bytes
@@ -447,7 +447,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd1 = try FileDescriptor.create(path: pathStr)
+        let fd1 = try FS.File.create(path: pathStr)
         let fd2 = try fd1.duplicate()
         #expect(fd2.rawFd != fd1.rawFd)
         #expect(fd2.rawFd >= 0)
@@ -463,7 +463,7 @@ struct FileDescriptorTests {
 
     @Test("Runtime non-blocking toggle and EAGAIN / wouldBlock error handling")
     func testNonBlockingToggle() throws {
-        let pipe = try Core::Pipe.make()
+        let pipe = try IO.Pipe.make()
         #expect(try !pipe.readEnd.isNonBlocking)
 
         try pipe.readEnd.setNonBlocking(true)
@@ -490,7 +490,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         let data: [UInt8] = [1, 2, 3, 4, 5, 6, 7, 8]
         try withByteSpan(data) { span in
             _ = try fd.write(from: span)
@@ -503,9 +503,9 @@ struct FileDescriptorTests {
         }
         #expect(dest == data)
 
-        // Attempting to read more than remaining should throw brokenPipe (unexpected EOF)
+        // Attempting to read more than remaining should throw unexpectedEOF
         var extra = [UInt8](repeating: 0, count: 4)
-        #expect(throws: FileError.brokenPipe) {
+        #expect(throws: IO.Error.unexpectedEOF) {
             try withMutableByteSpan(&extra) { span in
                 try fd.readExact(into: &span)
             }
@@ -517,7 +517,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         let payload: [UInt8] = [100, 101, 102]
         withByteSpan(payload) { span in
             let res = fd.tryWrite(from: span)
@@ -536,7 +536,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         let message = "Freestanding Unsafe Raw Pointers"
         let data = Array(message.utf8)
 
@@ -559,7 +559,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         let arrayData: [UInt8] = [42, 43, 44, 45]
 
         let written = try fd.write(from: arrayData)
@@ -578,7 +578,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         let data: [UInt8] = [1, 2, 3, 4]
         _ = try fd.write(from: data)
         _ = try fd.seek(offset: 0)
@@ -599,11 +599,11 @@ struct FileDescriptorTests {
             #expect(outcome.value == 0)
         }
 
-        // readExactOutcome past EOF preserves 0 bytes and records .brokenPipe
+        // readExactOutcome past EOF preserves 0 bytes and records .unexpectedEOF
         withMutableByteSpan(&eofBuf) { span in
             let exactOutcome = fd.readExactOutcome(into: &span)
             #expect(!exactOutcome.isPerfect)
-            #expect(exactOutcome.faults.contains(.brokenPipe))
+            #expect(exactOutcome.faults.contains(.unexpectedEOF))
         }
     }
 
@@ -612,14 +612,14 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        try FileDescriptor.withOpen(path: pathStr, flags: [.readWrite, .create]) { fd in
+        try FS.File.withOpen(path: pathStr, flags: [.readWrite, .create]) { fd in
             let data: [UInt8] = [9, 8, 7]
             _ = try fd.write(from: data)
             #expect(try fd.metadata().size == 3)
         }
 
         // Verify file persisted and was closed
-        let checkFd = try FileDescriptor.open(path: pathStr, flags: .readOnly)
+        let checkFd = try FS.File.open(path: pathStr, flags: .readOnly)
         #expect(try checkFd.metadata().size == 3)
     }
 
@@ -629,7 +629,7 @@ struct FileDescriptorTests {
         defer { cleanup(pathStr) }
 
         let sampleBytes: [UInt8] = (0..<128).map { UInt8($0) }
-        let fd = try FileDescriptor.open(
+        let fd = try FS.File.open(
             path: pathStr,
             flags: [.readWrite, .create, .truncate]
         )
@@ -659,7 +659,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.open(
+        let fd = try FS.File.open(
             path: pathStr,
             flags: [.readWrite, .create, .truncate]
         )
@@ -699,7 +699,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.open(
+        let fd = try FS.File.open(
             path: pathStr,
             flags: [.readWrite, .create, .truncate]
         )
@@ -728,7 +728,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.open(
+        let fd = try FS.File.open(
             path: pathStr,
             flags: [.readWrite, .create, .truncate]
         )
@@ -750,11 +750,11 @@ struct FileDescriptorTests {
         #expect(outcomeArr.value == 2)
         #expect(arr == [4, 5])
 
-        // readExact past EOF records fault (.brokenPipe)
+        // readExact past EOF records fault (.unexpectedEOF)
         var eofArr = [UInt8](repeating: 0, count: 10)
         let eofOutcome = fd.readExactOutcome(into: &eofArr)
         #expect(!eofOutcome.isPerfect)
-        #expect(eofOutcome.faults.contains(.brokenPipe))
+        #expect(eofOutcome.faults.contains(.unexpectedEOF))
     }
 
     @Test("FD and BorrowedFD typealiases with static one-shot read/write")
@@ -783,20 +783,20 @@ struct FileDescriptorTests {
         #expect(try borrowed.metadata().size == 16)
     }
 
-    @Test("Fluent OpenOptions terminal .open(...) and createNew")
+    @Test("Fluent FS.Options terminal .open(...) and createNew")
     func testOpenOptionsTerminalOpen() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
         // Atomic create-new via fluent builder terminal .open()
-        let fd = try OpenOptions().read().write().createNew().open(path: pathStr)
+        let fd = try FS.Options().read().write().createNew().open(path: pathStr)
         #expect(try fd.position == 0)
         try fd.writeAll(from: "fluent")
         #expect(try fd.position == 6)
 
         // Attempting createNew again on the same path must fail
-        #expect(throws: FileError.self) {
-            _ = try OpenOptions().createNew().open(path: pathStr)
+        #expect(throws: IO.Error.self) {
+            _ = try FS.Options().createNew().open(path: pathStr)
         }
     }
 
@@ -828,40 +828,42 @@ struct FileDescriptorTests {
         // Write multi-line text with Unix and Windows newlines
         try FD.write(to: pathStr, contents: "First line\nSecond line\r\nThird line without trailing newline")
 
-        let fd = try FD.open(path: pathStr, flags: .readOnly)
+        let fd = try FS.open(path: pathStr, flags: .readOnly)
+        var reader = fd.buffered()
 
         // String readLine()
-        let line1 = try fd.readLine()
+        let line1 = try reader.readLine(strippingNewline: true)
         #expect(line1 == "First line")
 
-        let line2 = try fd.readLine()
+        let line2 = try reader.readLine(strippingNewline: true)
         #expect(line2 == "Second line")
 
-        let line3 = try fd.readLine()
+        let line3 = try reader.readLine(strippingNewline: true)
         #expect(line3 == "Third line without trailing newline")
 
-        let lineEof = try fd.readLine()
+        let lineEof = try reader.readLine(strippingNewline: true)
         #expect(lineEof == nil)
 
-        // Reset and test List<UInt8> variant
+        // Reset and test List<UInt8> variant with a fresh buffered reader
         _ = try fd.seek(offset: 0, whence: .start)
+        var reader2 = fd.buffered()
         var list1 = List<UInt8>()
-        let has1 = try fd.readLine(into: &list1)
+        let has1 = try reader2.readLine(into: &list1, strippingNewline: true)
         #expect(has1 == true)
         #expect(String(decoding: Array(list1), as: UTF8.self) == "First line")
 
         var list2 = List<UInt8>()
-        let has2 = try fd.readLine(into: &list2)
+        let has2 = try reader2.readLine(into: &list2, strippingNewline: true)
         #expect(has2 == true)
         #expect(String(decoding: Array(list2), as: UTF8.self) == "Second line")
 
         var list3 = List<UInt8>()
-        let has3 = try fd.readLine(into: &list3)
+        let has3 = try reader2.readLine(into: &list3, strippingNewline: true)
         #expect(has3 == true)
         #expect(String(decoding: Array(list3), as: UTF8.self) == "Third line without trailing newline")
 
         var listEof = List<UInt8>()
-        let hasEof = try fd.readLine(into: &listEof)
+        let hasEof = try reader2.readLine(into: &listEof, strippingNewline: true)
         #expect(hasEof == false)
         let isEofEmpty = listEof.isEmpty
         #expect(isEofEmpty)
@@ -900,9 +902,9 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        // Test OpenOptions.open(path: StringSpan) and FD.open(path: StringSpan)
+        // Test FS.Options.open(path: StringSpan) and FD.open(path: StringSpan)
         try pathStr.withStringSpan { pathSpan in
-            let fd = try OpenOptions().read().write().create().open(path: pathSpan)
+            let fd = try FS.Options().read().write().create().open(path: pathSpan)
 
             // write(from: StringSpan) and writeAll(from: StringSpan)
             try "Hello, ".withStringSpan { s in
@@ -1027,7 +1029,7 @@ struct FileDescriptorTests {
         // Verify mock backend intercepts writev and readv
         mockWritevCalled = false
         mockReadvCalled = false
-        let mockBackend = IOBackend(
+        let mockBackend = IO.Backend(
             open: mockOpen,
             close: mockClose,
             read: mockRead,
@@ -1046,8 +1048,8 @@ struct FileDescriptorTests {
             writev: mockWritev,
             readv: mockReadv
         )
-        try FileDescriptor.withBackend(mockBackend) {
-            let mockFd = try FileDescriptor.open(path: "test.txt", flags: .readWrite)
+        try FS.File.withBackend(mockBackend) {
+            let mockFd = try FS.File.open(path: "test.txt", flags: .readWrite)
             try withByteSpan(s1) { b1 in
                 try withByteSpan(s2) { b2 in
                     let res = try mockFd.writev(b1, b2)
@@ -1069,52 +1071,52 @@ struct FileDescriptorTests {
 
     @Test("Cross-platform errno mapping correctness and other(Int32) fallback")
     func testErrnoMappingSoundness() {
-        #expect(FileError.fromErrno(2) == .notFound)
-        #expect(FileError.fromErrno(4) == .interrupted)
-        #expect(FileError.fromErrno(5) == .ioFailure)
-        #expect(FileError.fromErrno(9) == .invalidDescriptor)
-        #expect(FileError.fromErrno(32) == .brokenPipe)
+        #expect(IO.Error.fromErrno(2) == .notFound)
+        #expect(IO.Error.fromErrno(4) == .interrupted)
+        #expect(IO.Error.fromErrno(5) == .ioFailure)
+        #expect(IO.Error.fromErrno(9) == .invalidDescriptor)
+        #expect(IO.Error.fromErrno(32) == .brokenPipe)
 
         #if canImport(Darwin)
-            #expect(FileError.fromErrno(35) == .wouldBlock)
+            #expect(IO.Error.fromErrno(35) == .wouldBlock)
         #elseif canImport(Glibc)
-            #expect(FileError.fromErrno(11) == .wouldBlock)
+            #expect(IO.Error.fromErrno(11) == .wouldBlock)
         #endif
 
-        #expect(FileError.fromErrno(999) == .other(999))
+        #expect(IO.Error.fromErrno(999) == .other(999))
     }
 
-    @Test("OpenOptions write() produces writeOnly and avoids readWrite promotion")
+    @Test("FS.Options write() produces writeOnly and avoids readWrite promotion")
     func testOpenOptionsStrictWriteFlags() {
-        let writeOpt = OpenOptions().write()
+        let writeOpt = FS.Options().write()
         #expect(writeOpt.flags.contains(.writeOnly))
         #expect(!writeOpt.flags.contains(.readWrite))
         #expect(!writeOpt.flags.contains(.readOnly))
 
-        let readOpt = OpenOptions().read()
+        let readOpt = FS.Options().read()
         #expect(readOpt.flags.contains(.readOnly))
         #expect(!readOpt.flags.contains(.writeOnly))
         #expect(!readOpt.flags.contains(.readWrite))
 
-        let rwOpt = OpenOptions().read().write()
+        let rwOpt = FS.Options().read().write()
         #expect(rwOpt.flags.contains(.readWrite))
 
-        let appendOpt = OpenOptions().append()
+        let appendOpt = FS.Options().append()
         #expect(appendOpt.flags.contains(.writeOnly))
         #expect(appendOpt.flags.contains(.append))
         #expect(!appendOpt.flags.contains(.readWrite))
 
-        let staticWriteOnly = OpenOptions.writeOnly
+        let staticWriteOnly = FS.Options.writeOnly
         #expect(staticWriteOnly.flags.contains(.writeOnly))
         #expect(!staticWriteOnly.flags.contains(.readWrite))
     }
 
-    @Test("FileLock non-escapable guard and explicit unlock")
+    @Test("FS.Lock non-escapable guard and explicit unlock")
     func testFileLockRAIIAndExplicitUnlock() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.open(path: pathStr, flags: [.readWrite, .create])
+        let fd = try FS.File.open(path: pathStr, flags: [.readWrite, .create])
         var lock = try fd.lock(operation: .shared)
         let lockedBefore = lock.isLocked
         #expect(lockedBefore)
@@ -1130,9 +1132,9 @@ struct FileDescriptorTests {
         #expect(executed)
     }
 
-    @Test("Stack-allocated Pipe.make() communication")
+    @Test("Stack-allocated IO.Pipe.make() communication")
     func testStackPipeMake() throws {
-        let pipe = try Pipe.make(nonBlocking: true)
+        let pipe = try IO.Pipe.make(nonBlocking: true)
         let msg = [UInt8]("pipe test message".utf8)
         try withByteSpan(msg) { span in
             let written = try pipe.writeEnd.write(from: span)
@@ -1147,12 +1149,12 @@ struct FileDescriptorTests {
         #expect(readBuf == msg)
     }
 
-    @Test("FileMetadata modifiedTime UnixMoment bridge")
+    @Test("FS.Metadata modifiedTime UnixMoment bridge")
     func testFileMetadataModifiedTimeBridge() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FileDescriptor.open(path: pathStr, flags: [.readWrite, .create])
+        let fd = try FS.File.open(path: pathStr, flags: [.readWrite, .create])
         let meta = try fd.metadata()
         #expect(meta.modifiedTime.epochNanos == meta.modifiedNanos)
         #expect(meta.modifiedTime.epochSeconds > 0)
@@ -1164,7 +1166,7 @@ struct FileDescriptorTests {
         defer { cleanup(pathStr) }
 
         let testContent = "First Line\nSecond Line\nFinal Chunk"
-        let writeFd = try FileDescriptor.open(path: pathStr, flags: [.readWrite, .create])
+        let writeFd = try FS.File.open(path: pathStr, flags: [.readWrite, .create])
         try writeFd.writeAll(from: testContent)
         _ = try writeFd.rewind()
 
@@ -1210,12 +1212,12 @@ struct FileDescriptorTests {
         #expect(String(decoding: arenaBuf, as: UTF8.self) == testContent)
     }
 
-    @Test("IOBackend passes context pointer to C hooks")
+    @Test("IO.Backend passes context pointer to C hooks")
     func testIOBackendContextForwarding() throws {
         mockContextReceived = nil
         let dummyContext = UnsafeMutableRawPointer(bitPattern: 0xDEAD_BEEF)
 
-        let backendWithContext = IOBackend(
+        let backendWithContext = IO.Backend(
             open: mockContextOpen,
             close: mockClose,
             read: mockRead,
@@ -1236,11 +1238,61 @@ struct FileDescriptorTests {
             context: dummyContext
         )
 
-        try FileDescriptor.withBackend(backendWithContext) {
-            let fd = try FileDescriptor.open(path: "ctx.txt", flags: .readWrite)
+        try FS.File.withBackend(backendWithContext) {
+            let fd = try FS.File.open(path: "ctx.txt", flags: .readWrite)
             #expect(fd.rawFd == 88)
             #expect(mockContextReceived == dummyContext)
         }
+    }
+
+    @Test("Backwards-compatibility aliases: FS.File, FD, BorrowedFD, IO.Pipe, FS.Lock, IO.Error")
+    func testBackwardsCompatibilityAliases() throws {
+        let pathStr = tempPath()
+        defer { cleanup(pathStr) }
+
+        do {
+            let fd: FS.File = try FS.File.create(path: pathStr)
+            let borrowed: FS.BorrowedFile = fd.asBorrowed()
+            #expect(borrowed.rawFd == fd.rawFd)
+            try fd.writeAll(from: "Alias check")
+        }
+
+        do {
+            let fd2: FD = try FD.open(path: pathStr, flags: FS.Flags.readOnly)
+            let borrowed2: BorrowedFD = fd2.asBorrowed()
+            #expect(borrowed2.rawFd == fd2.rawFd)
+        }
+
+        let pipe: IO.Pipe = try IO.Pipe.make()
+        #expect(pipe.readEnd.rawFd >= 0)
+        #expect(pipe.writeEnd.rawFd >= 0)
+
+        let opts: FS.Options = FS.Options.readWrite
+        #expect(opts.flags.contains(FS.Flags.readWrite))
+
+        let err: IO.Error = .unexpectedEOF
+        #expect(err == IO.Error.unexpectedEOF)
+
+        let backend: IO.Backend = IO.Backend(
+            open: mockOpen,
+            close: mockClose,
+            read: mockRead,
+            write: mockWrite,
+            pread: mockPRead,
+            pwrite: mockPWrite,
+            seek: mockSeek,
+            sync: mockSync,
+            pipe: mockPipe,
+            flock: mockFlock,
+            stat: mockStat,
+            truncate: mockTruncate,
+            duplicate: mockDuplicate,
+            isNonBlocking: mockIsNonBlocking,
+            setNonBlocking: mockSetNonBlocking,
+            writev: mockWritev,
+            readv: mockReadv
+        )
+        #expect(backend.platform == IO.Platform.current)
     }
 }
 
