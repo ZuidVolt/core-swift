@@ -76,7 +76,7 @@ struct HashSetTests {
 
     @Test("FixedHashSet 100% inline stack allocation")
     func testFixedHashSet() {
-        var fixedSet = InlineHashSet<Int, 16>()
+        var fixedSet = InlineHashSet<16, Int>()
         let empty1 = fixedSet.isEmpty
         #expect(empty1)
         #expect(fixedSet.count == 0)
@@ -164,8 +164,8 @@ struct HashSetTests {
         #expect(isDisj)
 
         // FixedHashSet unified set algebra
-        var fixedA = InlineHashSet<Int, 16>([10, 20, 30])
-        let fixedB = InlineHashSet<Int, 16>([30, 40])
+        var fixedA = InlineHashSet<16, Int>([10, 20, 30])
+        let fixedB = InlineHashSet<16, Int>([30, 40])
         let fixedHas20 = fixedA.contains(20)
         #expect(fixedHas20)
         let fixedDisj = fixedA.isDisjoint(with: fixedB)

@@ -253,7 +253,7 @@ struct ResultOptionalPipelineTests {
     @Test("hot-path Optional lifts once into a Result pipeline")
     func testHotPathLift() {
         // Mirrors the pool fast path: Optional per element, Result per batch.
-        var pool = BoundedGenerationalPool<Int, 4>()
+        var pool = BoundedGenerationalPool<4, Int>()
         var hits = 0
         for i in 0..<4 {
             if let key = pool.tryInsert(i) {

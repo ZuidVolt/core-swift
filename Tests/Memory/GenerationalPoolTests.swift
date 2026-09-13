@@ -96,7 +96,7 @@ struct GenerationalPoolUnitTests {
 
     @Test("FixedGenerationalPool inline operations and capacity bounds")
     func testFixedGenerationalPoolOperations() {
-        var pool = InlineGenerationalPool<Int, 4>()
+        var pool = InlineGenerationalPool<4, Int>()
         let empty0 = pool.isEmpty
         #expect(empty0)
         let full0 = pool.isFull
@@ -134,7 +134,7 @@ struct GenerationalPoolUnitTests {
 
     @Test("FixedGenerationalPool ABA safety and recycling")
     func testFixedGenerationalPoolABASafety() {
-        var pool = InlineGenerationalPool<String, 2>()
+        var pool = InlineGenerationalPool<2, String>()
 
         let k1 = pool.insert("Alpha")
         #expect(k1.generation == 1)
@@ -161,7 +161,7 @@ struct GenerationalPoolUnitTests {
 
     @Test("FixedGenerationalPool removeAll resets correctly")
     func testFixedGenerationalPoolRemoveAll() {
-        var pool = InlineGenerationalPool<Int, 8>()
+        var pool = InlineGenerationalPool<8, Int>()
         let k1 = pool.insert(100)
         let k2 = pool.insert(200)
 

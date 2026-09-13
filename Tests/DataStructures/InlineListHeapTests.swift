@@ -41,41 +41,41 @@ struct InlineListHeapTests {
         #if arch(arm64) || arch(x86_64)
             // InlineArray<N, Int64> is N*8 bytes; _count (Int) is 8 bytes. Total: N*8+8.
             // A heap pointer would require ≥8 additional bytes — structurally impossible.
-            #expect(MemoryLayout<InlineList<Int64, 1>>.size == 1 * 8 + 8)
-            #expect(MemoryLayout<InlineList<Int64, 4>>.size == 4 * 8 + 8)
-            #expect(MemoryLayout<InlineList<Int64, 8>>.size == 8 * 8 + 8)
-            #expect(MemoryLayout<InlineList<Int64, 16>>.size == 16 * 8 + 8)
-            #expect(MemoryLayout<InlineList<Int64, 32>>.size == 32 * 8 + 8)
-            #expect(MemoryLayout<InlineList<Int64, 64>>.size == 64 * 8 + 8)
+            #expect(MemoryLayout<InlineList<1, Int64>>.size == 1 * 8 + 8)
+            #expect(MemoryLayout<InlineList<4, Int64>>.size == 4 * 8 + 8)
+            #expect(MemoryLayout<InlineList<8, Int64>>.size == 8 * 8 + 8)
+            #expect(MemoryLayout<InlineList<16, Int64>>.size == 16 * 8 + 8)
+            #expect(MemoryLayout<InlineList<32, Int64>>.size == 32 * 8 + 8)
+            #expect(MemoryLayout<InlineList<64, Int64>>.size == 64 * 8 + 8)
         #endif
     }
 
     @Test("UInt8 elements: size is exactly N*1 + 8 (no room for a heap pointer)")
     func testStructuralSizeUInt8() {
         #if arch(arm64) || arch(x86_64)
-            #expect(MemoryLayout<InlineList<UInt8, 16>>.size == 16 * 1 + 8)
-            #expect(MemoryLayout<InlineList<UInt8, 64>>.size == 64 * 1 + 8)
-            #expect(MemoryLayout<InlineList<UInt8, 128>>.size == 128 * 1 + 8)
-            #expect(MemoryLayout<InlineList<UInt8, 256>>.size == 256 * 1 + 8)
+            #expect(MemoryLayout<InlineList<16, UInt8>>.size == 16 * 1 + 8)
+            #expect(MemoryLayout<InlineList<64, UInt8>>.size == 64 * 1 + 8)
+            #expect(MemoryLayout<InlineList<128, UInt8>>.size == 128 * 1 + 8)
+            #expect(MemoryLayout<InlineList<256, UInt8>>.size == 256 * 1 + 8)
         #endif
     }
 
     @Test("UInt32 elements: size is exactly N*4 + 8 (no room for a heap pointer)")
     func testStructuralSizeUInt32() {
         #if arch(arm64) || arch(x86_64)
-            #expect(MemoryLayout<InlineList<UInt32, 8>>.size == 8 * 4 + 8)
-            #expect(MemoryLayout<InlineList<UInt32, 16>>.size == 16 * 4 + 8)
-            #expect(MemoryLayout<InlineList<UInt32, 32>>.size == 32 * 4 + 8)
+            #expect(MemoryLayout<InlineList<8, UInt32>>.size == 8 * 4 + 8)
+            #expect(MemoryLayout<InlineList<16, UInt32>>.size == 16 * 4 + 8)
+            #expect(MemoryLayout<InlineList<32, UInt32>>.size == 32 * 4 + 8)
         #endif
     }
 
     @Test("stride equals size — no tail padding from indirection")
     func testStructuralStride() {
         #if arch(arm64) || arch(x86_64)
-            #expect(MemoryLayout<InlineList<Int64, 8>>.stride == MemoryLayout<InlineList<Int64, 8>>.size)
-            #expect(MemoryLayout<InlineList<UInt8, 64>>.stride == MemoryLayout<InlineList<UInt8, 64>>.size)
-            #expect(MemoryLayout<InlineList<UInt32, 16>>.stride == MemoryLayout<InlineList<UInt32, 16>>.size)
-            #expect(MemoryLayout<InlineList<Int64, 256>>.stride == MemoryLayout<InlineList<Int64, 256>>.size)
+            #expect(MemoryLayout<InlineList<8, Int64>>.stride == MemoryLayout<InlineList<8, Int64>>.size)
+            #expect(MemoryLayout<InlineList<64, UInt8>>.stride == MemoryLayout<InlineList<64, UInt8>>.size)
+            #expect(MemoryLayout<InlineList<16, UInt32>>.stride == MemoryLayout<InlineList<16, UInt32>>.size)
+            #expect(MemoryLayout<InlineList<256, Int64>>.stride == MemoryLayout<InlineList<256, Int64>>.size)
         #endif
     }
 
@@ -84,11 +84,11 @@ struct InlineListHeapTests {
         #if arch(arm64) || arch(x86_64)
             // InlineList<T, N>.size must equal InlineArray<N, T>.size + MemoryLayout<Int>.size
             let iaSize8 = MemoryLayout<InlineArray<8, Int64>>.size
-            let ilSize8 = MemoryLayout<InlineList<Int64, 8>>.size
+            let ilSize8 = MemoryLayout<InlineList<8, Int64>>.size
             #expect(ilSize8 == iaSize8 + MemoryLayout<Int>.size)
 
             let iaSize16 = MemoryLayout<InlineArray<16, UInt8>>.size
-            let ilSize16 = MemoryLayout<InlineList<UInt8, 16>>.size
+            let ilSize16 = MemoryLayout<InlineList<16, UInt8>>.size
             #expect(ilSize16 == iaSize16 + MemoryLayout<Int>.size)
         #endif
     }
@@ -101,9 +101,9 @@ struct InlineListHeapTests {
     // virtual address space, so any proximity within 64 KiB rules out heap placement.
     // =========================================================================
 
-    @Test("InlineList<Int, 8> elements physically reside in the stack frame")
+    @Test("InlineList<8, Int> elements physically reside in the stack frame")
     func testElementsAreOnStack_Small() {
-        var list = InlineList<Int, 8>()
+        var list = InlineList<8, Int>()
         list.append(1)
         list.append(2)
         list.append(3)
@@ -120,9 +120,9 @@ struct InlineListHeapTests {
         }
     }
 
-    @Test("InlineList<UInt8, 64> bytes physically reside in the stack frame")
+    @Test("InlineList<64, UInt8> bytes physically reside in the stack frame")
     func testElementsAreOnStack_Bytes() {
-        var list = InlineList<UInt8, 64>()
+        var list = InlineList<64, UInt8>()
         for i in 0..<64 { list.append(UInt8(i & 0xFF)) }
         var stackMarker: UInt8 = 0
         withUnsafePointer(to: &stackMarker) { markerPtr in
@@ -137,9 +137,9 @@ struct InlineListHeapTests {
         }
     }
 
-    @Test("Large InlineList<Int, 256> still lives entirely on the stack")
+    @Test("Large InlineList<256, Int> still lives entirely on the stack")
     func testElementsAreOnStack_Large() {
-        var list = InlineList<Int, 256>()
+        var list = InlineList<256, Int>()
         for i in 0..<256 { list.append(i) }
         var stackMarker: Int = 0
         withUnsafePointer(to: &stackMarker) { markerPtr in
@@ -155,9 +155,9 @@ struct InlineListHeapTests {
         }
     }
 
-    @Test("asSpan() base address is on the stack (InlineList<Float, 32>)")
+    @Test("asSpan() base address is on the stack (InlineList<32, Float>)")
     func testAsSpanAddressIsOnStack() {
-        var list = InlineList<Float, 32>(repeating: 0.0)
+        var list = InlineList<32, Float>(repeating: 0.0)
         for i in 0..<32 { list.append(Float(i)) }
         var stackMarker: Float = 0
         withUnsafePointer(to: &stackMarker) { markerPtr in
@@ -173,7 +173,7 @@ struct InlineListHeapTests {
 
     @Test("withMutableSpan address is on the stack")
     func testWithMutableSpanAddressIsOnStack() {
-        var list = InlineList<Int32, 16>()
+        var list = InlineList<16, Int32>()
         for i in 0..<16 { list.append(Int32(i)) }
         var stackMarker: Int32 = 0
         withUnsafePointer(to: &stackMarker) { markerPtr in
@@ -200,7 +200,7 @@ struct InlineListHeapTests {
 
     @Test("Copyable copy produces independent stack storage (no shared heap backing)")
     func testCopyIsIndependentStackStorage() {
-        var a = InlineList<Int, 8>()
+        var a = InlineList<8, Int>()
         for i in 0..<8 { a.append(i) }
         var b = a  // bitwise stack copy
         b[0] = 999
@@ -220,7 +220,7 @@ struct InlineListHeapTests {
 
     @Test("Multiple copies are all independent (no aliasing)")
     func testMultipleCopiesAreAllIndependent() {
-        var src = InlineList<Int, 4>()
+        var src = InlineList<4, Int>()
         src.append(1)
         src.append(2)
         src.append(3)
@@ -245,7 +245,7 @@ struct InlineListHeapTests {
 
     @Test("tryAppend returns false at capacity — never silently heap-grows")
     func testCapacityOverflowIsDeterministic() {
-        var list = InlineList<Int, 4>()
+        var list = InlineList<4, Int>()
         list.append(1)
         list.append(2)
         list.append(3)
@@ -269,7 +269,7 @@ struct InlineListHeapTests {
 
     @Test("tryAppend at capacity 10 000 times: count and capacity remain constant")
     func testOverflowStress() {
-        var list = InlineList<Int32, 8>()
+        var list = InlineList<8, Int32>()
         for i in 0..<8 { list.append(Int32(i)) }
         let capBefore = list.capacity
         let countBefore = list.count
@@ -288,7 +288,7 @@ struct InlineListHeapTests {
 
     @Test("100 000 fill/drain stress cycles maintain correct element values")
     func testStressFillDrain() {
-        var list = InlineList<Int64, 16>()
+        var list = InlineList<16, Int64>()
         var ok = true
         for cycle in 0..<100_000 {
             for i in 0..<16 { list.append(Int64(i) &+ Int64(cycle & 0xFF)) }
@@ -312,7 +312,7 @@ struct InlineListHeapTests {
 
     @Test("100 000 Span borrowing stress cycles maintain correct element values")
     func testStressSpanBorrowing() {
-        var list = InlineList<Int64, 16>()
+        var list = InlineList<16, Int64>()
         for i in 0..<16 { list.append(Int64(i)) }
 
         var ok = true

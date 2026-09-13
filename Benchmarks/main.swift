@@ -212,13 +212,13 @@ print("    Recycled handles valid & isolated: \(recycledValid) / \(recycledKeys.
 // ============================================================================
 print("\n[3b] FixedGenerationalPool (100% Inline, Zero Dynamic Heap Allocations)...")
 
-var fixedGenPool = InlineGenerationalPool<FixedEntity, 1024>()
+var fixedGenPool = InlineGenerationalPool<1024, FixedEntity>()
 let fixedPoolTimer = StopWatch()
 var fixedActiveKeys: [SlotKey] = []
 for i in 0..<500 {
     var fs = InlineString<16>()
     _ = fs.tryWriteString("Fixed_")
-    _ = fs.tryAppend(i)
+    _ = fs.tryAppendFormatted(i)
     let key = fixedGenPool.insert(FixedEntity(id: i, name: fs, hp: 100))
     fixedActiveKeys.append(key)
 }
@@ -228,7 +228,7 @@ for i in 0..<250 {
 for i in 500..<750 {
     var fs = InlineString<16>()
     _ = fs.tryWriteString("FixedRecyc_")
-    _ = fs.tryAppend(i)
+    _ = fs.tryAppendFormatted(i)
     _ = fixedGenPool.insert(FixedEntity(id: i, name: fs, hp: 200))
 }
 let fixedMs = fixedPoolTimer.elapsedMs()
@@ -623,7 +623,7 @@ print(
 // 6.4 FixedHashMap Stack Inline Benchmark
 let fixedIters = 20_000
 let fixedLookupUs = measureMedian(runs: hashBenchRuns, iterations: fixedIters) {
-    var fixedMap = InlineHashMap<Int, Int, 32>()
+    var fixedMap = InlineHashMap<32, Int, Int>()
     fixedMap[1] = 10
     fixedMap[2] = 20
     fixedMap[3] = 30

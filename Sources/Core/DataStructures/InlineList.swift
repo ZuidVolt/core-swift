@@ -6,7 +6,7 @@
 ///
 /// ### Example — fill, read via Span, bulk-mutate
 /// ```swift
-/// var list = InlineList<Int, 8>()
+/// var list = InlineList<8, Int>()
 /// list.append(10)
 /// list.append(20)
 /// list.append(30)
@@ -23,19 +23,19 @@
 ///
 /// ### Example — copy is free (unconditionally `Copyable`)
 /// ```swift
-/// var a = InlineList<Float, 4>()
+/// var a = InlineList<4, Float>()
 /// a.append(1.0); a.append(2.5)
 /// let b = a        // free bitwise copy — a and b are fully independent
 /// ```
 ///
 /// ### Example — ARC types are rejected at compile time
 /// ```swift
-/// // var bad = InlineList<String, 8>()   // 'String' does not conform to 'BitwiseCopyable'
-/// // var bad = InlineList<[Int], 8>()    // '[Int]' does not conform to 'BitwiseCopyable'
+/// // var bad = InlineList<8, String>()   // 'String' does not conform to 'BitwiseCopyable'
+/// // var bad = InlineList<8, [Int]>()    // '[Int]' does not conform to 'BitwiseCopyable'
 /// // class Foo {}
-/// // var bad = InlineList<Foo, 8>()      // 'Foo' does not conform to 'BitwiseCopyable'
+/// // var bad = InlineList<8, Foo>()      // 'Foo' does not conform to 'BitwiseCopyable'
 /// ```
-public struct InlineList<Element: BitwiseCopyable, let Capacity: Int>: Copyable {
+public struct InlineList<let Capacity: Int, Element: BitwiseCopyable>: Copyable {
 
     @usableFromInline
     internal var _storage: InlineArray<Capacity, Element>
@@ -116,7 +116,7 @@ public struct InlineList<Element: BitwiseCopyable, let Capacity: Int>: Copyable 
     ///
     /// ### Example
     /// ```swift
-    /// var list = InlineList<Int, 8>()
+    /// var list = InlineList<8, Int>()
     /// list.append(10); list.append(20)
     /// let span = list.asSpan()
     /// print(span[0], span[1])  // 10 20
@@ -131,7 +131,7 @@ public struct InlineList<Element: BitwiseCopyable, let Capacity: Int>: Copyable 
     ///
     /// ### Example
     /// ```swift
-    /// var list = InlineList<Int, 8>()
+    /// var list = InlineList<8, Int>()
     /// list.append(1); list.append(2); list.append(3)
     /// list.withSpan { span in
     ///     for i in 0..<span.count { print(span[i]) }
@@ -149,7 +149,7 @@ public struct InlineList<Element: BitwiseCopyable, let Capacity: Int>: Copyable 
     ///
     /// ### Example
     /// ```swift
-    /// var list = InlineList<Int, 8>()
+    /// var list = InlineList<8, Int>()
     /// list.append(0); list.append(0)
     /// list.withMutableSpan { span in
     ///     span[0] = 10
@@ -192,7 +192,7 @@ extension InlineList where Element: ExpressibleByIntegerLiteral {
     ///
     /// ### Example
     /// ```swift
-    /// var counters = InlineList<Int, 8>()
+    /// var counters = InlineList<8, Int>()
     /// counters.append(42)
     /// ```
     @inlinable
@@ -213,10 +213,10 @@ extension InlineList {
     /// ### Example
     /// ```swift
     /// // All 4 slots active, all equal to 1:
-    /// var ones = InlineList<Int, 4>(repeating: 1, count: 4)
+    /// var ones = InlineList<4, Int>(repeating: 1, count: 4)
     ///
     /// // Pre-allocate storage, start with 0 active elements:
-    /// var buf = InlineList<UInt8, 64>(repeating: 0)
+    /// var buf = InlineList<64, UInt8>(repeating: 0)
     /// ```
     @inlinable
     public init(repeating value: Element, count: Int = 0) {
@@ -241,7 +241,7 @@ extension InlineList {
 ///
 /// ### Example
 /// ```swift
-/// var list = InlineList<Int, 8>()
+/// var list = InlineList<8, Int>()
 /// list.append(1); list.append(2); list.append(3)
 ///
 /// var iter = list.makeBorrowingIterator()

@@ -209,7 +209,7 @@ struct StringSpanUnitTests {
 
     @Test("InlineVector<UInt8, N> to StringSpan bridge")
     func testInlineVectorBridge() {
-        var iv = InlineList<UInt8, 16>()
+        var iv = InlineList<16, UInt8>()
         iv.append(UInt8(ascii: "C"))
         iv.append(UInt8(ascii: "o"))
         iv.append(UInt8(ascii: "r"))
@@ -225,9 +225,9 @@ struct StringSpanUnitTests {
         }
     }
 
-    @Test("FixedList<UInt8> to StringSpan bridge")
+    @Test("FixedList<16, UInt8> to StringSpan bridge")
     func testFixedListBridge() {
-        var fa = FixedList<UInt8, 16>()
+        var fa = FixedList<16, UInt8>()
         fa.append(UInt8(ascii: "C"))
         fa.append(UInt8(ascii: "o"))
         fa.append(UInt8(ascii: "r"))
@@ -266,7 +266,7 @@ struct StackCanaryTests {
 
     @Test("Span over InlineVector remains uncorrupted across stack frame scrambling")
     func testInlineVectorStackCanary() {
-        var array = InlineList<UInt8, 16>()
+        var array = InlineList<16, UInt8>()
         array.append(UInt8(ascii: "C"))
         array.append(UInt8(ascii: "o"))
         array.append(UInt8(ascii: "r"))
@@ -312,7 +312,7 @@ struct StackCanaryTests {
 
     @Test("Pointer memory stability: Span reads true container elements across stack scramble")
     func testPointerMemoryStability() {
-        var array = InlineList<UInt8, 8>()
+        var array = InlineList<8, UInt8>()
         array.append(10)
         array.append(20)
 

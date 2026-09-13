@@ -10,7 +10,7 @@ struct InlineListPropertyTests {
     func testPushPopProperty() async {
         let valuesGen = Gen.int(in: 1...100)
         await propertyCheck(input: valuesGen, valuesGen) { v1, v2 in
-            var array = InlineList<Int, 4>()
+            var array = InlineList<4, Int>()
             array.append(v1)
             array.append(v2)
             #expect(array.count == 2)
@@ -27,7 +27,7 @@ struct InlineListPropertyTests {
     func testInlineListStateMachineProperty() async {
         let opsGen = Gen<[SmallListOp]>.smallListOps(count: 10...50, maxIndex: 16, valueRange: -500...500)
         await propertyCheck(input: opsGen) { ops in
-            var array = InlineList<Int, 16>()
+            var array = InlineList<16, Int>()
             var shadow: [Int] = []
 
             for op in ops {

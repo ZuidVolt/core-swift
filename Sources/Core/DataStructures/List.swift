@@ -54,13 +54,11 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
     }
 
     /// Convenience initializer to allocate the `List` using an Arena pointer.
+    /// Uses the pointer directly (`arenaPtr.allocator`) — no temporary,
+    /// no writeback window: the handle addresses the pointee itself.
     @inlinable
     public init(in arenaPtr: UnsafeMutablePointer<Arena>, initialCapacity: Int = 16) {
-        var alloc: Allocator = .system
-        arenaPtr.pointee.withAllocator { a in
-            alloc = a
-        }
-        self.init(capacity: initialCapacity, allocator: alloc)
+        self.init(capacity: initialCapacity, allocator: arenaPtr.allocator)
     }
 
     /// Initializes a `List` containing the specified number of repeated values.

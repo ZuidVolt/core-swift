@@ -1,7 +1,6 @@
+import Core
 import PropertyBased
 import Testing
-
-import Core
 
 @Suite("FixedList Property Tests")
 struct FixedListPropertyTests {
@@ -11,7 +10,7 @@ struct FixedListPropertyTests {
         let opsGen = Gen<[SmallListOp]>.smallListOps(count: 15...60, maxIndex: 32, valueRange: -1000...1000)
         await propertyCheck(input: opsGen) { ops in
             var arena = Arena(capacity: 64 * 1024)
-            var array = FixedList<Int, 128>(in: &arena)
+            var array = FixedList<128, Int>(in: &arena)
             var shadow: [Int] = []
 
             for op in ops {
