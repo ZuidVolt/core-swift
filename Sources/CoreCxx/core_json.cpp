@@ -506,10 +506,9 @@ bool core_json_parse_double(const char* _Nullable raw, usize len,
     if (i < len && (raw[i] == 'e' || raw[i] == 'E')) {
         i++;
         bool exp_neg = false;
-        if (raw[i] == '-') {
-            exp_neg = true;
-            i++;
-        } else if (raw[i] == '+') {
+        // Bounds-checked sign: raw is length-delimited, NOT NUL-terminated.
+        if (i < len && (raw[i] == '-' || raw[i] == '+')) {
+            exp_neg = (raw[i] == '-');
             i++;
         }
         if (i >= len || raw[i] < '0' || raw[i] > '9') {
@@ -579,10 +578,9 @@ bool core_json_parse_double(const char* _Nullable raw, usize len,
     if (i < len && (raw[i] == 'e' || raw[i] == 'E')) {
         i++;
         bool exp_neg = false;
-        if (raw[i] == '-') {
-            exp_neg = true;
-            i++;
-        } else if (raw[i] == '+') {
+        // Bounds-checked sign: raw is length-delimited, NOT NUL-terminated.
+        if (i < len && (raw[i] == '-' || raw[i] == '+')) {
+            exp_neg = (raw[i] == '-');
             i++;
         }
         if (i >= len || raw[i] < '0' || raw[i] > '9') {

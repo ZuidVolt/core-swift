@@ -143,6 +143,23 @@ struct MicroJSONReaderTests {
         "-".withStringSpan { #expect($0.toInt() == nil) }
         ".".withStringSpan { #expect($0.toDouble() == nil) }
         "abc".withStringSpan { #expect($0.toInt() == nil) }
+
+        // Truncated exponents: length-delimited slices ending in e/E/e+/e-
+        // (ASan heap-buffer-overflow regression, core_json.cpp exponent sign read).
+        "123e".withStringSpan { #expect($0.toDouble() == nil) }
+        "123E".withStringSpan { #expect($0.toDouble() == nil) }
+        "1.5e".withStringSpan { #expect($0.toDouble() == nil) }
+        "0e+".withStringSpan { #expect($0.toDouble() == nil) }
+        "7e-".withStringSpan { #expect($0.toDouble() == nil) }
+        // Well-formed exponents still parse.
+        "1e+3".withStringSpan { #expect($0.toDouble() == 1000.0) }
+        "1e-3".withStringSpan {
+            if let d = $0.toDouble() {
+                #expect(abs(d - 0.001) < 0.00001)
+            } else {
+                Issue.record("Expected 1e-3 to parse as double")
+            }
+        }
     }
 
     @Test("Value type classification")

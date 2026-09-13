@@ -96,11 +96,15 @@ public struct ByteBuffer: ~Copyable {
     }
 
     /// Appends a 16-bit unsigned integer in Little-Endian format.
+    /// Uses memcpy (not storeBytes): the append point is unaligned whenever
+    /// _count is odd, which HardFaults strict-alignment ARM (see MutableByteSpan).
     @inlinable
     public mutating func appendUInt16LE(_ value: UInt16) {
         if _count + 2 > _capacity { reserveCapacity(_count + 2) }
-        let raw = UnsafeMutableRawPointer(storage + _count)
-        raw.storeBytes(of: value.littleEndian, as: UInt16.self)
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { src in
+            UnsafeMutableRawPointer(storage + _count).copyMemory(from: src.baseAddress!, byteCount: 2)
+        }
         _count += 2
     }
 
@@ -108,8 +112,10 @@ public struct ByteBuffer: ~Copyable {
     @inlinable
     public mutating func appendUInt16BE(_ value: UInt16) {
         if _count + 2 > _capacity { reserveCapacity(_count + 2) }
-        let raw = UnsafeMutableRawPointer(storage + _count)
-        raw.storeBytes(of: value.bigEndian, as: UInt16.self)
+        var be = value.bigEndian
+        withUnsafeBytes(of: &be) { src in
+            UnsafeMutableRawPointer(storage + _count).copyMemory(from: src.baseAddress!, byteCount: 2)
+        }
         _count += 2
     }
 
@@ -117,8 +123,10 @@ public struct ByteBuffer: ~Copyable {
     @inlinable
     public mutating func appendUInt32LE(_ value: UInt32) {
         if _count + 4 > _capacity { reserveCapacity(_count + 4) }
-        let raw = UnsafeMutableRawPointer(storage + _count)
-        raw.storeBytes(of: value.littleEndian, as: UInt32.self)
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { src in
+            UnsafeMutableRawPointer(storage + _count).copyMemory(from: src.baseAddress!, byteCount: 4)
+        }
         _count += 4
     }
 
@@ -126,8 +134,10 @@ public struct ByteBuffer: ~Copyable {
     @inlinable
     public mutating func appendUInt32BE(_ value: UInt32) {
         if _count + 4 > _capacity { reserveCapacity(_count + 4) }
-        let raw = UnsafeMutableRawPointer(storage + _count)
-        raw.storeBytes(of: value.bigEndian, as: UInt32.self)
+        var be = value.bigEndian
+        withUnsafeBytes(of: &be) { src in
+            UnsafeMutableRawPointer(storage + _count).copyMemory(from: src.baseAddress!, byteCount: 4)
+        }
         _count += 4
     }
 
@@ -135,8 +145,10 @@ public struct ByteBuffer: ~Copyable {
     @inlinable
     public mutating func appendUInt64LE(_ value: UInt64) {
         if _count + 8 > _capacity { reserveCapacity(_count + 8) }
-        let raw = UnsafeMutableRawPointer(storage + _count)
-        raw.storeBytes(of: value.littleEndian, as: UInt64.self)
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { src in
+            UnsafeMutableRawPointer(storage + _count).copyMemory(from: src.baseAddress!, byteCount: 8)
+        }
         _count += 8
     }
 
@@ -144,8 +156,10 @@ public struct ByteBuffer: ~Copyable {
     @inlinable
     public mutating func appendUInt64BE(_ value: UInt64) {
         if _count + 8 > _capacity { reserveCapacity(_count + 8) }
-        let raw = UnsafeMutableRawPointer(storage + _count)
-        raw.storeBytes(of: value.bigEndian, as: UInt64.self)
+        var be = value.bigEndian
+        withUnsafeBytes(of: &be) { src in
+            UnsafeMutableRawPointer(storage + _count).copyMemory(from: src.baseAddress!, byteCount: 8)
+        }
         _count += 8
     }
 

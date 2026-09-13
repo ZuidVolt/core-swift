@@ -3,6 +3,15 @@ public import CoreCxx
 
 /// A fixed-capacity, cache-friendly hash map backed by a freestanding 16-byte SIMD SwissTable engine.
 /// Storage is allocated 100% inline on the stack or enclosing struct via SE-0452 `InlineArray`; zero heap allocation.
+///
+/// ### Optional-slot overhead
+/// `InlineArray` must be fully initialized, so inactive slots are `Optional`
+/// (`Key?`/`Value?`) rather than uninitialized memory like `HashMap`'s heap
+/// buffer. The discriminator pads each slot to its type's stride: `Int?`
+/// costs 16 bytes, not 8. Measured: `InlineHashMap<Int, Int, 64>` occupies
+/// 2128 bytes of stack vs ~1088 bytes of heap for an equivalent `HashMap`
+/// (~2x). Prefer narrow key/value types (`Int32`) when stack budget matters;
+/// reach for `HashMap` when occupancy is low or capacity is large.
 public struct InlineHashMap<Key: Hashable, Value, let Capacity: Int>: ~Copyable {
     @usableFromInline
     internal var _ctrl: InlineArray<Capacity, UInt8>

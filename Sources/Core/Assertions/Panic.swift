@@ -142,6 +142,58 @@ internal func reportViolation(_ message: String, file: StaticString, line: UInt)
     invokePanicHook(message, file: file, line: line)
 }
 
+/// Copies one `StaticString`'s UTF-8 bytes into a scratch buffer, stopping
+/// before the buffer's final (NUL-reserved) slot. Zero heap, always.
+@inline(__always)
+internal func appendStaticBytes(
+    _ s: StaticString,
+    into buf: UnsafeMutableBufferPointer<CChar>,
+    count: inout Int
+) {
+    s.withUTF8Buffer { src in
+        var i = src.startIndex
+        while count < buf.count - 1 && i < src.endIndex {
+            buf[count] = CChar(bitPattern: src[i])
+            count += 1
+            i = src.index(after: i)
+        }
+    }
+}
+
+/// Zero-heap violation reporter for the `StaticString` assertion overloads.
+///
+/// Assembles `prefix + message` on the stack (bounded 256-byte scratch with
+/// NUL terminator; pathologically long literals truncate rather than
+/// allocate) and invokes the hook. Unlike `reportViolation`, no `String` is
+/// ever formed, so a failure caused by heap exhaustion or allocator
+/// corruption cannot mask itself with a secondary allocation trap before the
+/// hook emits telemetry. Byte-identical hook output to `reportViolation` for
+/// inputs that fit (all assertion prefixes + ordinary literals do).
+@usableFromInline
+@inline(never)
+internal func reportViolationStatic(
+    _ prefix: StaticString,
+    _ message: StaticString,
+    file: StaticString,
+    line: UInt
+) {
+    withUnsafeTemporaryAllocation(of: CChar.self, capacity: 256) { buf in
+        var n = 0
+        appendStaticBytes(prefix, into: buf, count: &n)
+        appendStaticBytes(message, into: buf, count: &n)
+        buf[n] = 0
+        let handler = Panic.handler
+        let messagePtr = UnsafePointer(buf.baseAddress!)
+        if file.hasPointerRepresentation {
+            file.utf8Start.withMemoryRebound(to: CChar.self, capacity: 1) { filePtr in
+                handler.hook(messagePtr, filePtr, UInt32(line), handler.context)
+            }
+        } else {
+            handler.hook(messagePtr, nil, UInt32(line), handler.context)
+        }
+    }
+}
+
 /// Outlined cold-path trap for `panic()`: invokes the hook, then traps if the
 /// hook returns. `panic()` is `Never` — unrecoverable means unrecoverable.
 @usableFromInline
@@ -169,4 +221,14 @@ internal func panicColdTrap(_ message: String, file: StaticString, line: UInt) -
 @inlinable
 public func panic(_ message: String, file: StaticString = #file, line: UInt = #line) -> Never {
     panicColdTrap(message, file: file, line: line)
+}
+
+/// Static-string `panic`: identical hook behavior to `panic(_: String)` with
+/// zero heap allocation on the failure path. The hook receives the message
+/// unchanged (no prefix, matching `panic`); if the hook returns, the process
+/// traps on a short small-string literal, never a formatted `String`.
+@inlinable
+public func panic(_ message: StaticString, file: StaticString = #file, line: UInt = #line) -> Never {
+    reportViolationStatic("", message, file: file, line: line)
+    fatalError("Core panic")
 }
