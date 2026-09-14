@@ -52,9 +52,48 @@ i32 ftruncate(i32 fd, i64 length) noexcept;
 isize writev(i32 fd, const void* iov, i32 iovcnt) noexcept;
 isize readv(i32 fd, void* iov, i32 iovcnt) noexcept;
 i32 openat(i32 dirfd, const char* path, i32 oflag, ...) noexcept;
-#ifdef __linux__
+i32 socket(i32 domain, i32 type, i32 protocol) noexcept;
+i32 socketpair(i32 domain, i32 type, i32 protocol, i32* sv) noexcept;
+i32 bind(i32 sockfd, const void* addr, u32 addrlen) noexcept;
+i32 listen(i32 sockfd, i32 backlog) noexcept;
+i32 accept(i32 sockfd, void* addr, u32* addrlen) noexcept;
+i32 connect(i32 sockfd, const void* addr, u32 addrlen) noexcept;
+i32 shutdown(i32 sockfd, i32 how) noexcept;
+i32 getsockname(i32 sockfd, void* addr, u32* addrlen) noexcept;
+i32 getpeername(i32 sockfd, void* addr, u32* addrlen) noexcept;
+i32 setsockopt(i32 sockfd, i32 level, i32 optname, const void* optval, u32 optlen) noexcept;
+i32 getsockopt(i32 sockfd, i32 level, i32 optname, void* optval, u32* optlen) noexcept;
+#ifdef __APPLE__
+i32 kqueue(void) noexcept;
+struct cr_darwin_kevent {
+    usize ident;
+    i16 filter;
+    u16 flags;
+    u32 fflags;
+    isize data;
+    void* udata;
+};
+struct cr_darwin_timespec {
+    isize tv_sec;
+    isize tv_nsec;
+};
+i32 kevent(i32 kq, const cr_darwin_kevent* changelist, i32 nchanges, cr_darwin_kevent* eventlist,
+           i32 nevents, const cr_darwin_timespec* timeout) noexcept;
+#elifdef __linux__
 i32 pipe2(i32* fds, i32 flags) noexcept;
 i32 fdatasync(i32 fd) noexcept;
+i32 accept4(i32 sockfd, void* addr, u32* addrlen, i32 flags) noexcept;
+i32 epoll_create1(i32 flags) noexcept;
+struct cr_linux_epoll_event {
+    u32 events;
+    u64 data;
+#if defined(__x86_64__)
+} __attribute__((packed));
+#else
+};
+#endif
+i32 epoll_ctl(i32 epfd, i32 op, i32 fd, cr_linux_epoll_event* event) noexcept;
+i32 epoll_wait(i32 epfd, cr_linux_epoll_event* events, i32 maxevents, i32 timeout) noexcept;
 #endif
 }
 
@@ -173,6 +212,328 @@ i32 core_openat(i32 dirfd, const char* _Nonnull path, i32 flags, u32 mode) noexc
     return openat(dirfd, path, flags, mode);
 }
 
+// ============================================================================
+// Socket Operations Implementation
+// ============================================================================
+
+i32 core_socket(i32 domain, i32 type, i32 protocol, i32 nonblocking, i32 cloexec) noexcept {
+#ifdef __linux__
+    i32 flags = type;
+    if (cloexec != 0) {
+        flags |= 02000000; // SOCK_CLOEXEC
+    }
+    if (nonblocking != 0) {
+        flags |= 04000; // SOCK_NONBLOCK
+    }
+    return socket(domain, flags, protocol);
+#elifdef __APPLE__
+    const i32 fd = socket(domain, type, protocol);
+    if (fd < 0) {
+        return -1;
+    }
+    if (cloexec != 0) {
+        (void)fcntl(fd, 2 /* F_SETFD */, 1 /* FD_CLOEXEC */);
+    }
+    if (nonblocking != 0) {
+        (void)core_set_nonblocking(fd, 1);
+    }
+    return fd;
+#else
+    return -1;
+#endif
+}
+
+i32 core_socketpair(i32 domain, i32 type, i32 protocol, i32 nonblocking, i32 cloexec,
+                    i32* _Nonnull fds) noexcept {
+#ifdef __linux__
+    i32 flags = type;
+    if (cloexec != 0) {
+        flags |= 02000000; // SOCK_CLOEXEC
+    }
+    if (nonblocking != 0) {
+        flags |= 04000; // SOCK_NONBLOCK
+    }
+    return socketpair(domain, flags, protocol, fds);
+#elifdef __APPLE__
+    if (socketpair(domain, type, protocol, fds) != 0) {
+        return -1;
+    }
+    if (cloexec != 0) {
+        (void)fcntl(fds[0], 2, 1);
+        (void)fcntl(fds[1], 2, 1);
+    }
+    if (nonblocking != 0) {
+        (void)core_set_nonblocking(fds[0], 1);
+        (void)core_set_nonblocking(fds[1], 1);
+    }
+    return 0;
+#else
+    return -1;
+#endif
+}
+
+i32 core_bind(i32 fd, const void* _Nonnull addr, u32 addrlen) noexcept {
+    return bind(fd, addr, addrlen);
+}
+
+i32 core_listen(i32 fd, i32 backlog) noexcept {
+    return listen(fd, backlog);
+}
+
+i32 core_accept(i32 fd, void* _Nullable addr, u32* _Nullable addrlen, i32 nonblocking,
+                i32 cloexec) noexcept {
+#ifdef __linux__
+    i32 flags = 0;
+    if (cloexec != 0) {
+        flags |= 02000000; // SOCK_CLOEXEC
+    }
+    if (nonblocking != 0) {
+        flags |= 04000; // SOCK_NONBLOCK
+    }
+    return accept4(fd, addr, addrlen, flags);
+#elifdef __APPLE__
+    const i32 client_fd = accept(fd, addr, addrlen);
+    if (client_fd < 0) {
+        return -1;
+    }
+    if (cloexec != 0) {
+        (void)fcntl(client_fd, 2, 1);
+    }
+    if (nonblocking != 0) {
+        (void)core_set_nonblocking(client_fd, 1);
+    }
+    return client_fd;
+#else
+    return -1;
+#endif
+}
+
+i32 core_connect(i32 fd, const void* _Nonnull addr, u32 addrlen) noexcept {
+    return connect(fd, addr, addrlen);
+}
+
+i32 core_shutdown(i32 fd, i32 how) noexcept {
+    return shutdown(fd, how);
+}
+
+i32 core_getsockname(i32 fd, void* _Nonnull addr, u32* _Nonnull addrlen) noexcept {
+    return getsockname(fd, addr, addrlen);
+}
+
+i32 core_getpeername(i32 fd, void* _Nonnull addr, u32* _Nonnull addrlen) noexcept {
+    return getpeername(fd, addr, addrlen);
+}
+
+i32 core_setsockopt(i32 fd, i32 level, i32 optname, const void* _Nullable optval,
+                    u32 optlen) noexcept {
+    return setsockopt(fd, level, optname, optval, optlen);
+}
+
+i32 core_getsockopt(i32 fd, i32 level, i32 optname, void* _Nullable optval,
+                    u32* _Nullable optlen) noexcept {
+    return getsockopt(fd, level, optname, optval, optlen);
+}
+
+// ============================================================================
+// Event Demultiplexer Implementation
+// ============================================================================
+
+i32 core_reactor_create(i32 cloexec) noexcept {
+#ifdef __APPLE__
+    const i32 kq = kqueue();
+    if (kq < 0) {
+        return -1;
+    }
+    if (cloexec != 0) {
+        (void)fcntl(kq, 2, 1);
+    }
+    return kq;
+#elifdef __linux__
+    const i32 flags = (cloexec != 0) ? 02000000 : 0;
+    return epoll_create1(flags);
+#else
+    return -1;
+#endif
+}
+
+i32 core_reactor_ctl(i32 reactor_fd, i32 op, i32 target_fd, u32 interests, u64 token) noexcept {
+    if (reactor_fd < 0 || target_fd < 0) {
+        return -1;
+    }
+#ifdef __APPLE__
+    if (op == 3 /* DEL */) {
+        cr_darwin_kevent del_ev[2];
+        del_ev[0].ident = static_cast<usize>(target_fd);
+        del_ev[0].filter = -1;     // EVFILT_READ
+        del_ev[0].flags = 0x0002U; // EV_DELETE
+        del_ev[0].fflags = 0;
+        del_ev[0].data = 0;
+        del_ev[0].udata = nullptr;
+
+        del_ev[1].ident = static_cast<usize>(target_fd);
+        del_ev[1].filter = -2;     // EVFILT_WRITE
+        del_ev[1].flags = 0x0002U; // EV_DELETE
+        del_ev[1].fflags = 0;
+        del_ev[1].data = 0;
+        del_ev[1].udata = nullptr;
+        (void)kevent(reactor_fd, del_ev, 2, nullptr, 0, nullptr);
+        return 0;
+    }
+
+    cr_darwin_kevent evs[2];
+    i32 count = 0;
+    const u16 base_flags =
+        static_cast<u16>(0x0001U /* EV_ADD */ | 0x0004U /* EV_ENABLE */ |
+                         (((interests & 4U) != 0U) ? 0x0020U /* EV_CLEAR */ : 0U) |
+                         (((interests & 8U) != 0U) ? 0x0010U /* EV_ONESHOT */ : 0U));
+    void* udata_ptr = reinterpret_cast<void*>(static_cast<uptr>(token));
+
+    if ((interests & 1U) != 0U) {
+        evs[count].ident = static_cast<usize>(target_fd);
+        evs[count].filter = -1; // EVFILT_READ
+        evs[count].flags = base_flags;
+        evs[count].fflags = 0;
+        evs[count].data = 0;
+        evs[count].udata = udata_ptr;
+        count++;
+    } else if (op == 2 /* MOD */) {
+        evs[count].ident = static_cast<usize>(target_fd);
+        evs[count].filter = -1;
+        evs[count].flags = 0x0002U /* EV_DELETE */;
+        evs[count].fflags = 0;
+        evs[count].data = 0;
+        evs[count].udata = nullptr;
+        count++;
+    }
+
+    if ((interests & 2U) != 0U) {
+        evs[count].ident = static_cast<usize>(target_fd);
+        evs[count].filter = -2; // EVFILT_WRITE
+        evs[count].flags = base_flags;
+        evs[count].fflags = 0;
+        evs[count].data = 0;
+        evs[count].udata = udata_ptr;
+        count++;
+    } else if (op == 2 /* MOD */) {
+        evs[count].ident = static_cast<usize>(target_fd);
+        evs[count].filter = -2;
+        evs[count].flags = 0x0002U /* EV_DELETE */;
+        evs[count].fflags = 0;
+        evs[count].data = 0;
+        evs[count].udata = nullptr;
+        count++;
+    }
+
+    if (count == 0) {
+        return 0;
+    }
+    return kevent(reactor_fd, evs, count, nullptr, 0, nullptr);
+#elifdef __linux__
+    cr_linux_epoll_event ev;
+    ev.events = 0;
+    if ((interests & 1U) != 0U) {
+        ev.events |= 0x001U; /* EPOLLIN */
+    }
+    if ((interests & 2U) != 0U) {
+        ev.events |= 0x004U; /* EPOLLOUT */
+    }
+    if ((interests & 4U) != 0U) {
+        ev.events |= 0x80000000U; /* EPOLLET */
+    }
+    if ((interests & 8U) != 0U) {
+        ev.events |= 0x40000000U; /* EPOLLONESHOT */
+    }
+    ev.data = token;
+
+    i32 linux_op = 1; // EPOLL_CTL_ADD
+    if (op == 2) {
+        linux_op = 3; // EPOLL_CTL_MOD
+    } else if (op == 3) {
+        linux_op = 2; // EPOLL_CTL_DEL
+    }
+    return epoll_ctl(reactor_fd, linux_op, target_fd, &ev);
+#else
+    return -1;
+#endif
+}
+
+i32 core_reactor_poll(i32 reactor_fd, core_reactor_event_t* _Nonnull events, i32 max_events,
+                      i64 timeout_nanos) noexcept {
+    if (reactor_fd < 0 || max_events <= 0) {
+        return -1;
+    }
+#ifdef __APPLE__
+    cr_darwin_timespec ts;
+    const cr_darwin_timespec* pts = nullptr;
+    if (timeout_nanos >= 0) {
+        ts.tv_sec = static_cast<isize>(timeout_nanos / 1000000000LL);
+        ts.tv_nsec = static_cast<isize>(timeout_nanos % 1000000000LL);
+        pts = &ts;
+    }
+    const i32 chunk = (max_events > 64) ? 64 : max_events;
+    cr_darwin_kevent raw_events[64];
+    const i32 n = kevent(reactor_fd, nullptr, 0, raw_events, chunk, pts);
+    if (n <= 0) {
+        return n;
+    }
+    for (i32 i = 0; i < n; ++i) {
+        events[i].token = static_cast<u64>(reinterpret_cast<uptr>(raw_events[i].udata));
+        u32 f = 0;
+        if (raw_events[i].filter == -1) {
+            f |= 1U;
+        } // readable
+        if (raw_events[i].filter == -2) {
+            f |= 2U;
+        } // writable
+        if ((raw_events[i].flags & 0x8000U /* EV_EOF */) != 0U) {
+            f |= 4U;
+        } // hangup
+        if ((raw_events[i].flags & 0x4000U /* EV_ERROR */) != 0U) {
+            f |= 8U;
+        } // error
+        events[i].flags = f;
+        events[i].error =
+            ((raw_events[i].flags & 0x4000U) != 0U) ? static_cast<i32>(raw_events[i].data) : 0;
+    }
+    return n;
+#elifdef __linux__
+    i32 timeout_ms = -1;
+    if (timeout_nanos == 0) {
+        timeout_ms = 0;
+    } else if (timeout_nanos > 0) {
+        const i64 ms = (timeout_nanos + 999999LL) / 1000000LL;
+        timeout_ms = (ms > 2147483647LL) ? 2147483647 : static_cast<i32>(ms);
+    }
+    const i32 chunk = (max_events > 64) ? 64 : max_events;
+    cr_linux_epoll_event raw_events[64];
+    const i32 n = epoll_wait(reactor_fd, raw_events, chunk, timeout_ms);
+    if (n <= 0) {
+        return n;
+    }
+    for (i32 i = 0; i < n; ++i) {
+        events[i].token = raw_events[i].data;
+        u32 f = 0;
+        if ((raw_events[i].events & 0x001U) != 0U) {
+            f |= 1U;
+        }
+        if ((raw_events[i].events & 0x004U) != 0U) {
+            f |= 2U;
+        }
+        if ((raw_events[i].events & (0x010U | 0x2000U)) != 0U) {
+            f |= 4U;
+        }
+        if ((raw_events[i].events & 0x008U) != 0U) {
+            f |= 8U;
+        }
+        events[i].flags = f;
+        events[i].error = 0;
+    }
+    return n;
+#else
+    return -1;
+#endif
+}
+
 #else
 // Bare-metal / freestanding microcontroller stub
 void* _Nullable core_virtual_reserve(usize /*size*/) noexcept {
@@ -231,6 +592,69 @@ i64 core_readv(i32 /*fd*/, void* _Nullable /*iovs*/, i32 /*count*/) noexcept {
 
 i32 core_openat(i32 /*dirfd*/, const char* _Nonnull /*path*/, i32 /*flags*/,
                 u32 /*mode*/) noexcept {
+    return -1;
+}
+
+i32 core_socket(i32 /*domain*/, i32 /*type*/, i32 /*protocol*/, i32 /*nonblocking*/,
+                i32 /*cloexec*/) noexcept {
+    return -1;
+}
+
+i32 core_socketpair(i32 /*domain*/, i32 /*type*/, i32 /*protocol*/, i32 /*nonblocking*/,
+                    i32 /*cloexec*/, i32* _Nonnull /*fds*/) noexcept {
+    return -1;
+}
+
+i32 core_bind(i32 /*fd*/, const void* _Nonnull /*addr*/, u32 /*addrlen*/) noexcept {
+    return -1;
+}
+
+i32 core_listen(i32 /*fd*/, i32 /*backlog*/) noexcept {
+    return -1;
+}
+
+i32 core_accept(i32 /*fd*/, void* _Nullable /*addr*/, u32* _Nullable /*addrlen*/,
+                i32 /*nonblocking*/, i32 /*cloexec*/) noexcept {
+    return -1;
+}
+
+i32 core_connect(i32 /*fd*/, const void* _Nonnull /*addr*/, u32 /*addrlen*/) noexcept {
+    return -1;
+}
+
+i32 core_shutdown(i32 /*fd*/, i32 /*how*/) noexcept {
+    return -1;
+}
+
+i32 core_getsockname(i32 /*fd*/, void* _Nonnull /*addr*/, u32* _Nonnull /*addrlen*/) noexcept {
+    return -1;
+}
+
+i32 core_getpeername(i32 /*fd*/, void* _Nonnull /*addr*/, u32* _Nonnull /*addrlen*/) noexcept {
+    return -1;
+}
+
+i32 core_setsockopt(i32 /*fd*/, i32 /*level*/, i32 /*optname*/, const void* _Nullable /*optval*/,
+                    u32 /*optlen*/) noexcept {
+    return -1;
+}
+
+i32 core_getsockopt(i32 /*fd*/, i32 /*level*/, i32 /*optname*/, void* _Nullable /*optval*/,
+                    u32* _Nullable /*optlen*/) noexcept {
+    return -1;
+}
+
+i32 core_reactor_create(i32 /*cloexec*/) noexcept {
+    return -1;
+}
+
+i32 core_reactor_ctl(i32 /*reactor_fd*/, i32 /*op*/, i32 /*target_fd*/, u32 /*interests*/,
+                     u64 /*token*/) noexcept {
+    return -1;
+}
+
+i32 core_reactor_poll(i32 /*reactor_fd*/, core_reactor_event_t* _Nonnull /*events*/,
+                      i32 /*max_events*/, i64 /*timeout_nanos*/) noexcept {
     return -1;
 }
 #endif

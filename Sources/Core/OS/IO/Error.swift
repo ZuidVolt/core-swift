@@ -29,6 +29,8 @@ extension IO {
         case unexpectedEOF
         case wouldBlock
         case connectionReset
+        case connectionRefused
+        case addressInUse
         case timedOut
         case other(Int32)
 
@@ -39,6 +41,10 @@ extension IO {
                 return .wouldBlock
             case (54, .darwin), (104, .linux):
                 return .connectionReset
+            case (61, .darwin), (111, .linux):
+                return .connectionRefused
+            case (48, .darwin), (98, .linux):
+                return .addressInUse
             case (60, .darwin), (110, .linux):
                 return .timedOut
             default:

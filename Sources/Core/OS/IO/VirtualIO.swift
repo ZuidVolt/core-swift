@@ -1,0 +1,1874 @@
+// Sources/Core/OS/IO/VirtualIO.swift
+//
+// In-memory Virtual IO Backend simulating Darwin and Linux kernel I/O behaviors.
+// Enables testing cross-platform descriptor logic, error recovery, partial I/O,
+// and property-based test cases without real filesystem I/O strain or platform compilation dependencies.
+
+#if !Embedded
+
+    public final class VirtualIO: @unchecked Sendable {
+        public enum SimulatedPlatform: Sendable, Equatable {
+            case darwin
+            case linux
+        }
+
+        public final class VirtualFile: @unchecked Sendable {
+            public var data: [UInt8]
+            public var permissions: FS.Permissions
+            public var mtimeNanos: Int64
+            public var isLocked: Bool
+            public var lockOp: CInt
+            public var isPipe: Bool
+            public var pipeBuffer: [UInt8]
+            public var isWriteClosed: Bool
+
+            public init(
+                data: [UInt8] = [],
+                permissions: FS.Permissions = .defaultFile,
+                mtimeNanos: Int64 = 1_700_000_000_000_000_000,
+                isPipe: Bool = false
+            ) {
+                self.data = data
+                self.permissions = permissions
+                self.mtimeNanos = mtimeNanos
+                self.isLocked = false
+                self.lockOp = 0
+                self.isPipe = isPipe
+                self.pipeBuffer = []
+                self.isWriteClosed = false
+            }
+        }
+
+        public struct DescriptorEntry: @unchecked Sendable {
+            public var file: VirtualFile
+            public var offset: Int64
+            public var isReadAllowed: Bool
+            public var isWriteAllowed: Bool
+            public var isAppend: Bool
+            public var isNonBlocking: Bool
+            public var isPipeReadEnd: Bool
+            public var isPipeWriteEnd: Bool
+            public var path: String?
+            public var isDirectory: Bool
+
+            public init(
+                file: VirtualFile,
+                offset: Int64,
+                isReadAllowed: Bool,
+                isWriteAllowed: Bool,
+                isAppend: Bool,
+                isNonBlocking: Bool,
+                isPipeReadEnd: Bool,
+                isPipeWriteEnd: Bool,
+                path: String? = nil,
+                isDirectory: Bool = false
+            ) {
+                self.file = file
+                self.offset = offset
+                self.isReadAllowed = isReadAllowed
+                self.isWriteAllowed = isWriteAllowed
+                self.isAppend = isAppend
+                self.isNonBlocking = isNonBlocking
+                self.isPipeReadEnd = isPipeReadEnd
+                self.isPipeWriteEnd = isPipeWriteEnd
+                self.path = path
+                self.isDirectory = isDirectory
+            }
+        }
+
+        public final class VirtualSocket: @unchecked Sendable {
+            public var domain: CInt
+            public var type: CInt
+            public var protocolNumber: CInt
+            public var isNonBlocking: Bool
+            public var isListening: Bool
+            public var backlog: Int
+            public var pendingConnections: [CInt]
+            public var isConnected: Bool
+            public var peerFd: CInt?
+            public var localAddress: [UInt8]
+            public var peerAddress: [UInt8]
+
+            public var rxBuffer: [UInt8]
+            public var rxCapacity: Int
+            public var isRxShutdown: Bool
+            public var isTxShutdown: Bool
+            public var isClosed: Bool
+
+            public var faultNextAcceptErrno: Int32?
+            public var faultNextConnectErrno: Int32?
+
+            public init(
+                domain: CInt,
+                type: CInt,
+                protocolNumber: CInt,
+                isNonBlocking: Bool = false,
+                rxCapacity: Int = 65_536
+            ) {
+                self.domain = domain
+                self.type = type
+                self.protocolNumber = protocolNumber
+                self.isNonBlocking = isNonBlocking
+                self.isListening = false
+                self.backlog = 0
+                self.pendingConnections = []
+                self.isConnected = false
+                self.peerFd = nil
+                self.localAddress = []
+                self.peerAddress = []
+                self.rxBuffer = []
+                self.rxCapacity = rxCapacity
+                self.isRxShutdown = false
+                self.isTxShutdown = false
+                self.isClosed = false
+                self.faultNextAcceptErrno = nil
+                self.faultNextConnectErrno = nil
+            }
+        }
+
+        public final class VirtualReactor: @unchecked Sendable {
+            public struct Event: BitwiseCopyable {
+                public var token: UInt64
+                public var flags: UInt32
+                public var error: Int32
+
+                public init(token: UInt64, flags: UInt32, error: Int32) {
+                    self.token = token
+                    self.flags = flags
+                    self.error = error
+                }
+            }
+            public struct Interest {
+                public var targetFd: CInt
+                public var events: UInt32
+                public var token: UInt64
+                public var isDisarmed: Bool = false
+
+                public init(targetFd: CInt, events: UInt32, token: UInt64, isDisarmed: Bool = false) {
+                    self.targetFd = targetFd
+                    self.events = events
+                    self.token = token
+                    self.isDisarmed = isDisarmed
+                }
+            }
+            public var interests: [CInt: Interest] = [:]
+
+            public init() {}
+        }
+
+        public let platform: SimulatedPlatform
+        public var lastErrno: Int32 = 0
+        public var files: [String: VirtualFile] = [:]
+        public var descriptors: [CInt: DescriptorEntry] = [:]
+        public var sockets: [CInt: VirtualSocket] = [:]
+        public var reactors: [CInt: VirtualReactor] = [:]
+        private var nextFd: CInt = 100
+
+        // Fault injection & instrumentation hooks
+        public var faultNextReadErrno: Int32?
+        public var faultNextWriteErrno: Int32?
+        public var maxChunkSize: Int?
+        public var readCount: Int = 0
+        public var writeCount: Int = 0
+
+        public init(platform: SimulatedPlatform = .darwin) {
+            self.platform = platform
+        }
+
+        public static func darwin() -> VirtualIO {
+            VirtualIO(platform: .darwin)
+        }
+
+        public static func linux() -> VirtualIO {
+            VirtualIO(platform: .linux)
+        }
+
+        public var wouldBlockErrno: Int32 {
+            platform == .darwin ? 35 : 11
+        }
+
+        public var connectionResetErrno: Int32 {
+            platform == .darwin ? 54 : 104
+        }
+
+        public var timedOutErrno: Int32 {
+            platform == .darwin ? 60 : 110
+        }
+
+        // MARK: - POSIX Implementation
+
+        public func open(path: String, flags: CInt, mode: UInt32) -> CInt {
+            lastErrno = 0
+            let isReadWrite = (flags & 2) != 0
+            let isWriteOnly = (flags & 1) != 0
+            let isReadOnly = !isReadWrite && !isWriteOnly
+
+            let isCreate = (flags & 0x0200) != 0 || (flags & 0o100) != 0 || (flags & 64) != 0
+            let isExcl = (flags & 0x0800) != 0 || (flags & 0o200) != 0 || (flags & 128) != 0
+            let isTrunc = (flags & 0x0400) != 0 || (flags & 0o1000) != 0 || (flags & 512) != 0
+            let isAppend = (flags & 0x0008) != 0 || (flags & 0o2000) != 0 || (flags & 1_024) != 0
+            let isNonBlock = (flags & 0x0004) != 0 || (flags & 0o4000) != 0 || (flags & 2_048) != 0
+
+            let isDirectory =
+                (flags & 0x0010_0000) != 0 || (flags & 0x0020_0000) != 0 || (flags & 0o020_0000) != 0
+                || (flags & 65_536) != 0
+
+            if isDirectory {
+                let file = files[path] ?? VirtualFile(permissions: FS.Permissions(rawValue: mode))
+                files[path] = file
+                let fd = nextFd
+                nextFd += 1
+                descriptors[fd] = DescriptorEntry(
+                    file: file,
+                    offset: 0,
+                    isReadAllowed: true,
+                    isWriteAllowed: false,
+                    isAppend: false,
+                    isNonBlocking: isNonBlock,
+                    isPipeReadEnd: false,
+                    isPipeWriteEnd: false,
+                    path: path,
+                    isDirectory: true
+                )
+                return fd
+            }
+
+            if let existing = files[path] {
+                if isCreate, isExcl {
+                    lastErrno = 17  // EEXIST
+                    return -1
+                }
+                if isTrunc, isWriteOnly || isReadWrite {
+                    existing.data.removeAll(keepingCapacity: true)
+                    existing.mtimeNanos += 1_000_000
+                }
+                let fd = nextFd
+                nextFd += 1
+                descriptors[fd] = DescriptorEntry(
+                    file: existing,
+                    offset: isAppend ? Int64(existing.data.count) : 0,
+                    isReadAllowed: isReadOnly || isReadWrite,
+                    isWriteAllowed: isWriteOnly || isReadWrite,
+                    isAppend: isAppend,
+                    isNonBlocking: isNonBlock,
+                    isPipeReadEnd: false,
+                    isPipeWriteEnd: false,
+                    path: path,
+                    isDirectory: false
+                )
+                return fd
+            }
+            if !isCreate {
+                lastErrno = 2  // ENOENT
+                return -1
+            }
+            let newFile = VirtualFile(permissions: FS.Permissions(rawValue: mode))
+            files[path] = newFile
+            let fd = nextFd
+            nextFd += 1
+            descriptors[fd] = DescriptorEntry(
+                file: newFile,
+                offset: 0,
+                isReadAllowed: isReadOnly || isReadWrite,
+                isWriteAllowed: isWriteOnly || isReadWrite,
+                isAppend: isAppend,
+                isNonBlocking: isNonBlock,
+                isPipeReadEnd: false,
+                isPipeWriteEnd: false,
+                path: path,
+                isDirectory: false
+            )
+            return fd
+        }
+
+        public func openat(dirfd: CInt, path: String, flags: CInt, mode: UInt32) -> CInt {
+            lastErrno = 0
+            if path.hasPrefix("/") {
+                return open(path: path, flags: flags, mode: mode)
+            }
+            guard let dirEntry = descriptors[dirfd] else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            guard dirEntry.isDirectory else {
+                lastErrno = 20  // ENOTDIR
+                return -1
+            }
+            let basePath = dirEntry.path ?? ""
+            let resolved = basePath.hasSuffix("/") ? "\(basePath)\(path)" : "\(basePath)/\(path)"
+            return open(path: resolved, flags: flags, mode: mode)
+        }
+
+        public func close(fd: CInt) -> CInt {
+            if let sock = sockets.removeValue(forKey: fd) {
+                sock.isClosed = true
+                sock.isRxShutdown = true
+                sock.isTxShutdown = true
+                if let peerFd = sock.peerFd, let peer = sockets[peerFd] {
+                    peer.isRxShutdown = true
+                }
+                return 0
+            }
+            if reactors.removeValue(forKey: fd) != nil {
+                return 0
+            }
+            guard let entry = descriptors.removeValue(forKey: fd) else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            if entry.isPipeWriteEnd {
+                entry.file.isWriteClosed = true
+            }
+            return 0
+        }
+
+        public func read(fd: CInt, buf: UnsafeMutableRawPointer?, count: Int) -> Int {
+            readCount += 1
+            if let fault = faultNextReadErrno {
+                faultNextReadErrno = nil
+                lastErrno = fault
+                return -1
+            }
+            if let sock = sockets[fd] {
+                guard let buf, count >= 0 else {
+                    lastErrno = 9  // EBADF
+                    return -1
+                }
+                if sock.isClosed {
+                    lastErrno = 9
+                    return -1
+                }
+                let maxToRead = maxChunkSize.map { min(count, $0) } ?? count
+                if sock.rxBuffer.isEmpty {
+                    if sock.isRxShutdown || (sock.peerFd != nil && (sockets[sock.peerFd!]?.isClosed ?? true)) {
+                        return 0  // EOF
+                    }
+                    if sock.isNonBlocking {
+                        lastErrno = wouldBlockErrno
+                        return -1
+                    }
+                    return 0
+                }
+                let available = min(sock.rxBuffer.count, maxToRead)
+                sock.rxBuffer.withUnsafeBytes { raw in
+                    buf.copyMemory(from: raw.baseAddress!, byteCount: available)
+                }
+                sock.rxBuffer.removeFirst(available)
+                return available
+            }
+            guard let entry = descriptors[fd], let buf, count >= 0 else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            guard entry.isReadAllowed else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+
+            let maxToRead = maxChunkSize.map { min(count, $0) } ?? count
+
+            if entry.file.isPipe {
+                if entry.file.pipeBuffer.isEmpty {
+                    if entry.file.isWriteClosed {
+                        return 0  // EOF on pipe
+                    }
+                    if entry.isNonBlocking {
+                        lastErrno = wouldBlockErrno
+                        return -1
+                    }
+                    return 0
+                }
+                let available = min(entry.file.pipeBuffer.count, maxToRead)
+                entry.file.pipeBuffer.withUnsafeBytes { raw in
+                    buf.copyMemory(from: raw.baseAddress!, byteCount: available)
+                }
+                entry.file.pipeBuffer.removeFirst(available)
+                return available
+            }
+            let fileData = entry.file.data
+            let offset = Int(entry.offset)
+            if offset >= fileData.count {
+                return 0  // EOF
+            }
+            let available = min(fileData.count - offset, maxToRead)
+            fileData.withUnsafeBytes { raw in
+                buf.copyMemory(from: raw.baseAddress! + offset, byteCount: available)
+            }
+            descriptors[fd]?.offset += Int64(available)
+            return available
+        }
+
+        public func write(fd: CInt, buf: UnsafeRawPointer?, count: Int) -> Int {
+            writeCount += 1
+            if let fault = faultNextWriteErrno {
+                faultNextWriteErrno = nil
+                lastErrno = fault
+                return -1
+            }
+            if let sock = sockets[fd] {
+                guard let buf, count >= 0 else {
+                    lastErrno = 9  // EBADF
+                    return -1
+                }
+                if sock.isClosed {
+                    lastErrno = 9
+                    return -1
+                }
+                if sock.isTxShutdown {
+                    lastErrno = 32  // EPIPE
+                    return -1
+                }
+                guard let peerFd = sock.peerFd, let peer = sockets[peerFd], !peer.isClosed, !peer.isRxShutdown else {
+                    lastErrno = 32  // EPIPE
+                    return -1
+                }
+                if peer.rxBuffer.count >= peer.rxCapacity {
+                    if sock.isNonBlocking {
+                        lastErrno = wouldBlockErrno
+                        return -1
+                    }
+                }
+                let availableSpace = max(0, peer.rxCapacity - peer.rxBuffer.count)
+                if availableSpace == 0 {
+                    lastErrno = wouldBlockErrno
+                    return -1
+                }
+                let maxToWrite = maxChunkSize.map { min(count, $0) } ?? count
+                let toWrite = min(maxToWrite, availableSpace)
+                let byteBuf = UnsafeRawBufferPointer(start: buf, count: toWrite)
+                peer.rxBuffer.append(contentsOf: byteBuf)
+                return toWrite
+            }
+            guard let entry = descriptors[fd], let buf, count >= 0 else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            guard entry.isWriteAllowed else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+
+            let maxToWrite = maxChunkSize.map { min(count, $0) } ?? count
+
+            if entry.file.isPipe {
+                let typedBuf = buf.assumingMemoryBound(to: UInt8.self)
+                for i in 0..<maxToWrite {
+                    entry.file.pipeBuffer.append(typedBuf[i])
+                }
+                return maxToWrite
+            }
+            let typedBuf = buf.assumingMemoryBound(to: UInt8.self)
+            var offset = Int(entry.offset)
+            if entry.isAppend {
+                offset = entry.file.data.count
+            }
+
+            let requiredCapacity = offset + maxToWrite
+            if entry.file.data.count < requiredCapacity {
+                entry.file.data.append(
+                    contentsOf: repeatElement(0, count: requiredCapacity - entry.file.data.count))
+            }
+            for i in 0..<maxToWrite {
+                entry.file.data[offset + i] = typedBuf[i]
+            }
+            descriptors[fd]?.offset = Int64(offset + maxToWrite)
+            entry.file.mtimeNanos += 1_000_000
+            return maxToWrite
+        }
+
+        public func pread(fd: CInt, buf: UnsafeMutableRawPointer?, count: Int, offset: Int64) -> Int {
+            guard let entry = descriptors[fd], let buf, count >= 0, offset >= 0 else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            guard !entry.file.isPipe else {
+                lastErrno = 29  // ESPIPE
+                return -1
+            }
+            guard entry.isReadAllowed else {
+                lastErrno = 9
+                return -1
+            }
+            let off = Int(offset)
+            if off >= entry.file.data.count { return 0 }
+            let available = min(entry.file.data.count - off, count)
+            entry.file.data.withUnsafeBytes { raw in
+                buf.copyMemory(from: raw.baseAddress! + off, byteCount: available)
+            }
+            return available
+        }
+
+        public func pwrite(fd: CInt, buf: UnsafeRawPointer?, count: Int, offset: Int64) -> Int {
+            guard let entry = descriptors[fd], let buf, count >= 0, offset >= 0 else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            guard !entry.file.isPipe else {
+                lastErrno = 29  // ESPIPE
+                return -1
+            }
+            guard entry.isWriteAllowed else {
+                lastErrno = 9
+                return -1
+            }
+            let off = Int(offset)
+            let required = off + count
+            if entry.file.data.count < required {
+                entry.file.data.append(contentsOf: repeatElement(0, count: required - entry.file.data.count))
+            }
+            let typedBuf = buf.assumingMemoryBound(to: UInt8.self)
+            for i in 0..<count {
+                entry.file.data[off + i] = typedBuf[i]
+            }
+            entry.file.mtimeNanos += 1_000_000
+            return count
+        }
+
+        public func seek(fd: CInt, offset: Int64, whence: CInt) -> Int64 {
+            guard let entry = descriptors[fd] else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            if entry.file.isPipe {
+                lastErrno = 29  // ESPIPE
+                return -1
+            }
+            var newOffset: Int64 = 0
+            switch whence {
+            case 0:  // SEEK_SET
+                newOffset = offset
+            case 1:  // SEEK_CUR
+                newOffset = entry.offset + offset
+            case 2:  // SEEK_END
+                newOffset = Int64(entry.file.data.count) + offset
+            default:
+                lastErrno = 22  // EINVAL
+                return -1
+            }
+            if newOffset < 0 {
+                lastErrno = 22  // EINVAL
+                return -1
+            }
+            descriptors[fd]?.offset = newOffset
+            return newOffset
+        }
+
+        public func sync(fd: CInt) -> CInt {
+            guard descriptors[fd] != nil else {
+                lastErrno = 9
+                return -1
+            }
+            return 0
+        }
+
+        public func pipe(fds: UnsafeMutablePointer<CInt>?, flags: CInt) -> CInt {
+            guard let fds else {
+                lastErrno = 14  // EFAULT
+                return -1
+            }
+            let pipeFile = VirtualFile(isPipe: true)
+            let readFd = nextFd
+            let writeFd = nextFd + 1
+            nextFd += 2
+
+            let isNonBlock = (flags & 2) != 0
+            descriptors[readFd] = DescriptorEntry(
+                file: pipeFile,
+                offset: 0,
+                isReadAllowed: true,
+                isWriteAllowed: false,
+                isAppend: false,
+                isNonBlocking: isNonBlock,
+                isPipeReadEnd: true,
+                isPipeWriteEnd: false
+            )
+            descriptors[writeFd] = DescriptorEntry(
+                file: pipeFile,
+                offset: 0,
+                isReadAllowed: false,
+                isWriteAllowed: true,
+                isAppend: false,
+                isNonBlocking: isNonBlock,
+                isPipeReadEnd: false,
+                isPipeWriteEnd: true
+            )
+            fds[0] = readFd
+            fds[1] = writeFd
+            return 0
+        }
+
+        public func flock(fd: CInt, op: CInt) -> CInt {
+            guard let entry = descriptors[fd] else {
+                lastErrno = 9
+                return -1
+            }
+            let isUnlock = (op & 8) != 0
+            let isShared = (op & 1) != 0
+            let isExclusive = (op & 2) != 0
+            let isNonBlock = (op & 4) != 0
+
+            if isUnlock {
+                entry.file.isLocked = false
+                entry.file.lockOp = 0
+                return 0
+            }
+
+            if entry.file.isLocked {
+                if isNonBlock {
+                    lastErrno = wouldBlockErrno
+                    return -1
+                }
+            }
+
+            entry.file.isLocked = true
+            entry.file.lockOp = isShared ? 1 : (isExclusive ? 2 : 0)
+            return 0
+        }
+
+        public func stat(
+            fd: CInt,
+            size: UnsafeMutablePointer<UInt64>?,
+            mode: UnsafeMutablePointer<UInt32>?,
+            mtime: UnsafeMutablePointer<Int64>?
+        ) -> CInt {
+            guard let entry = descriptors[fd] else {
+                lastErrno = 9
+                return -1
+            }
+            size?.pointee = UInt64(entry.file.data.count)
+            var stMode: UInt32 = entry.file.permissions.rawValue
+            if entry.file.isPipe {
+                stMode |= 0o010000  // S_IFIFO
+            } else {
+                stMode |= 0o100000  // S_IFREG
+            }
+            mode?.pointee = stMode
+            mtime?.pointee = entry.file.mtimeNanos
+            return 0
+        }
+
+        public func truncate(fd: CInt, length: Int64) -> CInt {
+            guard let entry = descriptors[fd], length >= 0 else {
+                lastErrno = 9
+                return -1
+            }
+            if entry.file.isPipe {
+                lastErrno = 22
+                return -1
+            }
+            let len = Int(length)
+            if entry.file.data.count > len {
+                entry.file.data.removeSubrange(len..<entry.file.data.count)
+            } else if entry.file.data.count < len {
+                entry.file.data.append(contentsOf: repeatElement(0, count: len - entry.file.data.count))
+            }
+            entry.file.mtimeNanos += 1_000_000
+            return 0
+        }
+
+        public func duplicate(fd: CInt) -> CInt {
+            guard let entry = descriptors[fd] else {
+                lastErrno = 9
+                return -1
+            }
+            let newFd = nextFd
+            nextFd += 1
+            descriptors[newFd] = entry
+            return newFd
+        }
+
+        public func isNonBlocking(fd: CInt) -> CInt {
+            if let sock = sockets[fd] {
+                return sock.isNonBlocking ? 1 : 0
+            }
+            guard let entry = descriptors[fd] else {
+                lastErrno = 9
+                return -1
+            }
+            return entry.isNonBlocking ? 1 : 0
+        }
+
+        public func setNonBlocking(fd: CInt, enable: CInt) -> CInt {
+            if let sock = sockets[fd] {
+                sock.isNonBlocking = (enable != 0)
+                return 0
+            }
+            guard descriptors[fd] != nil else {
+                lastErrno = 9
+                return -1
+            }
+            descriptors[fd]?.isNonBlocking = (enable != 0)
+            return 0
+        }
+
+        public func writev(fd: CInt, iovs: UnsafeRawPointer?, count: CInt) -> Int {
+            guard let iovs, count > 0 else { return 0 }
+            let ptr = iovs.assumingMemoryBound(to: IOVec.self)
+            var totalWritten = 0
+            for i in 0..<Int(count) {
+                let vec = ptr[i]
+                guard let base = vec.base, vec.len > 0 else { continue }
+                let n = write(fd: fd, buf: base, count: vec.len)
+                if n < 0 { return totalWritten > 0 ? totalWritten : -1 }
+                totalWritten += n
+                if n < vec.len { break }
+            }
+            return totalWritten
+        }
+
+        public func readv(fd: CInt, iovs: UnsafeMutableRawPointer?, count: CInt) -> Int {
+            guard let iovs, count > 0 else { return 0 }
+            let ptr = iovs.assumingMemoryBound(to: IOVec.self)
+            var totalRead = 0
+            for i in 0..<Int(count) {
+                let vec = ptr[i]
+                guard let base = vec.base, vec.len > 0 else { continue }
+                let n = read(fd: fd, buf: base, count: vec.len)
+                if n < 0 { return totalRead > 0 ? totalRead : -1 }
+                totalRead += n
+                if n < vec.len { break }
+            }
+            return totalRead
+        }
+
+        public func unlink(path: String) -> CInt {
+            guard files.removeValue(forKey: path) != nil else {
+                lastErrno = 2  // ENOENT
+                return -1
+            }
+            return 0
+        }
+
+        public func rename(oldPath: String, newPath: String) -> CInt {
+            guard let file = files.removeValue(forKey: oldPath) else {
+                lastErrno = 2  // ENOENT
+                return -1
+            }
+            files[newPath] = file
+            return 0
+        }
+
+        // MARK: - Socket Operations
+
+        public func socket(domain: CInt, type: CInt, protocolNumber: CInt, nonblocking: CInt, cloexec: CInt) -> CInt {
+            let fd = nextFd
+            nextFd += 1
+            let sock = VirtualSocket(
+                domain: domain,
+                type: type,
+                protocolNumber: protocolNumber,
+                isNonBlocking: nonblocking != 0
+            )
+            sockets[fd] = sock
+            return fd
+        }
+
+        public func socketpair(
+            domain: CInt,
+            type: CInt,
+            protocolNumber: CInt,
+            nonblocking: CInt,
+            cloexec: CInt,
+            fds: UnsafeMutablePointer<CInt>?
+        ) -> CInt {
+            guard let fds else {
+                lastErrno = 14  // EFAULT
+                return -1
+            }
+            let fd1 = socket(
+                domain: domain, type: type, protocolNumber: protocolNumber, nonblocking: nonblocking, cloexec: cloexec)
+            let fd2 = socket(
+                domain: domain, type: type, protocolNumber: protocolNumber, nonblocking: nonblocking, cloexec: cloexec)
+            let s1 = sockets[fd1]!
+            let s2 = sockets[fd2]!
+            s1.isConnected = true
+            s1.peerFd = fd2
+            s2.isConnected = true
+            s2.peerFd = fd1
+            fds[0] = fd1
+            fds[1] = fd2
+            return 0
+        }
+
+        public func bind(fd: CInt, addr: UnsafeRawPointer?, addrlen: UInt32) -> CInt {
+            guard let sock = sockets[fd], let addr, addrlen > 0 else {
+                lastErrno = 9  // EBADF
+                return -1
+            }
+            let addrBytes = Array(UnsafeRawBufferPointer(start: addr, count: Int(addrlen)))
+            for (otherFd, otherSock) in sockets where otherFd != fd {
+                if otherSock.localAddress == addrBytes, otherSock.isListening || otherSock.isConnected {
+                    lastErrno = (platform == .darwin ? 48 : 98)  // EADDRINUSE
+                    return -1
+                }
+            }
+            sock.localAddress = addrBytes
+            return 0
+        }
+
+        public func listen(fd: CInt, backlog: CInt) -> CInt {
+            guard let sock = sockets[fd] else {
+                lastErrno = 9
+                return -1
+            }
+            sock.isListening = true
+            sock.backlog = max(1, Int(backlog))
+            return 0
+        }
+
+        public func accept(
+            fd: CInt,
+            addr: UnsafeMutableRawPointer?,
+            addrlen: UnsafeMutablePointer<UInt32>?,
+            nonblocking: CInt,
+            cloexec: CInt
+        ) -> CInt {
+            guard let listener = sockets[fd], listener.isListening else {
+                lastErrno = 22  // EINVAL
+                return -1
+            }
+            if let fault = listener.faultNextAcceptErrno {
+                listener.faultNextAcceptErrno = nil
+                lastErrno = fault
+                return -1
+            }
+            if listener.pendingConnections.isEmpty {
+                lastErrno = wouldBlockErrno
+                return -1
+            }
+            let clientFd = listener.pendingConnections.removeFirst()
+            guard let clientSock = sockets[clientFd] else {
+                lastErrno = wouldBlockErrno
+                return -1
+            }
+            if nonblocking != 0 {
+                clientSock.isNonBlocking = true
+            }
+            if let addr, let addrlen {
+                let copyCount = min(Int(addrlen.pointee), clientSock.peerAddress.count)
+                if copyCount > 0 {
+                    clientSock.peerAddress.withUnsafeBytes { raw in
+                        addr.copyMemory(from: raw.baseAddress!, byteCount: copyCount)
+                    }
+                }
+                addrlen.pointee = UInt32(clientSock.peerAddress.count)
+            }
+            return clientFd
+        }
+
+        public func connect(fd: CInt, addr: UnsafeRawPointer?, addrlen: UInt32) -> CInt {
+            guard let sock = sockets[fd], let addr, addrlen > 0 else {
+                lastErrno = 9
+                return -1
+            }
+            if let fault = sock.faultNextConnectErrno {
+                sock.faultNextConnectErrno = nil
+                lastErrno = fault
+                return -1
+            }
+            let targetAddr = Array(UnsafeRawBufferPointer(start: addr, count: Int(addrlen)))
+            var foundListener: (CInt, VirtualSocket)?
+            for (lFd, lSock) in sockets where lSock.isListening && lSock.localAddress == targetAddr {
+                foundListener = (lFd, lSock)
+                break
+            }
+            guard let (_, listener) = foundListener else {
+                lastErrno = (platform == .darwin ? 61 : 111)  // ECONNREFUSED
+                return -1
+            }
+            if listener.pendingConnections.count >= listener.backlog {
+                lastErrno = (platform == .darwin ? 61 : 111)  // ECONNREFUSED (queue full)
+                return -1
+            }
+            let serverFd = nextFd
+            nextFd += 1
+            let serverSock = VirtualSocket(
+                domain: sock.domain,
+                type: sock.type,
+                protocolNumber: sock.protocolNumber,
+                isNonBlocking: false
+            )
+            serverSock.isConnected = true
+            serverSock.peerFd = fd
+            serverSock.localAddress = targetAddr
+            serverSock.peerAddress = sock.localAddress
+
+            sock.isConnected = true
+            sock.peerFd = serverFd
+            sock.peerAddress = targetAddr
+
+            sockets[serverFd] = serverSock
+            listener.pendingConnections.append(serverFd)
+            return 0
+        }
+
+        public func shutdown(fd: CInt, how: CInt) -> CInt {
+            guard let sock = sockets[fd] else {
+                lastErrno = 9
+                return -1
+            }
+            if how == 0 || how == 2 {
+                sock.isRxShutdown = true
+            }
+            if how == 1 || how == 2 {
+                sock.isTxShutdown = true
+                if let peerFd = sock.peerFd, let peer = sockets[peerFd] {
+                    peer.isRxShutdown = true
+                }
+            }
+            return 0
+        }
+
+        public func getsockname(fd: CInt, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
+            -> CInt {
+            guard let sock = sockets[fd], let addr, let addrlen else {
+                lastErrno = 9
+                return -1
+            }
+            let copyCount = min(Int(addrlen.pointee), sock.localAddress.count)
+            if copyCount > 0 {
+                sock.localAddress.withUnsafeBytes { raw in
+                    addr.copyMemory(from: raw.baseAddress!, byteCount: copyCount)
+                }
+            }
+            addrlen.pointee = UInt32(sock.localAddress.count)
+            return 0
+        }
+
+        public func getpeername(fd: CInt, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
+            -> CInt {
+            guard let sock = sockets[fd], let addr, let addrlen else {
+                lastErrno = 9
+                return -1
+            }
+            guard sock.isConnected else {
+                lastErrno = (platform == .darwin ? 57 : 107)  // ENOTCONN
+                return -1
+            }
+            let copyCount = min(Int(addrlen.pointee), sock.peerAddress.count)
+            if copyCount > 0 {
+                sock.peerAddress.withUnsafeBytes { raw in
+                    addr.copyMemory(from: raw.baseAddress!, byteCount: copyCount)
+                }
+            }
+            addrlen.pointee = UInt32(sock.peerAddress.count)
+            return 0
+        }
+
+        public func setsockopt(fd: CInt, level: CInt, optname: CInt, optval: UnsafeRawPointer?, optlen: UInt32) -> CInt {
+            guard sockets[fd] != nil else {
+                lastErrno = 9
+                return -1
+            }
+            return 0
+        }
+
+        public func getsockopt(
+            fd: CInt, level: CInt, optname: CInt, optval: UnsafeMutableRawPointer?,
+            optlen: UnsafeMutablePointer<UInt32>?
+        ) -> CInt {
+            guard let sock = sockets[fd] else {
+                lastErrno = 9
+                return -1
+            }
+            let expectedLevel: CInt = platform == .darwin ? 0xFFFF : 1
+            let expectedErrorOpt: CInt = platform == .darwin ? 0x1007 : 4
+            if level != expectedLevel {
+                lastErrno = 92  // ENOPROTOOPT
+                return -1
+            }
+            if optname == expectedErrorOpt {
+                if let optval, let optlen, optlen.pointee >= 4 {
+                    let errVal: CInt = sock.faultNextConnectErrno ?? 0
+                    sock.faultNextConnectErrno = nil
+                    UnsafeMutableRawPointer(optval).storeBytes(of: errVal, as: CInt.self)
+                    optlen.pointee = 4
+                    return 0
+                }
+            }
+            return 0
+        }
+
+        // MARK: - Reactor Operations
+
+        public func reactorCreate(cloexec: CInt) -> CInt {
+            let fd = nextFd
+            nextFd += 1
+            reactors[fd] = VirtualReactor()
+            return fd
+        }
+
+        public func reactorCtl(reactorFd: CInt, op: CInt, targetFd: CInt, interests: UInt32, token: UInt64) -> CInt {
+            guard let reactor = reactors[reactorFd] else {
+                lastErrno = 9
+                return -1
+            }
+            if platform == .linux {
+                if op == 1 /* ADD */ {
+                    if reactor.interests[targetFd] != nil {
+                        lastErrno = 17  // EEXIST
+                        return -1
+                    }
+                } else if op == 2 /* MOD */ {
+                    if reactor.interests[targetFd] == nil {
+                        lastErrno = 2  // ENOENT
+                        return -1
+                    }
+                }
+            }
+            if op == 3 /* DEL */ {
+                reactor.interests.removeValue(forKey: targetFd)
+                return 0
+            }
+            reactor.interests[targetFd] = VirtualReactor.Interest(
+                targetFd: targetFd, events: interests, token: token, isDisarmed: false
+            )
+            return 0
+        }
+
+        public func reactorPoll(reactorFd: CInt, events: UnsafeMutableRawPointer?, maxEvents: CInt, timeoutNanos: Int64)
+            -> CInt {
+            guard let reactor = reactors[reactorFd], let events, maxEvents > 0 else {
+                lastErrno = 9
+                return -1
+            }
+            let eventsPtr = events.assumingMemoryBound(to: VirtualReactor.Event.self)
+            var triggered = 0
+
+            for (targetFd, interest) in reactor.interests {
+                if interest.isDisarmed { continue }
+                if triggered >= Int(maxEvents) { break }
+                var flags: UInt32 = 0
+                if let sock = sockets[targetFd] {
+                    if (interest.events & 1) != 0 {
+                        if sock.isListening {
+                            if !sock.pendingConnections.isEmpty {
+                                flags |= 1
+                            }
+                        } else if !sock.rxBuffer.isEmpty || sock.isRxShutdown
+                            || (sock.peerFd != nil && (sockets[sock.peerFd!]?.isClosed ?? true)) {
+                            flags |= 1
+                        }
+                    }
+                    if (interest.events & 2) != 0 {
+                        if sock.isConnected, !sock.isTxShutdown {
+                            if let peerFd = sock.peerFd, let peer = sockets[peerFd] {
+                                if peer.rxBuffer.count < peer.rxCapacity {
+                                    flags |= 2
+                                }
+                            }
+                        }
+                    }
+                    if sock.isClosed || (sock.isRxShutdown && sock.isTxShutdown) {
+                        flags |= 4  // hangup
+                    }
+                } else if let desc = descriptors[targetFd] {
+                    if (interest.events & 1) != 0 {
+                        if desc.isPipeReadEnd {
+                            if !desc.file.pipeBuffer.isEmpty || desc.file.isWriteClosed {
+                                flags |= 1
+                            }
+                        } else {
+                            flags |= 1
+                        }
+                    }
+                    if (interest.events & 2) != 0 {
+                        if desc.isPipeWriteEnd {
+                            if desc.file.pipeBuffer.count < 65_536 {
+                                flags |= 2
+                            }
+                        } else {
+                            flags |= 2
+                        }
+                    }
+                }
+
+                if flags != 0 {
+                    eventsPtr[triggered] = VirtualReactor.Event(token: interest.token, flags: flags, error: 0)
+                    triggered += 1
+                    if (interest.events & 8) != 0 {  // ONESHOT
+                        reactor.interests[targetFd]?.isDisarmed = true
+                    }
+                }
+            }
+            return CInt(triggered)
+        }
+
+        // MARK: - Backend Generation
+
+        public func makeBackend() -> IO.Backend {
+            let ctx = Unmanaged.passUnretained(self).toOpaque()
+            return IO.Backend(
+                open: vOpen,
+                close: vClose,
+                read: vRead,
+                write: vWrite,
+                pread: vPRead,
+                pwrite: vPWrite,
+                seek: vSeek,
+                sync: vSync,
+                pipe: vPipe,
+                flock: vFlock,
+                stat: vStat,
+                truncate: vTruncate,
+                duplicate: vDuplicate,
+                isNonBlocking: vIsNonBlocking,
+                setNonBlocking: vSetNonBlocking,
+                writev: vWritev,
+                readv: vReadv,
+                openat: vOpenAt,
+                unlink: vUnlink,
+                rename: vRename,
+                getErrno: vGetErrno,
+                socket: vSocket,
+                socketpair: vSocketPair,
+                bind: vBind,
+                listen: vListen,
+                accept: vAccept,
+                connect: vConnect,
+                shutdown: vShutdown,
+                getsockname: vGetSockName,
+                getpeername: vGetPeerName,
+                setsockopt: vSetSockOpt,
+                getsockopt: vGetSockOpt,
+                reactorCreate: vReactorCreate,
+                reactorCtl: vReactorCtl,
+                reactorPoll: vReactorPoll,
+                platform: platform == .darwin ? .darwin : .linux,
+                context: ctx
+            )
+        }
+    }
+
+    // MARK: - Global C Hook Forwarders
+
+    private func vSelf(_ ctx: UnsafeMutableRawPointer?) -> VirtualIO {
+        Unmanaged<VirtualIO>.fromOpaque(ctx!).takeUnretainedValue()
+    }
+
+    private func vOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: CInt, mode: UInt32) -> CInt {
+        guard let path else { return -1 }
+        return vSelf(ctx).open(path: String(cString: path), flags: flags, mode: mode)
+    }
+
+    private func vOpenAt(
+        ctx: UnsafeMutableRawPointer?, dirfd: CInt, path: UnsafePointer<CChar>?, flags: CInt, mode: UInt32
+    )
+        -> CInt {
+        guard let path else { return -1 }
+        return vSelf(ctx).openat(dirfd: dirfd, path: String(cString: path), flags: flags, mode: mode)
+    }
+
+    private func vClose(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        vSelf(ctx).close(fd: fd)
+    }
+
+    private func vRead(ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeMutableRawPointer?, count: Int) -> Int {
+        vSelf(ctx).read(fd: fd, buf: buf, count: count)
+    }
+
+    private func vWrite(ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeRawPointer?, count: Int) -> Int {
+        vSelf(ctx).write(fd: fd, buf: buf, count: count)
+    }
+
+    private func vPRead(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeMutableRawPointer?, count: Int, offset: Int64
+    )
+        -> Int {
+        vSelf(ctx).pread(fd: fd, buf: buf, count: count, offset: offset)
+    }
+
+    private func vPWrite(ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeRawPointer?, count: Int, offset: Int64)
+        -> Int {
+        vSelf(ctx).pwrite(fd: fd, buf: buf, count: count, offset: offset)
+    }
+
+    private func vSeek(ctx: UnsafeMutableRawPointer?, fd: CInt, offset: Int64, whence: CInt) -> Int64 {
+        vSelf(ctx).seek(fd: fd, offset: offset, whence: whence)
+    }
+
+    private func vSync(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        vSelf(ctx).sync(fd: fd)
+    }
+
+    private func vPipe(ctx: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<CInt>?, flags: CInt) -> CInt {
+        vSelf(ctx).pipe(fds: fds, flags: flags)
+    }
+
+    private func vFlock(ctx: UnsafeMutableRawPointer?, fd: CInt, op: CInt) -> CInt {
+        vSelf(ctx).flock(fd: fd, op: op)
+    }
+
+    private func vStat(
+        ctx: UnsafeMutableRawPointer?,
+        fd: CInt,
+        size: UnsafeMutablePointer<UInt64>?,
+        mode: UnsafeMutablePointer<UInt32>?,
+        mtime: UnsafeMutablePointer<Int64>?
+    ) -> CInt {
+        vSelf(ctx).stat(fd: fd, size: size, mode: mode, mtime: mtime)
+    }
+
+    private func vTruncate(ctx: UnsafeMutableRawPointer?, fd: CInt, length: Int64) -> CInt {
+        vSelf(ctx).truncate(fd: fd, length: length)
+    }
+
+    private func vDuplicate(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        vSelf(ctx).duplicate(fd: fd)
+    }
+
+    private func vIsNonBlocking(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        vSelf(ctx).isNonBlocking(fd: fd)
+    }
+
+    private func vSetNonBlocking(ctx: UnsafeMutableRawPointer?, fd: CInt, enable: CInt) -> CInt {
+        vSelf(ctx).setNonBlocking(fd: fd, enable: enable)
+    }
+
+    private func vWritev(ctx: UnsafeMutableRawPointer?, fd: CInt, iovs: UnsafeRawPointer?, count: CInt) -> Int {
+        vSelf(ctx).writev(fd: fd, iovs: iovs, count: count)
+    }
+
+    private func vReadv(ctx: UnsafeMutableRawPointer?, fd: CInt, iovs: UnsafeMutableRawPointer?, count: CInt) -> Int {
+        vSelf(ctx).readv(fd: fd, iovs: iovs, count: count)
+    }
+
+    private func vGetErrno(ctx: UnsafeMutableRawPointer?) -> Int32 {
+        vSelf(ctx).lastErrno
+    }
+
+    private func vUnlink(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> CInt {
+        guard let path else { return -1 }
+        return vSelf(ctx).unlink(path: String(cString: path))
+    }
+
+    private func vRename(ctx: UnsafeMutableRawPointer?, oldPath: UnsafePointer<CChar>?, newPath: UnsafePointer<CChar>?)
+        -> CInt {
+        guard let oldPath, let newPath else { return -1 }
+        return vSelf(ctx).rename(oldPath: String(cString: oldPath), newPath: String(cString: newPath))
+    }
+
+    private func vSocket(
+        ctx: UnsafeMutableRawPointer?, domain: CInt, type: CInt, protocol: CInt, nonblocking: CInt, cloexec: CInt
+    ) -> CInt {
+        vSelf(ctx).socket(
+            domain: domain, type: type, protocolNumber: `protocol`, nonblocking: nonblocking, cloexec: cloexec)
+    }
+
+    private func vSocketPair(
+        ctx: UnsafeMutableRawPointer?, domain: CInt, type: CInt, protocol: CInt, nonblocking: CInt, cloexec: CInt,
+        fds: UnsafeMutablePointer<CInt>?
+    ) -> CInt {
+        vSelf(ctx).socketpair(
+            domain: domain, type: type, protocolNumber: `protocol`, nonblocking: nonblocking, cloexec: cloexec, fds: fds
+        )
+    }
+
+    private func vBind(ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeRawPointer?, addrlen: UInt32) -> CInt {
+        vSelf(ctx).bind(fd: fd, addr: addr, addrlen: addrlen)
+    }
+
+    private func vListen(ctx: UnsafeMutableRawPointer?, fd: CInt, backlog: CInt) -> CInt {
+        vSelf(ctx).listen(fd: fd, backlog: backlog)
+    }
+
+    private func vAccept(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?,
+        nonblocking: CInt, cloexec: CInt
+    ) -> CInt {
+        vSelf(ctx).accept(fd: fd, addr: addr, addrlen: addrlen, nonblocking: nonblocking, cloexec: cloexec)
+    }
+
+    private func vConnect(ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeRawPointer?, addrlen: UInt32) -> CInt {
+        vSelf(ctx).connect(fd: fd, addr: addr, addrlen: addrlen)
+    }
+
+    private func vShutdown(ctx: UnsafeMutableRawPointer?, fd: CInt, how: CInt) -> CInt {
+        vSelf(ctx).shutdown(fd: fd, how: how)
+    }
+
+    private func vGetSockName(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        vSelf(ctx).getsockname(fd: fd, addr: addr, addrlen: addrlen)
+    }
+
+    private func vGetPeerName(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        vSelf(ctx).getpeername(fd: fd, addr: addr, addrlen: addrlen)
+    }
+
+    private func vSetSockOpt(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, level: CInt, optname: CInt, optval: UnsafeRawPointer?, optlen: UInt32
+    ) -> CInt {
+        vSelf(ctx).setsockopt(fd: fd, level: level, optname: optname, optval: optval, optlen: optlen)
+    }
+
+    private func vGetSockOpt(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, level: CInt, optname: CInt, optval: UnsafeMutableRawPointer?,
+        optlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        vSelf(ctx).getsockopt(fd: fd, level: level, optname: optname, optval: optval, optlen: optlen)
+    }
+
+    private func vReactorCreate(ctx: UnsafeMutableRawPointer?, cloexec: CInt) -> CInt {
+        vSelf(ctx).reactorCreate(cloexec: cloexec)
+    }
+
+    private func vReactorCtl(
+        ctx: UnsafeMutableRawPointer?, reactorFd: CInt, op: CInt, targetFd: CInt, interests: UInt32, token: UInt64
+    ) -> CInt {
+        vSelf(ctx).reactorCtl(reactorFd: reactorFd, op: op, targetFd: targetFd, interests: interests, token: token)
+    }
+
+    private func vReactorPoll(
+        ctx: UnsafeMutableRawPointer?, reactorFd: CInt, events: UnsafeMutableRawPointer?, maxEvents: CInt,
+        timeoutNanos: Int64
+    ) -> CInt {
+        vSelf(ctx).reactorPoll(reactorFd: reactorFd, events: events, maxEvents: maxEvents, timeoutNanos: timeoutNanos)
+    }
+
+    // MARK: - Composable MockBackend
+
+    /// A lightweight, composable mock backend enabling single-hook or multi-hook overrides with Swift closures.
+    ///
+    /// Wraps any base `IO.Backend` (defaults to `.host`) and intercepts only the closures
+    /// provided, delegating all unconfigured operations directly to the base backend.
+    public final class MockBackend: @unchecked Sendable {
+        public enum FallbackMode: Sendable, Equatable {
+            case delegateToBase
+            case strictPanic
+        }
+
+        public var base: IO.Backend
+        public var fallbackMode: FallbackMode
+        public var lastErrno: Int32 = 0
+
+        public var onOpen: ((String, CInt, UInt32) -> CInt)?
+        public var onOpenat: ((CInt, String, CInt, UInt32) -> CInt)?
+        public var onClose: ((CInt) -> CInt)?
+        public var onRead: ((CInt, UnsafeMutableRawPointer?, Int) -> Int)?
+        public var onWrite: ((CInt, UnsafeRawPointer?, Int) -> Int)?
+        public var onPread: ((CInt, UnsafeMutableRawPointer?, Int, Int64) -> Int)?
+        public var onPwrite: ((CInt, UnsafeRawPointer?, Int, Int64) -> Int)?
+        public var onSeek: ((CInt, Int64, CInt) -> Int64)?
+        public var onSync: ((CInt) -> CInt)?
+        public var onPipe: ((UnsafeMutablePointer<CInt>?, CInt) -> CInt)?
+        public var onFlock: ((CInt, CInt) -> CInt)?
+        public var onStat:
+            (
+                (CInt, UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<Int64>?) ->
+                    CInt
+            )?
+        public var onTruncate: ((CInt, Int64) -> CInt)?
+        public var onDuplicate: ((CInt) -> CInt)?
+        public var onIsNonBlocking: ((CInt) -> CInt)?
+        public var onSetNonBlocking: ((CInt, CInt) -> CInt)?
+        public var onWritev: ((CInt, UnsafeRawPointer?, CInt) -> Int)?
+        public var onReadv: ((CInt, UnsafeMutableRawPointer?, CInt) -> Int)?
+        public var onUnlink: ((String) -> CInt)?
+        public var onRename: ((String, String) -> CInt)?
+        public var onSocket: ((CInt, CInt, CInt, CInt, CInt) -> CInt)?
+        public var onSocketpair: ((CInt, CInt, CInt, CInt, CInt, UnsafeMutablePointer<CInt>?) -> CInt)?
+        public var onBind: ((CInt, UnsafeRawPointer?, UInt32) -> CInt)?
+        public var onListen: ((CInt, CInt) -> CInt)?
+        public var onAccept: ((CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?, CInt, CInt) -> CInt)?
+        public var onConnect: ((CInt, UnsafeRawPointer?, UInt32) -> CInt)?
+        public var onShutdown: ((CInt, CInt) -> CInt)?
+        public var onGetsockname: ((CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt)?
+        public var onGetpeername: ((CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt)?
+        public var onSetsockopt: ((CInt, CInt, CInt, UnsafeRawPointer?, UInt32) -> CInt)?
+        public var onGetsockopt: ((CInt, CInt, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt)?
+        public var onReactorCreate: ((CInt) -> CInt)?
+        public var onReactorCtl: ((CInt, CInt, CInt, UInt32, UInt64) -> CInt)?
+        public var onReactorPoll: ((CInt, UnsafeMutableRawPointer?, CInt, Int64) -> CInt)?
+
+        public init(base: IO.Backend = .host, fallbackMode: FallbackMode = .delegateToBase) {
+            self.base = base
+            self.fallbackMode = fallbackMode
+        }
+
+        public static func strict() -> MockBackend {
+            MockBackend(fallbackMode: .strictPanic)
+        }
+
+        public func makeBackend() -> IO.Backend {
+            let ctx = Unmanaged.passUnretained(self).toOpaque()
+            let interceptAll = fallbackMode == .strictPanic
+            return base.overriding(
+                open: (onOpen != nil || interceptAll) ? mbOpen : nil,
+                close: (onClose != nil || interceptAll) ? mbClose : nil,
+                read: (onRead != nil || interceptAll) ? mbRead : nil,
+                write: (onWrite != nil || interceptAll) ? mbWrite : nil,
+                pread: (onPread != nil || interceptAll) ? mbPread : nil,
+                pwrite: (onPwrite != nil || interceptAll) ? mbPwrite : nil,
+                seek: (onSeek != nil || interceptAll) ? mbSeek : nil,
+                sync: (onSync != nil || interceptAll) ? mbSync : nil,
+                pipe: (onPipe != nil || interceptAll) ? mbPipe : nil,
+                flock: (onFlock != nil || interceptAll) ? mbFlock : nil,
+                stat: (onStat != nil || interceptAll) ? mbStat : nil,
+                truncate: (onTruncate != nil || interceptAll) ? mbTruncate : nil,
+                duplicate: (onDuplicate != nil || interceptAll) ? mbDuplicate : nil,
+                isNonBlocking: (onIsNonBlocking != nil || interceptAll) ? mbIsNonBlocking : nil,
+                setNonBlocking: (onSetNonBlocking != nil || interceptAll) ? mbSetNonBlocking : nil,
+                writev: (onWritev != nil || interceptAll) ? mbWritev : nil,
+                readv: (onReadv != nil || interceptAll) ? mbReadv : nil,
+                openat: (onOpenat != nil || interceptAll) ? mbOpenat : nil,
+                unlink: (onUnlink != nil || interceptAll) ? mbUnlink : nil,
+                rename: (onRename != nil || interceptAll) ? mbRename : nil,
+                getErrno: mbGetErrno,
+                socket: (onSocket != nil || interceptAll) ? mbSocket : nil,
+                socketpair: (onSocketpair != nil || interceptAll) ? mbSocketpair : nil,
+                bind: (onBind != nil || interceptAll) ? mbBind : nil,
+                listen: (onListen != nil || interceptAll) ? mbListen : nil,
+                accept: (onAccept != nil || interceptAll) ? mbAccept : nil,
+                connect: (onConnect != nil || interceptAll) ? mbConnect : nil,
+                shutdown: (onShutdown != nil || interceptAll) ? mbShutdown : nil,
+                getsockname: (onGetsockname != nil || interceptAll) ? mbGetsockname : nil,
+                getpeername: (onGetpeername != nil || interceptAll) ? mbGetpeername : nil,
+                setsockopt: (onSetsockopt != nil || interceptAll) ? mbSetsockopt : nil,
+                getsockopt: (onGetsockopt != nil || interceptAll) ? mbGetSockOpt : nil,
+                reactorCreate: (onReactorCreate != nil || interceptAll) ? mbReactorCreate : nil,
+                reactorCtl: (onReactorCtl != nil || interceptAll) ? mbReactorCtl : nil,
+                reactorPoll: (onReactorPoll != nil || interceptAll) ? mbReactorPoll : nil,
+                context: ctx
+            )
+        }
+    }
+
+    private func mbSelf(_ ctx: UnsafeMutableRawPointer?) -> MockBackend {
+        Unmanaged<MockBackend>.fromOpaque(ctx!).takeUnretainedValue()
+    }
+
+    private func mbOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: CInt, mode: UInt32) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onOpen = mb.onOpen {
+            guard let path else { return -1 }
+            return onOpen(String(cString: path), flags, mode)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'open' in strict mode")
+        }
+        return mb.base.open(path, flags, mode)
+    }
+
+    private func mbOpenat(
+        ctx: UnsafeMutableRawPointer?, dirfd: CInt, path: UnsafePointer<CChar>?, flags: CInt, mode: UInt32
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onOpenat = mb.onOpenat {
+            guard let path else { return -1 }
+            return onOpenat(dirfd, String(cString: path), flags, mode)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'openat' in strict mode")
+        }
+        return mb.base.openat(dirfd, path, flags, mode)
+    }
+
+    private func mbClose(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onClose = mb.onClose {
+            return onClose(fd)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'close' in strict mode")
+        }
+        return mb.base.close(fd)
+    }
+
+    private func mbRead(ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeMutableRawPointer?, count: Int) -> Int {
+        let mb = mbSelf(ctx)
+        if let onRead = mb.onRead {
+            return onRead(fd, buf, count)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'read' in strict mode")
+        }
+        return mb.base.read(fd, buf, count)
+    }
+
+    private func mbWrite(ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeRawPointer?, count: Int) -> Int {
+        let mb = mbSelf(ctx)
+        if let onWrite = mb.onWrite {
+            return onWrite(fd, buf, count)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'write' in strict mode")
+        }
+        return mb.base.write(fd, buf, count)
+    }
+
+    private func mbPread(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeMutableRawPointer?, count: Int, offset: Int64
+    ) -> Int {
+        let mb = mbSelf(ctx)
+        if let onPread = mb.onPread {
+            return onPread(fd, buf, count, offset)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'pread' in strict mode")
+        }
+        return mb.base.pread(fd, buf, count, offset)
+    }
+
+    private func mbPwrite(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeRawPointer?, count: Int, offset: Int64
+    ) -> Int {
+        let mb = mbSelf(ctx)
+        if let onPwrite = mb.onPwrite {
+            return onPwrite(fd, buf, count, offset)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'pwrite' in strict mode")
+        }
+        return mb.base.pwrite(fd, buf, count, offset)
+    }
+
+    private func mbSeek(ctx: UnsafeMutableRawPointer?, fd: CInt, offset: Int64, whence: CInt) -> Int64 {
+        let mb = mbSelf(ctx)
+        if let onSeek = mb.onSeek {
+            return onSeek(fd, offset, whence)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'seek' in strict mode")
+        }
+        return mb.base.seek(fd, offset, whence)
+    }
+
+    private func mbSync(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onSync = mb.onSync {
+            return onSync(fd)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'sync' in strict mode")
+        }
+        return mb.base.sync(fd)
+    }
+
+    private func mbPipe(ctx: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<CInt>?, flags: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onPipe = mb.onPipe {
+            return onPipe(fds, flags)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'pipe' in strict mode")
+        }
+        return mb.base.pipe(fds, flags)
+    }
+
+    private func mbFlock(ctx: UnsafeMutableRawPointer?, fd: CInt, op: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onFlock = mb.onFlock {
+            return onFlock(fd, op)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'flock' in strict mode")
+        }
+        return mb.base.flock(fd, op)
+    }
+
+    private func mbStat(
+        ctx: UnsafeMutableRawPointer?,
+        fd: CInt,
+        size: UnsafeMutablePointer<UInt64>?,
+        mode: UnsafeMutablePointer<UInt32>?,
+        mtime: UnsafeMutablePointer<Int64>?
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onStat = mb.onStat {
+            return onStat(fd, size, mode, mtime)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'stat' in strict mode")
+        }
+        return mb.base.stat(fd, size, mode, mtime)
+    }
+
+    private func mbTruncate(ctx: UnsafeMutableRawPointer?, fd: CInt, length: Int64) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onTruncate = mb.onTruncate {
+            return onTruncate(fd, length)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'truncate' in strict mode")
+        }
+        return mb.base.truncate(fd, length)
+    }
+
+    private func mbDuplicate(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onDuplicate = mb.onDuplicate {
+            return onDuplicate(fd)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'duplicate' in strict mode")
+        }
+        return mb.base.duplicate(fd)
+    }
+
+    private func mbIsNonBlocking(ctx: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onIsNonBlocking = mb.onIsNonBlocking {
+            return onIsNonBlocking(fd)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'isNonBlocking' in strict mode")
+        }
+        return mb.base.isNonBlocking(fd)
+    }
+
+    private func mbSetNonBlocking(ctx: UnsafeMutableRawPointer?, fd: CInt, enable: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onSetNonBlocking = mb.onSetNonBlocking {
+            return onSetNonBlocking(fd, enable)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'setNonBlocking' in strict mode")
+        }
+        return mb.base.setNonBlocking(fd, enable)
+    }
+
+    private func mbWritev(ctx: UnsafeMutableRawPointer?, fd: CInt, iovs: UnsafeRawPointer?, count: CInt) -> Int {
+        let mb = mbSelf(ctx)
+        if let onWritev = mb.onWritev {
+            return onWritev(fd, iovs, count)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'writev' in strict mode")
+        }
+        return mb.base.writev(fd, iovs, count)
+    }
+
+    private func mbReadv(ctx: UnsafeMutableRawPointer?, fd: CInt, iovs: UnsafeMutableRawPointer?, count: CInt) -> Int {
+        let mb = mbSelf(ctx)
+        if let onReadv = mb.onReadv {
+            return onReadv(fd, iovs, count)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'readv' in strict mode")
+        }
+        return mb.base.readv(fd, iovs, count)
+    }
+
+    private func mbUnlink(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onUnlink = mb.onUnlink {
+            guard let path else { return -1 }
+            return onUnlink(String(cString: path))
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'unlink' in strict mode")
+        }
+        return mb.base.unlink(path)
+    }
+
+    private func mbRename(
+        ctx: UnsafeMutableRawPointer?, oldPath: UnsafePointer<CChar>?, newPath: UnsafePointer<CChar>?
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onRename = mb.onRename {
+            guard let oldPath, let newPath else { return -1 }
+            return onRename(String(cString: oldPath), String(cString: newPath))
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'rename' in strict mode")
+        }
+        return mb.base.rename(oldPath, newPath)
+    }
+
+    private func mbGetErrno(ctx: UnsafeMutableRawPointer?) -> Int32 {
+        let mb = mbSelf(ctx)
+        if mb.lastErrno != 0 {
+            return mb.lastErrno
+        }
+        return mb.base.getErrno()
+    }
+
+    private func mbSocket(
+        ctx: UnsafeMutableRawPointer?, domain: CInt, type: CInt, protocolNumber: CInt, nonblocking: CInt, cloexec: CInt
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onSocket = mb.onSocket {
+            return onSocket(domain, type, protocolNumber, nonblocking, cloexec)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'socket' in strict mode")
+        }
+        return mb.base.socket(domain, type, protocolNumber, nonblocking, cloexec)
+    }
+
+    private func mbSocketpair(
+        ctx: UnsafeMutableRawPointer?, domain: CInt, type: CInt, protocolNumber: CInt, nonblocking: CInt,
+        cloexec: CInt, fds: UnsafeMutablePointer<CInt>?
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onSocketpair = mb.onSocketpair {
+            return onSocketpair(domain, type, protocolNumber, nonblocking, cloexec, fds)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'socketpair' in strict mode")
+        }
+        return mb.base.socketpair(domain, type, protocolNumber, nonblocking, cloexec, fds)
+    }
+
+    private func mbBind(ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeRawPointer?, addrlen: UInt32) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onBind = mb.onBind {
+            return onBind(fd, addr, addrlen)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'bind' in strict mode")
+        }
+        return mb.base.bind(fd, addr, addrlen)
+    }
+
+    private func mbListen(ctx: UnsafeMutableRawPointer?, fd: CInt, backlog: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onListen = mb.onListen {
+            return onListen(fd, backlog)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'listen' in strict mode")
+        }
+        return mb.base.listen(fd, backlog)
+    }
+
+    private func mbAccept(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeMutableRawPointer?,
+        addrlen: UnsafeMutablePointer<UInt32>?, nonblocking: CInt, cloexec: CInt
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onAccept = mb.onAccept {
+            return onAccept(fd, addr, addrlen, nonblocking, cloexec)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'accept' in strict mode")
+        }
+        return mb.base.accept(fd, addr, addrlen, nonblocking, cloexec)
+    }
+
+    private func mbConnect(ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeRawPointer?, addrlen: UInt32) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onConnect = mb.onConnect {
+            return onConnect(fd, addr, addrlen)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'connect' in strict mode")
+        }
+        return mb.base.connect(fd, addr, addrlen)
+    }
+
+    private func mbShutdown(ctx: UnsafeMutableRawPointer?, fd: CInt, how: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onShutdown = mb.onShutdown {
+            return onShutdown(fd, how)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'shutdown' in strict mode")
+        }
+        return mb.base.shutdown(fd, how)
+    }
+
+    private func mbGetsockname(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeMutableRawPointer?,
+        addrlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onGetsockname = mb.onGetsockname {
+            return onGetsockname(fd, addr, addrlen)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'getsockname' in strict mode")
+        }
+        return mb.base.getsockname(fd, addr, addrlen)
+    }
+
+    private func mbGetpeername(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, addr: UnsafeMutableRawPointer?,
+        addrlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onGetpeername = mb.onGetpeername {
+            return onGetpeername(fd, addr, addrlen)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'getpeername' in strict mode")
+        }
+        return mb.base.getpeername(fd, addr, addrlen)
+    }
+
+    private func mbSetsockopt(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, level: CInt, optname: CInt, optval: UnsafeRawPointer?, optlen: UInt32
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onSetsockopt = mb.onSetsockopt {
+            return onSetsockopt(fd, level, optname, optval, optlen)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'setsockopt' in strict mode")
+        }
+        return mb.base.setsockopt(fd, level, optname, optval, optlen)
+    }
+
+    private func mbGetSockOpt(
+        ctx: UnsafeMutableRawPointer?, fd: CInt, level: CInt, optname: CInt, optval: UnsafeMutableRawPointer?,
+        optlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onGetsockopt = mb.onGetsockopt {
+            return onGetsockopt(fd, level, optname, optval, optlen)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'getsockopt' in strict mode")
+        }
+        return mb.base.getsockopt(fd, level, optname, optval, optlen)
+    }
+
+    private func mbReactorCreate(ctx: UnsafeMutableRawPointer?, cloexec: CInt) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onReactorCreate = mb.onReactorCreate {
+            return onReactorCreate(cloexec)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'reactorCreate' in strict mode")
+        }
+        return mb.base.reactorCreate(cloexec)
+    }
+
+    private func mbReactorCtl(
+        ctx: UnsafeMutableRawPointer?, reactorFd: CInt, op: CInt, targetFd: CInt, interests: UInt32, token: UInt64
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onReactorCtl = mb.onReactorCtl {
+            return onReactorCtl(reactorFd, op, targetFd, interests, token)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'reactorCtl' in strict mode")
+        }
+        return mb.base.reactorCtl(reactorFd, op, targetFd, interests, token)
+    }
+
+    private func mbReactorPoll(
+        ctx: UnsafeMutableRawPointer?, reactorFd: CInt, events: UnsafeMutableRawPointer?, maxEvents: CInt,
+        timeoutNanos: Int64
+    ) -> CInt {
+        let mb = mbSelf(ctx)
+        if let onReactorPoll = mb.onReactorPoll {
+            return onReactorPoll(reactorFd, events, maxEvents, timeoutNanos)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'reactorPoll' in strict mode")
+        }
+        return mb.base.reactorPoll(reactorFd, events, maxEvents, timeoutNanos)
+    }
+
+    extension IO {
+        public typealias Virtual = VirtualIO
+        public typealias VirtualBackend = VirtualIO
+        public typealias Mock = MockBackend
+    }
+
+#endif
