@@ -151,6 +151,17 @@
 
                     guard count > 0 else { continue }
 
+                    var shouldDrainWake = false
+                    for i in 0..<Int(count) {
+                        if events[i].token == Self.wakeToken {
+                            shouldDrainWake = true
+                            break
+                        }
+                    }
+                    if shouldDrainWake {
+                        drainWakePipe()
+                    }
+
                     var readyWakers: [UnsafeContinuation<Void, any Swift.Error>] = []
                     readyWakers.reserveCapacity(Int(count) * 2)
 
@@ -159,7 +170,6 @@
                             let ev = events[i]
 
                             if ev.token == Self.wakeToken {
-                                drainWakePipe()
                                 continue
                             }
 

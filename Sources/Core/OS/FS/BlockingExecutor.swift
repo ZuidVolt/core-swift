@@ -20,6 +20,7 @@
                 var isRunning: Bool = true
                 var mutex = pthread_mutex_t()
                 var cond = pthread_cond_t()
+                var unownedExecutor: UnownedTaskExecutor?
 
                 init() {
                     pthread_mutex_init(&mutex, nil)
@@ -39,6 +40,7 @@
                 let ctx = Context()
                 self.context = ctx
                 self.threadCount = threads
+                ctx.unownedExecutor = UnownedTaskExecutor(ordinary: self)
 
                 for _ in 0..<threads {
                     let unmanagedCtx = Unmanaged.passRetained(ctx).toOpaque()
@@ -80,7 +82,7 @@
             }
 
             private static func workerLoop(_ ctx: Context) {
-                let executor = shared.asUnownedTaskExecutor()
+                guard let executor = ctx.unownedExecutor else { return }
                 while true {
                     var jobToRun: UnownedJob?
 

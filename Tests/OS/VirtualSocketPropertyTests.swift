@@ -1,6 +1,6 @@
 // Tests/OS/VirtualSocketPropertyTests.swift
 //
-// Generative property-based testing and cross-platform verification for IO.Socket and IO.Reactor.
+// Generative property-based testing and cross-platform verification for Net.Socket and IO.Reactor.
 // Simulates Darwin (kqueue) and Linux (epoll) network stacks entirely in-memory using VirtualIO.
 
 import Core
@@ -24,7 +24,7 @@ struct VirtualSocketPropertyTests {
             let vIO = VirtualIO(platform: platform)
             try FS.File.withBackend(vIO.makeBackend()) {
                 // 1. wouldBlock parity on empty non-blocking read
-                let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+                let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
                 var readBuf = [UInt8](repeating: 0, count: 16)
                 let readRes = readBuf.withMutableByteSpan { span in
                     pair.first.pollRead(into: &span)
@@ -38,9 +38,9 @@ struct VirtualSocketPropertyTests {
                 #expect(vIO.lastErrno == (platform == .darwin ? 35 : 11))
 
                 // 2. addressInUse parity on duplicate bind
-                let s1 = try IO.Socket.make(domain: .ipv4, type: .stream)
-                let s2 = try IO.Socket.make(domain: .ipv4, type: .stream)
-                let addr = IO.Socket.Address.loopbackIPv4(port: 8080)
+                let s1 = try Net.Socket.make(domain: .ipv4, type: .stream)
+                let s2 = try Net.Socket.make(domain: .ipv4, type: .stream)
+                let addr = Net.Address.loopbackIPv4(port: 8080)
                 try s1.bind(to: addr)
                 try s1.listen(backlog: 10)
 
@@ -54,8 +54,8 @@ struct VirtualSocketPropertyTests {
                 #expect(vIO.lastErrno == (platform == .darwin ? 48 : 98))
 
                 // 3. connectionRefused parity when connecting to nonexistent listener
-                let s3 = try IO.Socket.make(domain: .ipv4, type: .stream)
-                let unlistenedAddr = IO.Socket.Address.loopbackIPv4(port: 9999)
+                let s3 = try Net.Socket.make(domain: .ipv4, type: .stream)
+                let unlistenedAddr = Net.Address.loopbackIPv4(port: 9999)
                 var connErr: IO.Error?
                 do throws(IO.Error) {
                     _ = try s3.tryConnect(to: unlistenedAddr)
@@ -79,7 +79,7 @@ struct VirtualSocketPropertyTests {
                 let vIO = VirtualIO(platform: platform)
                 do {
                     try FS.File.withBackend(vIO.makeBackend()) {
-                        let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+                        let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
                         guard !bytes.isEmpty else { return }
 
                         // Transmit bytes in randomized slices
@@ -134,7 +134,7 @@ struct VirtualSocketPropertyTests {
         for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
             let vIO = VirtualIO(platform: platform)
             try FS.File.withBackend(vIO.makeBackend()) {
-                let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+                let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
                 let payloadA: [UInt8] = Array(0..<128)
                 let payloadB: [UInt8] = Array((0..<128).reversed())
 
@@ -186,7 +186,7 @@ struct VirtualSocketPropertyTests {
     func testBackpressureFlowControl() throws {
         let vIO = VirtualIO.darwin()
         try FS.File.withBackend(vIO.makeBackend()) {
-            let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+            let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
 
             // Constrain receiver buffer capacity to 64 bytes
             if let sock2 = vIO.sockets[pair.second.rawFd] {
@@ -228,7 +228,7 @@ struct VirtualSocketPropertyTests {
     func testShutdownAndBrokenPipe() throws {
         let vIO = VirtualIO.linux()
         try FS.File.withBackend(vIO.makeBackend()) {
-            let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+            let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
 
             // Shutdown write on first socket
             try pair.first.shutdown(how: .write)
@@ -260,14 +260,14 @@ struct VirtualSocketPropertyTests {
     func testConnectionStormAndBacklog() throws {
         let vIO = VirtualIO.darwin()
         try FS.File.withBackend(vIO.makeBackend()) {
-            let listener = try IO.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
-            let addr = IO.Socket.Address.loopbackIPv4(port: 7000)
+            let listener = try Net.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
+            let addr = Net.Address.loopbackIPv4(port: 7000)
             try listener.bind(to: addr)
             try listener.listen(backlog: 3)
 
-            let c0 = try IO.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
-            let c1 = try IO.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
-            let c2 = try IO.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
+            let c0 = try Net.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
+            let c1 = try Net.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
+            let c2 = try Net.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
             guard case .ready = try c0.tryConnect(to: addr),
                 case .ready = try c1.tryConnect(to: addr),
                 case .ready = try c2.tryConnect(to: addr)
@@ -277,7 +277,7 @@ struct VirtualSocketPropertyTests {
             }
 
             // 4th client is rejected with connectionRefused because backlog is full
-            let rejected = try IO.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
+            let rejected = try Net.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
             var rejErr: IO.Error?
             do throws(IO.Error) {
                 _ = try rejected.tryConnect(to: addr)
@@ -313,7 +313,7 @@ struct VirtualSocketPropertyTests {
         let vIO = VirtualIO.linux()
         try FS.File.withBackend(vIO.makeBackend()) {
             let reactor = try IO.Reactor.make()
-            let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+            let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
 
             // Register pair.second with one-shot read interest
             try reactor.register(pair.second, interests: [.read, .oneShot], token: 42)
@@ -355,7 +355,7 @@ struct VirtualSocketPropertyTests {
             bytes.withUnsafeBytes { raw in
                 guard let base = raw.baseAddress else { return }
                 // Parse address - must never crash or read out of bounds
-                _ = IO.Socket.Address.fromSockAddr(base, length: UInt32(bytes.count))
+                _ = Net.Address.fromSockAddr(base, length: UInt32(bytes.count))
             }
         }
     }
@@ -365,27 +365,27 @@ struct VirtualSocketPropertyTests {
     @Test("IPv4 and Unix domain address serialization roundtrip identity")
     func testAddressSerializationRoundtrip() throws {
         // 1. IPv4 loopback roundtrip
-        let ipv4 = IO.Socket.Address.loopbackIPv4(port: 8080)
+        let ipv4 = Net.Address.loopbackIPv4(port: 8080)
         ipv4.withSockAddr { ptr, len in
-            let parsed = IO.Socket.Address.fromSockAddr(ptr, length: len)
+            let parsed = Net.Address.fromSockAddr(ptr, length: len)
             #expect(parsed == ipv4)
         }
 
         // 2. IPv4 arbitrary address roundtrip
-        let customIPv4 = IO.Socket.Address.ipv4(address: 0xC0A8_0101, port: 443)  // 192.168.1.1:443
+        let customIPv4 = Net.Address.ipv4(address: 0xC0A8_0101, port: 443)  // 192.168.1.1:443
         customIPv4.withSockAddr { ptr, len in
-            let parsed = IO.Socket.Address.fromSockAddr(ptr, length: len)
+            let parsed = Net.Address.fromSockAddr(ptr, length: len)
             #expect(parsed == customIPv4)
         }
 
         // 3. Unix domain address roundtrip
         let pathStr = "/tmp/test.sock"
-        guard let unixAddr = IO.Socket.Address.unix(pathStr) else {
+        guard let unixAddr = Net.Address.unix(pathStr) else {
             Issue.record("Failed to create unix address")
             return
         }
         unixAddr.withSockAddr { ptr, len in
-            let parsed = IO.Socket.Address.fromSockAddr(ptr, length: len)
+            let parsed = Net.Address.fromSockAddr(ptr, length: len)
             #expect(parsed == unixAddr)
         }
     }
@@ -395,7 +395,7 @@ struct VirtualSocketPropertyTests {
     #if !Embedded
         @Test("Async socket streaming with optimistic fast-path and ReactorDriver TaskExecutor")
         func testAsyncSocketReadWrite() async throws {
-            let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+            let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
             let testPayload: [UInt8] = [1, 2, 3, 4, 5, 6, 7, 8]
 
             // 1. Optimistic inline write
@@ -427,18 +427,18 @@ struct VirtualSocketPropertyTests {
                 #endif
             }
 
-            guard let addr = IO.Socket.Address.unix(sockPath) else {
+            guard let addr = Net.Address.unix(sockPath) else {
                 Issue.record("Failed to create unix address")
                 return
             }
 
-            let listener = try IO.Socket.make(domain: .unix, type: .stream, nonBlocking: true)
+            let listener = try Net.Socket.make(domain: .unix, type: .stream, nonBlocking: true)
             try listener.bind(to: addr)
             try listener.listen(backlog: 5)
 
             // Spawn client task in background
             let clientTask = Task {
-                let client = try IO.Socket.make(domain: .unix, type: .stream, nonBlocking: true)
+                let client = try Net.Socket.make(domain: .unix, type: .stream, nonBlocking: true)
                 try await client.connect(to: addr)
                 return client.rawFd
             }
@@ -519,8 +519,8 @@ struct VirtualSocketPropertyTests {
                 return -1
             }
             try FS.File.withBackend(darwinMock.makeBackend()) {
-                let sock = try IO.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
-                let addr = IO.Socket.Address.loopbackIPv4(port: 8080)
+                let sock = try Net.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
+                let addr = Net.Address.loopbackIPv4(port: 8080)
                 let res = try sock.tryConnect(to: addr)
                 #expect(res.isWouldBlock)
             }
@@ -537,7 +537,7 @@ struct VirtualSocketPropertyTests {
                 return -1
             }
             try FS.File.withBackend(errorMock.makeBackend()) {
-                let sock = try IO.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
+                let sock = try Net.Socket.make(domain: .ipv4, type: .stream, nonBlocking: true)
                 var caughtErr: IO.Error?
                 do throws(IO.Error) {
                     _ = try sock.checkConnectResult()
@@ -552,7 +552,7 @@ struct VirtualSocketPropertyTests {
 
         @Test("Concurrent full-duplex reader and writer tasks with ReactorDriver")
         func testFullDuplexReactorConcurrency() async throws {
-            let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+            let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
             let fd1 = pair.first.rawFd
             let fd2 = pair.second.rawFd
 
@@ -560,7 +560,7 @@ struct VirtualSocketPropertyTests {
             let chunkSize = 64
 
             async let writer1: Void = Task {
-                var sock1 = IO.Socket(raw: fd1)
+                var sock1 = Net.Socket(raw: fd1)
                 defer { _ = sock1.release() }
                 for i in 0..<chunkCount {
                     let payload = [UInt8](repeating: UInt8(i & 0xFF), count: chunkSize)
@@ -569,7 +569,7 @@ struct VirtualSocketPropertyTests {
             }.value
 
             async let reader2: Void = Task {
-                var sock2 = IO.Socket(raw: fd2)
+                var sock2 = Net.Socket(raw: fd2)
                 defer { _ = sock2.release() }
                 var totalRead = 0
                 var readBuf = [UInt8](repeating: 0, count: chunkSize)
@@ -590,7 +590,7 @@ struct VirtualSocketPropertyTests {
             let linuxIO = VirtualIO.linux()
             try FS.File.withBackend(linuxIO.makeBackend()) {
                 let rFd = linuxIO.reactorCreate(cloexec: 1)
-                let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+                let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
                 let fd = pair.first.rawFd
 
                 for _ in 0..<20 {
@@ -622,26 +622,29 @@ struct VirtualSocketPropertyTests {
                 for i in 0..<length {
                     pathStr.append(Character(UnicodeScalar(97 + (i % 26))!))
                 }
-                if pathStr.utf8.count > 104 { continue }
-
-                guard let addr = IO.Socket.Address.unix(pathStr) else {
-                    Issue.record("Failed to create Address for length \(length)")
-                    continue
-                }
 
                 for platform in [IO.Platform.darwin, .linux] {
+                    let limit = (platform == .darwin ? 103 : 107)
+                    if pathStr.utf8.count > limit { continue }
+
+                    guard let addr = Net.Address.unix(pathStr) else {
+                        Issue.record("Failed to create Address for length \(length)")
+                        continue
+                    }
+
                     let mockBackend = IO.Backend.host.overriding(platform: platform)
                     FS.File.withBackend(mockBackend) {
                         addr.withSockAddr { ptr, addrLen in
                             let raw = ptr
                             let pathCount = pathStr.utf8.count
-                            let expectedLen = UInt32(min(2 + pathCount + 1, 108))
+                            let maxLen = (platform == .darwin ? 106 : 110)
+                            let expectedLen = UInt32(min(2 + pathCount + 1, maxLen))
                             #expect(addrLen == expectedLen)
 
                             let terminatorByte = raw.load(fromByteOffset: 2 + pathCount, as: UInt8.self)
                             #expect(terminatorByte == 0)
 
-                            guard let parsed = IO.Socket.Address.fromSockAddr(ptr, length: addrLen) else {
+                            guard let parsed = Net.Address.fromSockAddr(ptr, length: addrLen) else {
                                 Issue.record("Failed to parse back fromSockAddr for platform \(platform)")
                                 return
                             }
@@ -666,11 +669,11 @@ struct VirtualSocketPropertyTests {
 
         @Test("TcpListener and TcpStream typed zero-cost wrappers operation")
         func testTypedTcpWrappers() async throws {
-            let listener = try IO.TcpListener.bind(to: .loopbackIPv4(port: 0))
+            let listener = try Net.TcpListener.bind(to: .loopbackIPv4(port: 0))
             let boundAddr = try listener.localAddress()
 
             async let clientTask: Int = {
-                let client = try await IO.TcpStream.connect(to: boundAddr)
+                let client = try await Net.TcpStream.connect(to: boundAddr)
                 let sendBuf = [UInt8]([1, 2, 3, 4, 5, 6, 7, 8])
                 return try await client.write(from: sendBuf)
             }()
@@ -691,7 +694,7 @@ struct VirtualSocketPropertyTests {
 
         @Test("UnixListener and UnixStream typed wrappers pair and transfer")
         func testTypedUnixWrappers() throws {
-            let pair = try IO.UnixStream.makePair()
+            let pair = try Net.UnixStream.makePair()
             let testData = [UInt8]([42, 43, 44, 45])
             let written = try testData.withByteSpan { span in
                 try pair.first.tryWrite(from: span)
@@ -704,6 +707,154 @@ struct VirtualSocketPropertyTests {
             }
             #expect(readRes == .ready(4))
             #expect(readBuf == testData)
+        }
+
+        // MARK: - 11. Net Namespace & Tailscale IPv6 Address Parity
+
+        @Test("Net.TcpListener and Net.TcpStream IPv6 bind, connect and TCP_NODELAY")
+        func testNetNamespaceIPv6AndTcpNoDelay() async throws {
+            let listener = try Net.TcpListener.bind(to: .loopbackIPv6(port: 0))
+            let boundAddr = try listener.localAddress()
+
+            async let clientTask: Int = {
+                let client = try await Net.TcpStream.connect(to: boundAddr)
+                try client.setTcpNoDelay(true)
+                let sendBuf = [UInt8]([10, 20, 30, 40])
+                return try await client.write(from: sendBuf)
+            }()
+
+            let serverStream = try await listener.accept()
+            let written = try await clientTask
+            #expect(written == 4)
+
+            var recvBuf = [UInt8](repeating: 0, count: 4)
+            var span = MutableByteSpan(MutableSpan(_unsafeStart: &recvBuf, count: 4))
+            let readBytes = try await serverStream.read(into: &span)
+            #expect(readBytes == 4)
+            #expect(recvBuf == [10, 20, 30, 40])
+        }
+
+        // MARK: - 12. Unaligned IPv6 Sockaddr Parsing Fuzz
+
+        @Test("Unaligned IPv6 sockaddr parsing does not crash and preserves address")
+        func testUnalignedIPv6SockaddrParsing() throws {
+            var octets = InlineArray<16, UInt8>(repeating: 0)
+            octets[0] = 0xFD
+            octets[1] = 0x7A
+            octets[2] = 0x11
+            octets[3] = 0x5C
+            octets[4] = 0xA1
+            octets[5] = 0xE0
+            octets[15] = 1
+            let v6Addr = Net.Address.ipv6(
+                octets: octets,
+                port: 8080,
+                flowInfo: 0x1234_5678,
+                scopeId: 0x9ABC_DEF0
+            )
+
+            // Test across byte alignments 0, 1, 2, 3
+            for alignmentOffset in 0...3 {
+                var buffer = [UInt8](repeating: 0, count: 128)
+                v6Addr.withSockAddr { srcPtr, srcLen in
+                    buffer.withUnsafeMutableBytes { dstBuf in
+                        let dstBase = dstBuf.baseAddress!.advanced(by: alignmentOffset)
+                        dstBase.copyMemory(from: srcPtr, byteCount: Int(srcLen))
+
+                        let parsed = Net.Address.fromSockAddr(
+                            UnsafeRawPointer(dstBase),
+                            length: srcLen
+                        )
+                        #expect(parsed != nil)
+                        #expect(parsed == v6Addr)
+                    }
+                }
+            }
+        }
+
+        // MARK: - 13. Platform-Accurate Unix Path Bounds
+
+        @Test("Unix domain path bounds and null-termination for Darwin and Linux")
+        func testUnixDomainPathBounds() throws {
+            let storage = InlineArray<108, UInt8>(repeating: UInt8(ascii: "a"))
+            let addr = Net.Address.unix(storage, length: 108)
+
+            for platform in [IO.Platform.darwin, .linux] {
+                let mockBackend = IO.Backend.host.overriding(platform: platform)
+                FS.File.withBackend(mockBackend) {
+                    addr.withSockAddr { ptr, addrLen in
+                        let maxLen: UInt32 = (platform == .darwin ? 106 : 110)
+                        #expect(addrLen <= maxLen)
+
+                        let terminatorByte = ptr.load(fromByteOffset: Int(addrLen - 1), as: UInt8.self)
+                        #expect(terminatorByte == 0)
+
+                        let parsed = Net.Address.fromSockAddr(ptr, length: addrLen)
+                        #expect(parsed != nil)
+                    }
+                }
+            }
+        }
+
+        // MARK: - 14. AsyncLineSequence Single-Iteration & Zero-Leak Lifetime
+
+        @Test("AsyncLineSequence drop closes fd and second iteration throws busy")
+        func testAsyncLineSequenceLifecycle() async throws {
+            // 1. Drop without iteration closes fd cleanly
+            let mock = MockBackend(base: .host)
+            var closedRawFd: CInt = -1
+            mock.onClose = { fd in
+                closedRawFd = fd
+                return 0
+            }
+            try FS.File.withBackend(mock.makeBackend()) {
+                let pipe1 = try IO.Pipe.make()
+                let rawReadFd = pipe1.readEnd.release()
+                do {
+                    _ = IO.AsyncLineSequence(owningFd: rawReadFd, backend: mock.makeBackend())
+                }
+                #expect(closedRawFd == rawReadFd)
+            }
+
+            // 2. Second iterator throws .busy
+            let pipe2 = try IO.Pipe.make()
+            let rawReadFd2 = pipe2.readEnd.release()
+            let seq = IO.AsyncLineSequence(owningFd: rawReadFd2, backend: .host)
+            let it1 = seq.makeAsyncIterator()
+            let it2 = seq.makeAsyncIterator()
+
+            var thrownError: IO.Error?
+            do throws(IO.Error) {
+                _ = try await it2.next()
+            } catch {
+                thrownError = error
+            }
+            #expect(thrownError == .busy)
+            _ = it1
+        }
+
+        // MARK: - 15. Socket Options & Consuming Close
+
+        @Test("SO_REUSEADDR, TCP_NODELAY and explicit consuming close()")
+        func testSocketOptionsAndClose() throws {
+            let mock = MockBackend(base: .host)
+            var closedFd: CInt = -1
+            mock.onClose = { fd in
+                closedFd = fd
+                return 0
+            }
+
+            try FS.File.withBackend(mock.makeBackend()) {
+                let socket = try Net.Socket.make(domain: .ipv4, type: .stream)
+                let fd = socket.rawFd
+                #expect(fd >= 0)
+
+                try socket.setReuseAddress(true)
+                try socket.setTcpNoDelay(true)
+                try socket.close()
+
+                #expect(closedFd == fd)
+            }
         }
     #endif
 }
