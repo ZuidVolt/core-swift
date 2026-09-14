@@ -1294,6 +1294,126 @@ struct FileDescriptorTests {
         )
         #expect(backend.platform == IO.Platform.current)
     }
+
+    #if !Embedded
+    @Test("Thread-safe FS.File.defaultBackend concurrent access under Mutex")
+    func testThreadSafeDefaultBackend() async {
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<16 {
+                group.addTask {
+                    let b = FS.File.defaultBackend
+                    _ = b.platform
+                }
+            }
+        }
+    }
+
+    @Test("Async non-blocking IO.Pipe streaming with ReactorDriver")
+    func testAsyncPipeStreaming() async throws {
+        let pipe = try IO.Pipe.make(nonBlocking: true)
+        let payload: [UInt8] = Array(0..<128).map { UInt8($0) }
+
+        let producer = Task {
+            try await pipe.write(from: payload)
+        }
+
+        var received: [UInt8] = [UInt8](repeating: 0, count: 128)
+        let bytesRead = try await pipe.read(into: &received)
+        #expect(bytesRead == 128)
+        #expect(received == payload)
+
+        _ = try await producer.value
+    }
+
+    @Test("Async non-blocking FS.File readAsync and writeAsync on pipe descriptors")
+    func testAsyncFileStreamingOnPipe() async throws {
+        let pipe = try IO.Pipe.make(nonBlocking: true)
+        let testData: [UInt8] = [10, 20, 30, 40, 50, 60, 70, 80]
+
+        let writerTask = Task {
+            try await pipe.writeEnd.writeAsync(from: testData)
+        }
+
+        var readBuffer = [UInt8](repeating: 0, count: 8)
+        let n = try await pipe.readEnd.readAsync(into: &readBuffer)
+        #expect(n == 8)
+        #expect(readBuffer == testData)
+
+        _ = try await writerTask.value
+    }
+
+    @Test("AsyncLineSequence streaming lines across non-blocking IO.Pipe")
+    func testAsyncLineSequenceOnPipe() async throws {
+        let pipe = try IO.Pipe.make(nonBlocking: true)
+        let linesToSend = [
+            "Hello, World!",
+            "Fast zero-allocation systems runtime",
+            "Third line with trailing newline",
+            "Final unterminated line"
+        ]
+        let rawPayload = linesToSend.joined(separator: "\n")
+        let payloadBytes = Array(rawPayload.utf8)
+
+        // Write all lines and close writeEnd to signal EOF
+        _ = try await pipe.write(from: payloadBytes)
+        try pipe.writeEnd.close()
+
+        var receivedLines: [String] = []
+        for try await line in pipe.readEnd.lines() {
+            receivedLines.append(line)
+        }
+
+        #expect(receivedLines == linesToSend)
+    }
+
+    @Test("AsyncLineSequence streaming lines across non-blocking IO.Socket pair with CRLF")
+    func testAsyncLineSequenceOnSocket() async throws {
+        let pair = try IO.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+        let messages = [
+            "GET /index.html HTTP/1.1",
+            "Host: localhost",
+            "Connection: close"
+        ]
+        let wireData = Array(messages.joined(separator: "\r\n").utf8)
+
+        // Send all messages and half-close write direction
+        _ = try await pair.first.write(from: wireData)
+        try pair.first.shutdown(how: .write)
+
+        var received: [String] = []
+        for try await line in pair.second.lines() {
+            received.append(line)
+        }
+
+        #expect(received == messages)
+    }
+
+    @Test("FS.withBlockingIO executes file operations on dedicated worker pool")
+    func testWithBlockingIO() async throws {
+        let path = tempPath()
+        defer { cleanup(path) }
+
+        let writtenCount = try await FS.withBlockingIO {
+            let file = try FS.File.open(
+                path: path,
+                flags: [.create, .writeOnly, .truncate],
+                permissions: .defaultFile
+            )
+            let testPayload: [UInt8] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+            try file.writeAll(from: testPayload)
+            return testPayload.count
+        }
+        #expect(writtenCount == 10)
+
+        let readBytes = try await FS.withBlockingIO {
+            let file = try FS.File.open(path: path, flags: .readOnly)
+            var buffer = [UInt8](repeating: 0, count: 10)
+            try file.readExact(into: &buffer)
+            return buffer
+        }
+        #expect(readBytes == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    }
+    #endif
 }
 
 // File-scope state and C-convention hooks for deterministic mock testing

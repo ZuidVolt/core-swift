@@ -58,16 +58,39 @@ public typealias UnlinkHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePo
 public typealias RenameHook =
     @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> CInt
 public typealias GetErrnoHook = @convention(c) (UnsafeMutableRawPointer?) -> Int32
+public typealias SocketHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, CInt, CInt) -> CInt
+public typealias SocketPairHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, CInt, CInt, UnsafeMutablePointer<CInt>?) -> CInt
+public typealias BindHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, UInt32) -> CInt
+public typealias ListenHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt) -> CInt
+public typealias AcceptHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?, CInt, CInt)
+    -> CInt
+public typealias ConnectHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, UInt32) -> CInt
+public typealias ShutdownHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt) -> CInt
+public typealias GetSockNameHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt
+public typealias GetPeerNameHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt
+public typealias SetSockOptHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, UnsafeRawPointer?, UInt32) -> CInt
+public typealias GetSockOptHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?)
+    -> CInt
+public typealias ReactorCreateHook = @convention(c) (UnsafeMutableRawPointer?, CInt) -> CInt
+public typealias ReactorCtlHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, UInt32, UInt64) -> CInt
+public typealias ReactorPollHook =
+    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, CInt, Int64) -> CInt
 
 /// Portable vector descriptor matching POSIX `struct iovec` memory layout (16 bytes on 64-bit platforms).
 @usableFromInline
 @frozen
-internal struct IOVec: BitwiseCopyable, @unchecked Sendable {
-    @usableFromInline var base: UnsafeMutableRawPointer?
-    @usableFromInline var len: Int
+package struct IOVec: BitwiseCopyable, @unchecked Sendable {
+    @usableFromInline package var base: UnsafeMutableRawPointer?
+    @usableFromInline package var len: Int
 
     @inlinable
-    init(base: UnsafeMutableRawPointer?, len: Int) {
+    package init(base: UnsafeMutableRawPointer?, len: Int) {
         self.base = base
         self.len = len
     }
@@ -102,8 +125,28 @@ extension IO {
         public var unlinkHook: UnlinkHook
         public var renameHook: RenameHook
         public var getErrnoHook: GetErrnoHook
+        public var socketHook: SocketHook
+        public var socketPairHook: SocketPairHook
+        public var bindHook: BindHook
+        public var listenHook: ListenHook
+        public var acceptHook: AcceptHook
+        public var connectHook: ConnectHook
+        public var shutdownHook: ShutdownHook
+        public var getSockNameHook: GetSockNameHook
+        public var getPeerNameHook: GetPeerNameHook
+        public var setSockOptHook: SetSockOptHook
+        public var getSockOptHook: GetSockOptHook
+        public var reactorCreateHook: ReactorCreateHook
+        public var reactorCtlHook: ReactorCtlHook
+        public var reactorPollHook: ReactorPollHook
         public var platform: Platform
         public var context: UnsafeMutableRawPointer?
+
+        #if !Embedded
+            public static var host: Self {
+                FS.File.defaultBackend
+            }
+        #endif
 
         @inlinable
         public init(
@@ -128,6 +171,20 @@ extension IO {
             unlink: UnlinkHook? = nil,
             rename: RenameHook? = nil,
             getErrno: GetErrnoHook? = nil,
+            socket: SocketHook? = nil,
+            socketpair: SocketPairHook? = nil,
+            bind: BindHook? = nil,
+            listen: ListenHook? = nil,
+            accept: AcceptHook? = nil,
+            connect: ConnectHook? = nil,
+            shutdown: ShutdownHook? = nil,
+            getsockname: GetSockNameHook? = nil,
+            getpeername: GetPeerNameHook? = nil,
+            setsockopt: SetSockOptHook? = nil,
+            getsockopt: GetSockOptHook? = nil,
+            reactorCreate: ReactorCreateHook? = nil,
+            reactorCtl: ReactorCtlHook? = nil,
+            reactorPoll: ReactorPollHook? = nil,
             platform: Platform = .current,
             context: UnsafeMutableRawPointer? = nil
         ) {
@@ -153,14 +210,123 @@ extension IO {
                 self.unlinkHook = unlink ?? hostUnlink
                 self.renameHook = rename ?? hostRename
                 self.getErrnoHook = getErrno ?? hostGetErrno
+                self.socketHook = socket ?? hostSocket
+                self.socketPairHook = socketpair ?? hostSocketPair
+                self.bindHook = bind ?? hostBind
+                self.listenHook = listen ?? hostListen
+                self.acceptHook = accept ?? hostAccept
+                self.connectHook = connect ?? hostConnect
+                self.shutdownHook = shutdown ?? hostShutdown
+                self.getSockNameHook = getsockname ?? hostGetSockName
+                self.getPeerNameHook = getpeername ?? hostGetPeerName
+                self.setSockOptHook = setsockopt ?? hostSetSockOpt
+                self.getSockOptHook = getsockopt ?? hostGetSockOpt
+                self.reactorCreateHook = reactorCreate ?? hostReactorCreate
+                self.reactorCtlHook = reactorCtl ?? hostReactorCtl
+                self.reactorPollHook = reactorPoll ?? hostReactorPoll
             #else
                 self.openatHook = openat ?? unconfiguredOpenAt
                 self.unlinkHook = unlink ?? unconfiguredUnlink
                 self.renameHook = rename ?? unconfiguredRename
                 self.getErrnoHook = getErrno ?? unconfiguredGetErrno
+                self.socketHook = socket ?? unconfiguredSocket
+                self.socketPairHook = socketpair ?? unconfiguredSocketPair
+                self.bindHook = bind ?? unconfiguredBind
+                self.listenHook = listen ?? unconfiguredListen
+                self.acceptHook = accept ?? unconfiguredAccept
+                self.connectHook = connect ?? unconfiguredConnect
+                self.shutdownHook = shutdown ?? unconfiguredShutdown
+                self.getSockNameHook = getsockname ?? unconfiguredGetSockName
+                self.getPeerNameHook = getpeername ?? unconfiguredGetPeerName
+                self.setSockOptHook = setsockopt ?? unconfiguredSetSockOpt
+                self.getSockOptHook = getsockopt ?? unconfiguredGetSockOpt
+                self.reactorCreateHook = reactorCreate ?? unconfiguredReactorCreate
+                self.reactorCtlHook = reactorCtl ?? unconfiguredReactorCtl
+                self.reactorPollHook = reactorPoll ?? unconfiguredReactorPoll
             #endif
             self.platform = platform
             self.context = context
+        }
+
+        /// Returns a new backend derived from this backend, with the specified C hooks overridden.
+        public func overriding(
+            open: OpenHook? = nil,
+            close: CloseHook? = nil,
+            read: ReadHook? = nil,
+            write: WriteHook? = nil,
+            pread: PReadHook? = nil,
+            pwrite: PWriteHook? = nil,
+            seek: SeekHook? = nil,
+            sync: SyncHook? = nil,
+            pipe: PipeHook? = nil,
+            flock: LockHook? = nil,
+            stat: StatHook? = nil,
+            truncate: TruncateHook? = nil,
+            duplicate: DuplicateHook? = nil,
+            isNonBlocking: IsNonBlockingHook? = nil,
+            setNonBlocking: SetNonBlockingHook? = nil,
+            writev: WritevHook? = nil,
+            readv: ReadvHook? = nil,
+            openat: OpenAtHook? = nil,
+            unlink: UnlinkHook? = nil,
+            rename: RenameHook? = nil,
+            getErrno: GetErrnoHook? = nil,
+            socket: SocketHook? = nil,
+            socketpair: SocketPairHook? = nil,
+            bind: BindHook? = nil,
+            listen: ListenHook? = nil,
+            accept: AcceptHook? = nil,
+            connect: ConnectHook? = nil,
+            shutdown: ShutdownHook? = nil,
+            getsockname: GetSockNameHook? = nil,
+            getpeername: GetPeerNameHook? = nil,
+            setsockopt: SetSockOptHook? = nil,
+            getsockopt: GetSockOptHook? = nil,
+            reactorCreate: ReactorCreateHook? = nil,
+            reactorCtl: ReactorCtlHook? = nil,
+            reactorPoll: ReactorPollHook? = nil,
+            platform: Platform? = nil,
+            context: UnsafeMutableRawPointer? = nil
+        ) -> Self {
+            var copy = self
+            if let open { copy.openHook = open }
+            if let close { copy.closeHook = close }
+            if let read { copy.readHook = read }
+            if let write { copy.writeHook = write }
+            if let pread { copy.preadHook = pread }
+            if let pwrite { copy.pwriteHook = pwrite }
+            if let seek { copy.seekHook = seek }
+            if let sync { copy.syncHook = sync }
+            if let pipe { copy.pipeHook = pipe }
+            if let flock { copy.flockHook = flock }
+            if let stat { copy.statHook = stat }
+            if let truncate { copy.truncateHook = truncate }
+            if let duplicate { copy.duplicateHook = duplicate }
+            if let isNonBlocking { copy.isNonBlockingHook = isNonBlocking }
+            if let setNonBlocking { copy.setNonBlockingHook = setNonBlocking }
+            if let writev { copy.writevHook = writev }
+            if let readv { copy.readvHook = readv }
+            if let openat { copy.openatHook = openat }
+            if let unlink { copy.unlinkHook = unlink }
+            if let rename { copy.renameHook = rename }
+            if let getErrno { copy.getErrnoHook = getErrno }
+            if let socket { copy.socketHook = socket }
+            if let socketpair { copy.socketPairHook = socketpair }
+            if let bind { copy.bindHook = bind }
+            if let listen { copy.listenHook = listen }
+            if let accept { copy.acceptHook = accept }
+            if let connect { copy.connectHook = connect }
+            if let shutdown { copy.shutdownHook = shutdown }
+            if let getsockname { copy.getSockNameHook = getsockname }
+            if let getpeername { copy.getPeerNameHook = getpeername }
+            if let setsockopt { copy.setSockOptHook = setsockopt }
+            if let getsockopt { copy.getSockOptHook = getsockopt }
+            if let reactorCreate { copy.reactorCreateHook = reactorCreate }
+            if let reactorCtl { copy.reactorCtlHook = reactorCtl }
+            if let reactorPoll { copy.reactorPollHook = reactorPoll }
+            if let platform { copy.platform = platform }
+            if let context { copy.context = context }
+            return copy
         }
 
         // MARK: - Inlinable Forwarding Helpers
@@ -273,6 +439,92 @@ extension IO {
         @inlinable
         public func getErrno() -> Int32 {
             getErrnoHook(context)
+        }
+
+        @inlinable
+        public func socket(_ domain: CInt, _ type: CInt, _ protocol: CInt, _ nonblocking: CInt, _ cloexec: CInt) -> CInt {
+            socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
+        }
+
+        @inlinable
+        public func socketpair(
+            _ domain: CInt, _ type: CInt, _ protocol: CInt, _ nonblocking: CInt, _ cloexec: CInt,
+            _ fds: UnsafeMutablePointer<CInt>?
+        ) -> CInt {
+            socketPairHook(context, domain, type, `protocol`, nonblocking, cloexec, fds)
+        }
+
+        @inlinable
+        public func bind(_ fd: CInt, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> CInt {
+            bindHook(context, fd, addr, addrlen)
+        }
+
+        @inlinable
+        public func listen(_ fd: CInt, _ backlog: CInt) -> CInt {
+            listenHook(context, fd, backlog)
+        }
+
+        @inlinable
+        public func accept(
+            _ fd: CInt, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?, _ nonblocking: CInt,
+            _ cloexec: CInt
+        ) -> CInt {
+            acceptHook(context, fd, addr, addrlen, nonblocking, cloexec)
+        }
+
+        @inlinable
+        public func connect(_ fd: CInt, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> CInt {
+            connectHook(context, fd, addr, addrlen)
+        }
+
+        @inlinable
+        public func shutdown(_ fd: CInt, _ how: CInt) -> CInt {
+            shutdownHook(context, fd, how)
+        }
+
+        @inlinable
+        public func getsockname(_ fd: CInt, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
+            -> CInt {
+            getSockNameHook(context, fd, addr, addrlen)
+        }
+
+        @inlinable
+        public func getpeername(_ fd: CInt, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
+            -> CInt {
+            getPeerNameHook(context, fd, addr, addrlen)
+        }
+
+        @inlinable
+        public func setsockopt(
+            _ fd: CInt, _ level: CInt, _ optname: CInt, _ optval: UnsafeRawPointer?, _ optlen: UInt32
+        ) -> CInt {
+            setSockOptHook(context, fd, level, optname, optval, optlen)
+        }
+
+        @inlinable
+        public func getsockopt(
+            _ fd: CInt, _ level: CInt, _ optname: CInt, _ optval: UnsafeMutableRawPointer?,
+            _ optlen: UnsafeMutablePointer<UInt32>?
+        ) -> CInt {
+            getSockOptHook(context, fd, level, optname, optval, optlen)
+        }
+
+        @inlinable
+        public func reactorCreate(_ cloexec: CInt) -> CInt {
+            reactorCreateHook(context, cloexec)
+        }
+
+        @inlinable
+        public func reactorCtl(_ reactorFd: CInt, _ op: CInt, _ targetFd: CInt, _ interests: UInt32, _ token: UInt64)
+            -> CInt {
+            reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
+        }
+
+        @inlinable
+        public func reactorPoll(
+            _ reactorFd: CInt, _ events: UnsafeMutableRawPointer?, _ maxEvents: CInt, _ timeoutNanos: Int64
+        ) -> CInt {
+            reactorPollHook(context, reactorFd, events, maxEvents, timeoutNanos)
         }
 
         @inlinable
@@ -495,6 +747,152 @@ extension IO {
         #endif
     }
 
+    @usableFromInline
+    internal func hostSocket(
+        _ context: UnsafeMutableRawPointer?,
+        domain: CInt,
+        type: CInt,
+        protocol: CInt,
+        nonblocking: CInt,
+        cloexec: CInt
+    ) -> CInt {
+        core_socket(domain, type, `protocol`, nonblocking, cloexec)
+    }
+
+    @usableFromInline
+    internal func hostSocketPair(
+        _ context: UnsafeMutableRawPointer?,
+        domain: CInt,
+        type: CInt,
+        protocol: CInt,
+        nonblocking: CInt,
+        cloexec: CInt,
+        fds: UnsafeMutablePointer<CInt>?
+    ) -> CInt {
+        guard let fds else { return -1 }
+        return core_socketpair(domain, type, `protocol`, nonblocking, cloexec, fds)
+    }
+
+    @usableFromInline
+    internal func hostBind(
+        _ context: UnsafeMutableRawPointer?,
+        fd: CInt,
+        addr: UnsafeRawPointer?,
+        addrlen: UInt32
+    ) -> CInt {
+        guard let addr else { return -1 }
+        return core_bind(fd, addr, addrlen)
+    }
+
+    @usableFromInline
+    internal func hostListen(_ context: UnsafeMutableRawPointer?, fd: CInt, backlog: CInt) -> CInt {
+        core_listen(fd, backlog)
+    }
+
+    @usableFromInline
+    internal func hostAccept(
+        _ context: UnsafeMutableRawPointer?,
+        fd: CInt,
+        addr: UnsafeMutableRawPointer?,
+        addrlen: UnsafeMutablePointer<UInt32>?,
+        nonblocking: CInt,
+        cloexec: CInt
+    ) -> CInt {
+        core_accept(fd, addr, addrlen, nonblocking, cloexec)
+    }
+
+    @usableFromInline
+    internal func hostConnect(
+        _ context: UnsafeMutableRawPointer?,
+        fd: CInt,
+        addr: UnsafeRawPointer?,
+        addrlen: UInt32
+    ) -> CInt {
+        guard let addr else { return -1 }
+        return core_connect(fd, addr, addrlen)
+    }
+
+    @usableFromInline
+    internal func hostShutdown(_ context: UnsafeMutableRawPointer?, fd: CInt, how: CInt) -> CInt {
+        core_shutdown(fd, how)
+    }
+
+    @usableFromInline
+    internal func hostGetSockName(
+        _ context: UnsafeMutableRawPointer?,
+        fd: CInt,
+        addr: UnsafeMutableRawPointer?,
+        addrlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        guard let addr, let addrlen else { return -1 }
+        return core_getsockname(fd, addr, addrlen)
+    }
+
+    @usableFromInline
+    internal func hostGetPeerName(
+        _ context: UnsafeMutableRawPointer?,
+        fd: CInt,
+        addr: UnsafeMutableRawPointer?,
+        addrlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        guard let addr, let addrlen else { return -1 }
+        return core_getpeername(fd, addr, addrlen)
+    }
+
+    @usableFromInline
+    internal func hostSetSockOpt(
+        _ context: UnsafeMutableRawPointer?,
+        fd: CInt,
+        level: CInt,
+        optname: CInt,
+        optval: UnsafeRawPointer?,
+        optlen: UInt32
+    ) -> CInt {
+        core_setsockopt(fd, level, optname, optval, optlen)
+    }
+
+    @usableFromInline
+    internal func hostGetSockOpt(
+        _ context: UnsafeMutableRawPointer?,
+        fd: CInt,
+        level: CInt,
+        optname: CInt,
+        optval: UnsafeMutableRawPointer?,
+        optlen: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        core_getsockopt(fd, level, optname, optval, optlen)
+    }
+
+    @usableFromInline
+    internal func hostReactorCreate(_ context: UnsafeMutableRawPointer?, cloexec: CInt) -> CInt {
+        core_reactor_create(cloexec)
+    }
+
+    @usableFromInline
+    internal func hostReactorCtl(
+        _ context: UnsafeMutableRawPointer?,
+        reactorFd: CInt,
+        op: CInt,
+        targetFd: CInt,
+        interests: UInt32,
+        token: UInt64
+    ) -> CInt {
+        core_reactor_ctl(reactorFd, op, targetFd, interests, token)
+    }
+
+    @usableFromInline
+    internal func hostReactorPoll(
+        _ context: UnsafeMutableRawPointer?,
+        reactorFd: CInt,
+        events: UnsafeMutableRawPointer?,
+        maxEvents: CInt,
+        timeoutNanos: Int64
+    ) -> CInt {
+        guard let events else { return -1 }
+        return core_reactor_poll(
+            reactorFd, events.assumingMemoryBound(to: core_reactor_event_t.self), maxEvents, timeoutNanos)
+    }
+
 #else
     @usableFromInline
     internal func unconfiguredOpen(
@@ -631,5 +1029,78 @@ extension IO {
     @usableFromInline
     internal func unconfiguredGetErrno(_: UnsafeMutableRawPointer?) -> Int32 {
         0
+    }
+    @usableFromInline
+    internal func unconfiguredSocket(_: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: CInt, _: CInt) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredSocketPair(
+        _: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: CInt, _: CInt, _: UnsafeMutablePointer<CInt>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredBind(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeRawPointer?, _: UInt32) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredListen(_: UnsafeMutableRawPointer?, _: CInt, _: CInt) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredAccept(
+        _: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, _: UnsafeMutablePointer<UInt32>?, _: CInt,
+        _: CInt
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredConnect(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeRawPointer?, _: UInt32) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredShutdown(_: UnsafeMutableRawPointer?, _: CInt, _: CInt) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredGetSockName(
+        _: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, _: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredGetPeerName(
+        _: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, _: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredSetSockOpt(
+        _: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UnsafeRawPointer?, _: UInt32
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredGetSockOpt(
+        _: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UnsafeMutableRawPointer?,
+        _: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredReactorCreate(_: UnsafeMutableRawPointer?, _: CInt) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredReactorCtl(_: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UInt32, _: UInt64)
+        -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredReactorPoll(
+        _: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, _: CInt, _: Int64
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
     }
 #endif
