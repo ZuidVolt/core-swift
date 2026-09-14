@@ -42,4 +42,42 @@ struct NetMemoryTests {
         // FixedURL wraps InlineString<256> and a borrowed Net.URL view
         #expect(MemoryLayout<Net.FixedURL<256>>.size >= 256)
     }
+
+    @Test("Net.ReadHalf and Net.WriteHalf: exactly 4 bytes (zero-overhead descriptor)")
+    func testStreamHalvesSize() {
+        #expect(MemoryLayout<Net.ReadHalf>.size == 4)
+        #expect(MemoryLayout<Net.ReadHalf>.stride == 4)
+        #expect(MemoryLayout<Net.ReadHalf>.alignment == 4)
+
+        #expect(MemoryLayout<Net.WriteHalf>.size == 4)
+        #expect(MemoryLayout<Net.WriteHalf>.stride == 4)
+        #expect(MemoryLayout<Net.WriteHalf>.alignment == 4)
+
+        // Equivalence with TcpStream and UnixStream split halves
+        #expect(MemoryLayout<Net.TcpStream.ReadHalf>.size == 4)
+        #expect(MemoryLayout<Net.TcpStream.WriteHalf>.size == 4)
+        #expect(MemoryLayout<Net.UnixStream.ReadHalf>.size == 4)
+        #expect(MemoryLayout<Net.UnixStream.WriteHalf>.size == 4)
+    }
+
+    @Test("Net.Split: exactly 8 bytes (two 4-byte halves, zero heap)")
+    func testStreamSplitSize() {
+        #expect(MemoryLayout<Net.Split>.size == 8)
+        #expect(MemoryLayout<Net.Split>.stride == 8)
+        #expect(MemoryLayout<Net.Split>.alignment == 4)
+
+        #expect(MemoryLayout<Net.TcpStream.Split>.size == 8)
+        #expect(MemoryLayout<Net.UnixStream.Split>.size == 8)
+    }
+
+    @Test("Net.TcpStream & Net.UnixStream: exactly 4 bytes (zero overhead over Socket)")
+    func testStreamHandleSizes() {
+        #expect(MemoryLayout<Net.TcpStream>.size == 4)
+        #expect(MemoryLayout<Net.TcpStream>.stride == 4)
+        #expect(MemoryLayout<Net.TcpStream>.alignment == 4)
+
+        #expect(MemoryLayout<Net.UnixStream>.size == 4)
+        #expect(MemoryLayout<Net.UnixStream>.stride == 4)
+        #expect(MemoryLayout<Net.UnixStream>.alignment == 4)
+    }
 }

@@ -306,11 +306,14 @@
 
         public func close(fd: CInt) -> CInt {
             if let sock = sockets.removeValue(forKey: fd) {
-                sock.isClosed = true
-                sock.isRxShutdown = true
-                sock.isTxShutdown = true
-                if let peerFd = sock.peerFd, let peer = sockets[peerFd] {
-                    peer.isRxShutdown = true
+                let hasOtherRefs = sockets.values.contains { $0 === sock }
+                if !hasOtherRefs {
+                    sock.isClosed = true
+                    sock.isRxShutdown = true
+                    sock.isTxShutdown = true
+                    if let peerFd = sock.peerFd, let peer = sockets[peerFd] {
+                        peer.isRxShutdown = true
+                    }
                 }
                 return 0
             }
@@ -672,6 +675,12 @@
         }
 
         public func duplicate(fd: CInt) -> CInt {
+            if let sock = sockets[fd] {
+                let newFd = nextFd
+                nextFd += 1
+                sockets[newFd] = sock
+                return newFd
+            }
             guard let entry = descriptors[fd] else {
                 lastErrno = 9
                 return -1
@@ -925,7 +934,8 @@
         }
 
         public func getsockname(fd: CInt, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
-            -> CInt {
+            -> CInt
+        {
             guard let sock = sockets[fd], let addr, let addrlen else {
                 lastErrno = 9
                 return -1
@@ -941,7 +951,8 @@
         }
 
         public func getpeername(fd: CInt, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
-            -> CInt {
+            -> CInt
+        {
             guard let sock = sockets[fd], let addr, let addrlen else {
                 lastErrno = 9
                 return -1
@@ -960,7 +971,8 @@
             return 0
         }
 
-        public func setsockopt(fd: CInt, level: CInt, optname: CInt, optval: UnsafeRawPointer?, optlen: UInt32) -> CInt {
+        public func setsockopt(fd: CInt, level: CInt, optname: CInt, optval: UnsafeRawPointer?, optlen: UInt32) -> CInt
+        {
             guard sockets[fd] != nil else {
                 lastErrno = 9
                 return -1
@@ -1032,7 +1044,8 @@
         }
 
         public func reactorPoll(reactorFd: CInt, events: UnsafeMutableRawPointer?, maxEvents: CInt, timeoutNanos: Int64)
-            -> CInt {
+            -> CInt
+        {
             guard let reactor = reactors[reactorFd], let events, maxEvents > 0 else {
                 lastErrno = 9
                 return -1
@@ -1051,7 +1064,8 @@
                                 flags |= 1
                             }
                         } else if !sock.rxBuffer.isEmpty || sock.isRxShutdown
-                            || (sock.peerFd != nil && (sockets[sock.peerFd!]?.isClosed ?? true)) {
+                            || (sock.peerFd != nil && (sockets[sock.peerFd!]?.isClosed ?? true))
+                        {
                             flags |= 1
                         }
                     }
@@ -1165,7 +1179,8 @@
     private func vOpenAt(
         ctx: UnsafeMutableRawPointer?, dirfd: CInt, path: UnsafePointer<CChar>?, flags: CInt, mode: UInt32
     )
-        -> CInt {
+        -> CInt
+    {
         guard let path else { return -1 }
         return vSelf(ctx).openat(dirfd: dirfd, path: String(cString: path), flags: flags, mode: mode)
     }
@@ -1185,12 +1200,14 @@
     private func vPRead(
         ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeMutableRawPointer?, count: Int, offset: Int64
     )
-        -> Int {
+        -> Int
+    {
         vSelf(ctx).pread(fd: fd, buf: buf, count: count, offset: offset)
     }
 
     private func vPWrite(ctx: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeRawPointer?, count: Int, offset: Int64)
-        -> Int {
+        -> Int
+    {
         vSelf(ctx).pwrite(fd: fd, buf: buf, count: count, offset: offset)
     }
 
@@ -1254,7 +1271,8 @@
     }
 
     private func vRename(ctx: UnsafeMutableRawPointer?, oldPath: UnsafePointer<CChar>?, newPath: UnsafePointer<CChar>?)
-        -> CInt {
+        -> CInt
+    {
         guard let oldPath, let newPath else { return -1 }
         return vSelf(ctx).rename(oldPath: String(cString: oldPath), newPath: String(cString: newPath))
     }
@@ -1446,6 +1464,13 @@
                 context: ctx
             )
         }
+    }
+
+    extension IO {
+        public typealias Virtual = Core.VirtualIO
+        public typealias VirtualIO = Core.VirtualIO
+        public typealias VirtualBackend = Core.VirtualIO
+        public typealias MockBackend = Core.MockBackend
     }
 
     private func mbSelf(_ ctx: UnsafeMutableRawPointer?) -> MockBackend {
@@ -1875,11 +1900,4 @@
         }
         return mb.base.reactorPoll(reactorFd, events, maxEvents, timeoutNanos)
     }
-
-    extension IO {
-        public typealias Virtual = VirtualIO
-        public typealias VirtualBackend = VirtualIO
-        public typealias Mock = MockBackend
-    }
-
 #endif
