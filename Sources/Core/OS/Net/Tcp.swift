@@ -97,89 +97,27 @@ extension Net {
                 return Accepted(stream: TcpStream(socket: accepted.socket), address: accepted.address)
             }
 
-            /// An asynchronous stream of incoming TCP connections borrowing the listener descriptor.
-            public struct Incoming: Sendable {
-                public let rawFd: CInt
-
-                @inlinable
-                public init(rawFd: CInt) {
-                    self.rawFd = rawFd
-                }
-
-                public mutating func next() async throws(IO.Error) -> TcpStream? {
-                    let backend = FS.File.backend
-                    while true {
-                        if Task.isCancelled { return nil }
-                        let clientFd = backend.accept(rawFd, nil, nil, 1, 1)
-                        if clientFd >= 0 {
-                            return TcpStream(socket: Net.Socket(raw: clientFd))
-                        }
-                        let err = backend.lastError()
-                        if err == .wouldBlock {
-                            let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
-                            try await driver.waitForRead(fd: rawFd)
-                            continue
-                        }
-                        if err == .invalidDescriptor || err == .invalidArgument || err == .notConnected {
-                            return nil
-                        }
-                        throw err
-                    }
-                }
-            }
-
             /// An asynchronous stream of incoming TCP connections that owns the listener descriptor.
             public struct IntoIncoming: Sendable {
                 @usableFromInline
-                final class OwnedListener: @unchecked Sendable {
-                    @usableFromInline
-                    let rawFd: CInt
-
-                    @usableFromInline
-                    init(rawFd: CInt) { self.rawFd = rawFd }
-
-                    deinit {
-                        if rawFd >= 0 {
-                            _ = FS.File.backend.close(rawFd)
-                        }
-                    }
-                }
-
-                @usableFromInline
-                let owned: OwnedListener
+                var incoming: Net.IncomingSockets
 
                 @inlinable
                 public init(rawFd: CInt) {
-                    self.owned = OwnedListener(rawFd: rawFd)
+                    self.incoming = Net.IncomingSockets(rawFd: rawFd)
                 }
 
+                @inlinable
                 public mutating func next() async throws(IO.Error) -> TcpStream? {
-                    let backend = FS.File.backend
-                    let rawFd = owned.rawFd
-                    while true {
-                        if Task.isCancelled { return nil }
-                        let clientFd = backend.accept(rawFd, nil, nil, 1, 1)
-                        if clientFd >= 0 {
-                            return TcpStream(socket: Net.Socket(raw: clientFd))
-                        }
-                        let err = backend.lastError()
-                        if err == .wouldBlock {
-                            let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
-                            try await driver.waitForRead(fd: rawFd)
-                            continue
-                        }
-                        if err == .invalidDescriptor || err == .invalidArgument || err == .notConnected {
-                            return nil
-                        }
-                        throw err
-                    }
+                    guard let s = try await incoming.next() else { return nil }
+                    return TcpStream(socket: s)
                 }
             }
 
-            /// Returns an asynchronous stream yielding incoming connections while the listener remains in scope.
+            /// Consumes this listener and returns an asynchronous stream yielding incoming connections.
             @inlinable
-            public func incoming() -> Incoming {
-                Incoming(rawFd: socket.rawFd)
+            public consuming func incoming() -> IntoIncoming {
+                intoIncoming()
             }
 
             /// Consumes this listener and returns an asynchronous stream owning the underlying descriptor.
@@ -269,37 +207,35 @@ extension Net {
             /// Non-blocking read into an array slice.
             public func tryRead(into array: inout [UInt8]) throws(IO.Error) -> IO.AsyncResult<Int> {
                 guard !array.isEmpty else { return .ready(0) }
-                var res: Result<IO.AsyncResult<Int>, IO.Error> = .failure(.invalidArgument)
-                array.withUnsafeMutableBufferPointer { ptr in
+                var readErr: IO.Error?
+                let res = array.withUnsafeMutableBufferPointer { ptr -> IO.AsyncResult<Int> in
                     var span = MutableByteSpan(MutableSpan(_unsafeElements: ptr))
                     do throws(IO.Error) {
-                        res = .success(try socket.tryRead(into: &span))
+                        return try socket.tryRead(into: &span)
                     } catch {
-                        res = .failure(error)
+                        readErr = error
+                        return .ready(0)
                     }
                 }
-                switch res {
-                case .success(let r): return r
-                case .failure(let err): throw err
-                }
+                if let readErr { throw readErr }
+                return res
             }
 
             /// Non-blocking write from an array slice.
             public func tryWrite(from array: [UInt8]) throws(IO.Error) -> IO.AsyncResult<Int> {
                 guard !array.isEmpty else { return .ready(0) }
-                var res: Result<IO.AsyncResult<Int>, IO.Error> = .failure(.invalidArgument)
-                array.withUnsafeBufferPointer { ptr in
+                var writeErr: IO.Error?
+                let res = array.withUnsafeBufferPointer { ptr -> IO.AsyncResult<Int> in
                     let span = ByteSpan(Span(_unsafeElements: ptr))
                     do throws(IO.Error) {
-                        res = .success(try socket.tryWrite(from: span))
+                        return try socket.tryWrite(from: span)
                     } catch {
-                        res = .failure(error)
+                        writeErr = error
+                        return .ready(0)
                     }
                 }
-                switch res {
-                case .success(let r): return r
-                case .failure(let err): throw err
-                }
+                if let writeErr { throw writeErr }
+                return res
             }
         #endif
 
@@ -331,6 +267,130 @@ extension Net {
         @inlinable
         public func localAddress() throws(IO.Error) -> Address {
             try socket.localAddress()
+        }
+
+        // MARK: - Split Halves
+
+        /// The read half of a split TCP stream.
+        public struct ReadHalf: ~Copyable {
+            public var socket: Net.Socket
+
+            @inlinable
+            public var rawFd: CInt { socket.rawFd }
+
+            @inlinable
+            public init(socket: consuming Net.Socket) {
+                self.socket = socket
+            }
+
+            @inlinable
+            public init(rawFd: CInt) {
+                self.socket = Net.Socket(raw: rawFd)
+            }
+
+            /// Reads bytes asynchronously into a mutable byte span.
+            @inlinable
+            public func read(into buffer: inout MutableByteSpan) async throws(IO.Error) -> Int {
+                try await socket.read(into: &buffer)
+            }
+
+            #if !Embedded
+                /// Reads bytes asynchronously into a mutable byte array.
+                @inlinable
+                public func read(into array: inout [UInt8]) async throws(IO.Error) -> Int {
+                    try await socket.read(into: &array)
+                }
+
+                /// Reads bytes asynchronously into a mutable buffer pointer.
+                @inlinable
+                public func read(into buffer: UnsafeMutableBufferPointer<UInt8>) async throws(IO.Error) -> Int {
+                    var span = MutableByteSpan(MutableSpan(_unsafeElements: buffer))
+                    return try await read(into: &span)
+                }
+            #endif
+
+            /// Shuts down the reading half of the connection.
+            @inlinable
+            public func shutdown() throws(IO.Error) {
+                try socket.shutdown(how: .read)
+            }
+
+            /// Returns the remote peer address.
+            @inlinable
+            public func peerAddress() throws(IO.Error) -> Address {
+                try socket.peerAddress()
+            }
+        }
+
+        /// The write half of a split TCP stream.
+        public struct WriteHalf: ~Copyable {
+            public var socket: Net.Socket
+
+            @inlinable
+            public var rawFd: CInt { socket.rawFd }
+
+            @inlinable
+            public init(socket: consuming Net.Socket) {
+                self.socket = socket
+            }
+
+            @inlinable
+            public init(rawFd: CInt) {
+                self.socket = Net.Socket(raw: rawFd)
+            }
+
+            /// Writes bytes asynchronously from a byte span.
+            @inlinable
+            public func write(from buffer: ByteSpan) async throws(IO.Error) -> Int {
+                try await socket.write(from: buffer)
+            }
+
+            #if !Embedded
+                /// Writes bytes asynchronously from a byte array.
+                @inlinable
+                public func write(from array: [UInt8]) async throws(IO.Error) -> Int {
+                    try await socket.write(from: array)
+                }
+
+                /// Writes bytes asynchronously from a buffer pointer.
+                @inlinable
+                public func write(from buffer: UnsafeBufferPointer<UInt8>) async throws(IO.Error) -> Int {
+                    let span = ByteSpan(Span(_unsafeElements: buffer))
+                    return try await write(from: span)
+                }
+            #endif
+
+            /// Shuts down the writing half of the connection.
+            @inlinable
+            public func shutdown() throws(IO.Error) {
+                try socket.shutdown(how: .write)
+            }
+
+            /// Returns the locally bound address.
+            @inlinable
+            public func localAddress() throws(IO.Error) -> Address {
+                try socket.localAddress()
+            }
+        }
+
+        /// A pair of independently owned, move-only read and write halves of a TCP stream.
+        public struct Split: ~Copyable {
+            public var read: ReadHalf
+            public var write: WriteHalf
+
+            public init(read: consuming ReadHalf, write: consuming WriteHalf) {
+                self.read = read
+                self.write = write
+            }
+        }
+
+        /// Splits the stream into independent, move-only read and write halves via descriptor duplication.
+        public consuming func split() throws(IO.Error) -> Split {
+            let dupFd = FS.File.backend.duplicate(socket.rawFd)
+            if dupFd < 0 {
+                throw FS.File.backend.lastError()
+            }
+            return Split(read: ReadHalf(socket: socket), write: WriteHalf(socket: Net.Socket(raw: dupFd)))
         }
     }
 }

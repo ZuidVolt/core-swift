@@ -144,12 +144,16 @@ extension FS {
 
         #if !Embedded
             /// Asynchronously installs a custom I/O backend for the duration of `body`, restoring
-            /// the previous backend on exit.
+            /// the previous backend on exit. Also installs a matching `IO.Reactor.Driver` bound to the backend
+            /// for async socket/reactor operations.
             @inlinable
             public static func withBackend<R>(_ newBackend: IO.Backend, _ body: () async throws -> R) async rethrows
                 -> R {
+                let driver = try? IO.Reactor.Driver(backend: newBackend)
                 return try await $localBackend.withValue(newBackend) {
-                    try await body()
+                    try await IO.Reactor.Driver.$current.withValue(driver) {
+                        try await body()
+                    }
                 }
             }
         #endif

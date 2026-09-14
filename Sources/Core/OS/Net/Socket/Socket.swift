@@ -141,11 +141,8 @@ extension Net {
         ) throws(IO.Error) -> Pair {
             let backend = FS.File.backend
             let domVal = domain.rawValue(for: backend.platform)
-            var fd0: CInt = -1
-            var fd1: CInt = -1
+            var fdsOut: (CInt, CInt) = (-1, -1)
             let err: IO.Error? = withUnsafeTemporaryAllocation(of: CInt.self, capacity: 2) { fds in
-                fds[0] = -1
-                fds[1] = -1
                 let ret = backend.socketpair(
                     domVal,
                     type.rawValue,
@@ -157,14 +154,11 @@ extension Net {
                 if ret != 0 {
                     return backend.lastError()
                 }
-                fd0 = fds[0]
-                fd1 = fds[1]
+                fdsOut = (fds[0], fds[1])
                 return nil
             }
-            if let err {
-                throw err
-            }
-            return Pair(first: Self(raw: fd0), second: Self(raw: fd1))
+            if let err { throw err }
+            return Pair(first: Self(raw: fdsOut.0), second: Self(raw: fdsOut.1))
         }
 
         // MARK: - Connection & Listening
@@ -205,8 +199,10 @@ extension Net {
         /// Attempts to accept an incoming connection in non-blocking mode, capturing its remote peer address.
         public func tryAcceptWithAddress(nonBlocking: Bool = true) throws(IO.Error) -> IO.AsyncResult<Accepted> {
             let backend = FS.File.backend
-            var result: Result<IO.AsyncResult<Accepted>, IO.Error> = .success(.wouldBlock)
-            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 128) { buf in
+            var accepted: Accepted?
+            var wouldBlock = false
+            var outErr: IO.Error?
+            withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 16) { buf in
                 buf.initialize(repeating: 0)
                 var len: UInt32 = 128
                 let rawPtr = UnsafeMutableRawPointer(buf.baseAddress!)
@@ -214,23 +210,23 @@ extension Net {
                 if clientFd >= 0 {
                     guard let addr = Address.fromSockAddr(UnsafeRawPointer(rawPtr), length: len) else {
                         _ = backend.close(clientFd)
-                        result = .failure(.invalidArgument)
+                        outErr = IO.Error.invalidArgument
                         return
                     }
-                    result = .success(.ready(Accepted(socket: Self(raw: clientFd), address: addr)))
+                    accepted = Accepted(socket: Self(raw: clientFd), address: addr)
                     return
                 }
                 let err = backend.lastError()
                 if err == .wouldBlock {
-                    result = .success(.wouldBlock)
+                    wouldBlock = true
                     return
                 }
-                result = .failure(err)
+                outErr = err
             }
-            switch consume result {
-            case .success(let r): return r
-            case .failure(let err): throw err
-            }
+            if let outErr { throw outErr }
+            if wouldBlock { return .wouldBlock }
+            if let accepted { return .ready(accepted) }
+            throw IO.Error.invalidArgument
         }
 
         /// Attempts to establish a connection to a remote socket address.
@@ -369,54 +365,42 @@ extension Net {
             }
         }
 
-        /// Retrieves the locally-bound socket address.
-        public func localAddress() throws(IO.Error) -> Address {
+        @inline(always)
+        @inlinable
+        internal func getSockAddress(
+            using syscall: (CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt
+        ) throws(IO.Error) -> Address {
             let backend = FS.File.backend
-            var result: Result<Address, IO.Error> = .failure(.invalidArgument)
-            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 128) { buf in
+            var result: Address?
+            var outErr: IO.Error?
+            withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 16) { buf in
                 buf.initialize(repeating: 0)
                 var len: UInt32 = 128
                 let rawPtr = UnsafeMutableRawPointer(buf.baseAddress!)
-                let ret = backend.getsockname(rawFd, rawPtr, &len)
+                let ret = syscall(rawFd, rawPtr, &len)
                 if ret != 0 {
-                    result = .failure(backend.lastError())
+                    outErr = backend.lastError()
                     return
                 }
                 guard let addr = Address.fromSockAddr(UnsafeRawPointer(rawPtr), length: len) else {
-                    result = .failure(.invalidArgument)
+                    outErr = IO.Error.invalidArgument
                     return
                 }
-                result = .success(addr)
+                result = addr
             }
-            switch result {
-            case .success(let addr): return addr
-            case .failure(let err): throw err
-            }
+            if let outErr { throw outErr }
+            if let result { return result }
+            throw IO.Error.invalidArgument
+        }
+
+        /// Retrieves the locally-bound socket address.
+        public func localAddress() throws(IO.Error) -> Address {
+            try getSockAddress(using: FS.File.backend.getsockname)
         }
 
         /// Retrieves the peer socket address of a connected socket.
         public func peerAddress() throws(IO.Error) -> Address {
-            let backend = FS.File.backend
-            var result: Result<Address, IO.Error> = .failure(.invalidArgument)
-            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 128) { buf in
-                buf.initialize(repeating: 0)
-                var len: UInt32 = 128
-                let rawPtr = UnsafeMutableRawPointer(buf.baseAddress!)
-                let ret = backend.getpeername(rawFd, rawPtr, &len)
-                if ret != 0 {
-                    result = .failure(backend.lastError())
-                    return
-                }
-                guard let addr = Address.fromSockAddr(UnsafeRawPointer(rawPtr), length: len) else {
-                    result = .failure(.invalidArgument)
-                    return
-                }
-                result = .success(addr)
-            }
-            switch result {
-            case .success(let addr): return addr
-            case .failure(let err): throw err
-            }
+            try getSockAddress(using: FS.File.backend.getpeername)
         }
 
         /// Sets the non-blocking status flag on this socket descriptor.

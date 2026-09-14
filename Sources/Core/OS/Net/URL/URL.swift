@@ -57,10 +57,20 @@ extension Net {
         @inlinable
         public var effectivePort: UInt16 {
             if let port { return port }
-            if scheme == "https" || scheme == "wss" { return 443 }
-            if scheme == "http" || scheme == "ws" { return 80 }
-            if scheme == "ssh" { return 22 }
-            if scheme == "ftp" { return 21 }
+            switch scheme.count {
+            case 2:
+                if scheme == "ws" { return 80 }
+            case 3:
+                if scheme == "wss" { return 443 }
+                if scheme == "ssh" { return 22 }
+                if scheme == "ftp" { return 21 }
+            case 4:
+                if scheme == "http" { return 80 }
+            case 5:
+                if scheme == "https" { return 443 }
+            default:
+                break
+            }
             return 0
         }
 
@@ -212,32 +222,14 @@ extension Net {
         @_lifetime(borrow self)
         public func asURL() -> Net.URL {
             let span = storage.asStringSpan()
-            let uinfo: StringSpan? =
-                if let userinfoRange {
-                    span[userinfoRange]
-                } else {
-                    nil
-                }
-            let q: StringSpan? =
-                if let queryRange {
-                    span[queryRange]
-                } else {
-                    nil
-                }
-            let f: StringSpan? =
-                if let fragmentRange {
-                    span[fragmentRange]
-                } else {
-                    nil
-                }
             return Net.URL(
                 scheme: span[schemeRange],
-                userinfo: uinfo,
+                userinfo: userinfoRange != nil ? span[userinfoRange!] : nil,
                 host: span[hostRange],
                 port: port,
                 path: span[pathRange],
-                query: q,
-                fragment: f,
+                query: queryRange != nil ? span[queryRange!] : nil,
+                fragment: fragmentRange != nil ? span[fragmentRange!] : nil,
                 raw: span,
                 isIPv6Host: isIPv6Host
             )

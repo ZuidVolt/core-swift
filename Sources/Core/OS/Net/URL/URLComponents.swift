@@ -158,23 +158,35 @@ extension Net {
             @inlinable
             public func render<let Capacity: Int>() throws(IO.Error) -> Net.FixedURL<Capacity> {
                 var str = InlineString<Capacity>()
+                let schemeRange: Range<Int>
                 if !scheme.isEmpty {
+                    let sStart = str.count
                     guard str.tryWriteString(scheme) else { throw IO.Error.invalidArgument }
+                    schemeRange = sStart..<str.count
                     guard str.tryAppend(UInt8(ascii: ":")) else { throw IO.Error.invalidArgument }
+                } else {
+                    schemeRange = 0..<0
                 }
+
+                var userinfoRange: Range<Int>?
+                let hostRange: Range<Int>
                 if !host.isEmpty || userinfo != nil {
                     guard str.tryAppend(UInt8(ascii: "/")), str.tryAppend(UInt8(ascii: "/")) else {
                         throw IO.Error.invalidArgument
                     }
                     if let uinfo = userinfo, !uinfo.isEmpty {
+                        let uStart = str.count
                         guard str.tryWriteString(uinfo), str.tryAppend(UInt8(ascii: "@")) else {
                             throw IO.Error.invalidArgument
                         }
+                        userinfoRange = uStart..<(str.count - 1)
                     }
                     if isIPv6Host {
                         guard str.tryAppend(UInt8(ascii: "[")) else { throw IO.Error.invalidArgument }
                     }
+                    let hStart = str.count
                     guard str.tryWriteString(host) else { throw IO.Error.invalidArgument }
+                    hostRange = hStart..<str.count
                     if isIPv6Host {
                         guard str.tryAppend(UInt8(ascii: "]")) else { throw IO.Error.invalidArgument }
                     }
@@ -182,21 +194,44 @@ extension Net {
                         guard str.tryAppend(UInt8(ascii: ":")) else { throw IO.Error.invalidArgument }
                         guard str.tryAppendFormatted(p) else { throw IO.Error.invalidArgument }
                     }
+                } else {
+                    hostRange = str.count..<str.count
                 }
+
+                let pathRange: Range<Int>
+                let pStart = str.count
                 if !path.isEmpty {
                     guard str.tryWriteString(path) else { throw IO.Error.invalidArgument }
                 }
+                pathRange = pStart..<str.count
+
+                var queryRange: Range<Int>?
                 if let q = query, !q.isEmpty {
-                    guard str.tryAppend(UInt8(ascii: "?")), str.tryWriteString(q) else {
-                        throw IO.Error.invalidArgument
-                    }
+                    guard str.tryAppend(UInt8(ascii: "?")) else { throw IO.Error.invalidArgument }
+                    let qStart = str.count
+                    guard str.tryWriteString(q) else { throw IO.Error.invalidArgument }
+                    queryRange = qStart..<str.count
                 }
+
+                var fragmentRange: Range<Int>?
                 if let f = fragment, !f.isEmpty {
-                    guard str.tryAppend(UInt8(ascii: "#")), str.tryWriteString(f) else {
-                        throw IO.Error.invalidArgument
-                    }
+                    guard str.tryAppend(UInt8(ascii: "#")) else { throw IO.Error.invalidArgument }
+                    let fStart = str.count
+                    guard str.tryWriteString(f) else { throw IO.Error.invalidArgument }
+                    fragmentRange = fStart..<str.count
                 }
-                return try Net.FixedURL<Capacity>(parsing: str.asStringSpan())
+
+                return Net.FixedURL<Capacity>(
+                    storage: str,
+                    schemeRange: schemeRange,
+                    userinfoRange: userinfoRange,
+                    hostRange: hostRange,
+                    port: port,
+                    pathRange: pathRange,
+                    queryRange: queryRange,
+                    fragmentRange: fragmentRange,
+                    isIPv6Host: isIPv6Host
+                )
             }
         }
 
@@ -356,131 +391,119 @@ extension Net {
             )
         }
 
-        @usableFromInline
-        internal static func parsePort(_ span: StringSpan) throws(IO.Error) -> UInt16 {
-            guard !span.isEmpty, span.count <= 5 else {
-                throw IO.Error.invalidArgument
-            }
-            var result: UInt32 = 0
-            for i in 0..<span.count {
-                let b = span[i]
-                guard b >= 0x30, b <= 0x39 else {
-                    throw IO.Error.invalidArgument
-                }
-                result = result * 10 + UInt32(b - 0x30)
-                if result > 65_535 {
-                    throw IO.Error.invalidArgument
-                }
-            }
-            return UInt16(result)
+    }
+
+    /// Internal zero-allocation decimal port parser supporting 1 to 5 ASCII digits (0-65535).
+    @usableFromInline
+    internal static func parsePort(_ span: StringSpan) -> UInt16? {
+        guard !span.isEmpty, span.count <= 5 else { return nil }
+        var result: UInt32 = 0
+        for i in 0..<span.count {
+            let b = span[i]
+            guard b >= 0x30, b <= 0x39 else { return nil }
+            result = result * 10 + UInt32(b - 0x30)
+            if result > 65_535 { return nil }
         }
+        return UInt16(result)
+    }
+}
 
-        /// Parses an RFC 3986 URL from `span`, returning a zero-copy borrowed `Net.URL`.
-        @inlinable
-        @_lifetime(copy span)
-        public static func parse(_ span: StringSpan) throws(IO.Error) -> Net.URL {
-            let ranges = try parseRanges(span)
-            let uinfo: StringSpan? =
-                if let userinfoRange = ranges.userinfoRange {
-                    span[userinfoRange]
-                } else {
-                    nil
-                }
-            let q: StringSpan? =
-                if let queryRange = ranges.queryRange {
-                    span[queryRange]
-                } else {
-                    nil
-                }
-            let f: StringSpan? =
-                if let fragmentRange = ranges.fragmentRange {
-                    span[fragmentRange]
-                } else {
-                    nil
-                }
-            return Net.URL(
-                scheme: span[ranges.schemeRange],
-                userinfo: uinfo,
-                host: span[ranges.hostRange],
-                port: ranges.port,
-                path: span[ranges.pathRange],
-                query: q,
-                fragment: f,
-                raw: span,
-                isIPv6Host: ranges.isIPv6Host
-            )
+extension Net.URLComponents {
+    @usableFromInline
+    internal static func parsePort(_ span: StringSpan) throws(IO.Error) -> UInt16 {
+        guard let port = Net.parsePort(span) else {
+            throw IO.Error.invalidArgument
         }
+        return port
+    }
 
-        /// Extracts the first value for a given query parameter name from `query`.
-        @inlinable
-        @_lifetime(copy query)
-        public static func queryItem(named name: StringSpan, in query: StringSpan) -> StringSpan? {
-            let n = query.count
-            var start = 0
-            while start < n {
-                var end = start
-                while end < n, query[end] != UInt8(ascii: "&"), query[end] != UInt8(ascii: ";") {
-                    end += 1
-                }
-                let pair = query[start..<end]
-                var eqIdx: Int?
-                for i in 0..<pair.count {
-                    if pair[i] == UInt8(ascii: "=") {
-                        eqIdx = i
-                        break
-                    }
-                }
-                if let eq = eqIdx {
-                    let key = pair[0..<eq]
-                    if key == name {
-                        return pair[(eq + 1)..<pair.count]
-                    }
-                } else if pair == name {
-                    return StringSpan()
-                }
-                start = end + 1
+    /// Parses an RFC 3986 URL from `span`, returning a zero-copy borrowed `Net.URL`.
+    @inlinable
+    @_lifetime(copy span)
+    public static func parse(_ span: StringSpan) throws(IO.Error) -> Net.URL {
+        let ranges = try parseRanges(span)
+        return Net.URL(
+            scheme: span[ranges.schemeRange],
+            userinfo: ranges.userinfoRange != nil ? span[ranges.userinfoRange!] : nil,
+            host: span[ranges.hostRange],
+            port: ranges.port,
+            path: span[ranges.pathRange],
+            query: ranges.queryRange != nil ? span[ranges.queryRange!] : nil,
+            fragment: ranges.fragmentRange != nil ? span[ranges.fragmentRange!] : nil,
+            raw: span,
+            isIPv6Host: ranges.isIPv6Host
+        )
+    }
+
+    /// Extracts the first value for a given query parameter name from `query`.
+    @inlinable
+    @_lifetime(copy query)
+    public static func queryItem(named name: StringSpan, in query: StringSpan) -> StringSpan? {
+        let n = query.count
+        var start = 0
+        while start < n {
+            var end = start
+            while end < n, query[end] != UInt8(ascii: "&"), query[end] != UInt8(ascii: ";") {
+                end += 1
             }
-            return nil
-        }
-
-        // MARK: - Percent Encoding / Decoding Helpers
-
-        /// Decodes a percent-encoded string slice into an `InlineString` destination buffer.
-        @inlinable
-        public static func percentDecode<let Capacity: Int>(
-            _ span: StringSpan,
-            into target: inout InlineString<Capacity>,
-            decodePlusAsSpace: Bool = false
-        ) -> Bool {
-            let n = span.count
-            var i = 0
-            while i < n {
-                let byte = span[i]
-                if byte == UInt8(ascii: "%") {
-                    guard i + 2 < n else { return false }
-                    guard let h1 = hexVal(span[i + 1]), let h2 = hexVal(span[i + 2]) else { return false }
-                    let decoded = (h1 << 4) | h2
-                    guard target.tryAppend(decoded) else { return false }
-                    i += 3
-                } else if decodePlusAsSpace, byte == UInt8(ascii: "+") {
-                    guard target.tryAppend(UInt8(ascii: " ")) else { return false }
-                    i += 1
-                } else {
-                    guard target.tryAppend(byte) else { return false }
-                    i += 1
+            let pair = query[start..<end]
+            var eqIdx: Int?
+            for i in 0..<pair.count {
+                if pair[i] == UInt8(ascii: "=") {
+                    eqIdx = i
+                    break
                 }
             }
-            return true
-        }
-
-        @inlinable
-        internal static func hexVal(_ byte: UInt8) -> UInt8? {
-            switch byte {
-            case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
-            case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
-            case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
-            default: return nil
+            if let eq = eqIdx {
+                let key = pair[0..<eq]
+                if key == name {
+                    return pair[(eq + 1)..<pair.count]
+                }
+            } else if pair == name {
+                return StringSpan()
             }
+            start = end + 1
+        }
+        return nil
+    }
+
+    // MARK: - Percent Encoding / Decoding Helpers
+
+    /// Decodes a percent-encoded string slice into an `InlineString` destination buffer.
+    @inlinable
+    public static func percentDecode<let Capacity: Int>(
+        _ span: StringSpan,
+        into target: inout InlineString<Capacity>,
+        decodePlusAsSpace: Bool = false
+    ) -> Bool {
+        let n = span.count
+        var i = 0
+        while i < n {
+            let byte = span[i]
+            if byte == UInt8(ascii: "%") {
+                guard i + 2 < n else { return false }
+                guard let h1 = hexVal(span[i + 1]), let h2 = hexVal(span[i + 2]) else { return false }
+                let decoded = (h1 << 4) | h2
+                guard target.tryAppend(decoded) else { return false }
+                i += 3
+            } else if decodePlusAsSpace, byte == UInt8(ascii: "+") {
+                guard target.tryAppend(UInt8(ascii: " ")) else { return false }
+                i += 1
+            } else {
+                guard target.tryAppend(byte) else { return false }
+                i += 1
+            }
+        }
+        return true
+    }
+
+    @inlinable
+    internal static func hexVal(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
+        default: return nil
         }
     }
 }
@@ -520,7 +543,17 @@ extension Net.URL {
             }
             guard pathBuf.tryWriteString(relativePath) else { throw IO.Error.invalidArgument }
         }
-        builder.path = pathBuf.asStringSpan()
+        let rawSpan = pathBuf.asStringSpan()
+        let hasTrailingSlash = !relativePath.isEmpty && relativePath[relativePath.count - 1] == UInt8(ascii: "/")
+        var normalizedBuf = PathBuffer<Capacity>()
+        let ok = rawSpan.withUnsafeBufferPointer { buf in
+            let res: (buf: PathBuffer<Capacity>, ok: Bool) = normalizeStaging(
+                buf, absolute: true, trailing: hasTrailingSlash)
+            if res.ok { normalizedBuf = res.buf }
+            return res.ok
+        }
+        guard ok else { throw IO.Error.invalidArgument }
+        builder.path = normalizedBuf.toPathSpan().asStringSpan()
         builder.query = nil
         builder.fragment = nil
         return try builder.render()
