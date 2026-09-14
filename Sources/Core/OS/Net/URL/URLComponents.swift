@@ -42,15 +42,6 @@ extension Net {
             }
         }
 
-        @inlinable
-        internal static func areEqual(_ a: StringSpan?, _ b: StringSpan?) -> Bool {
-            switch (a, b) {
-            case (nil, nil): return true
-            case (let x?, let y?): return x == y
-            default: return false
-            }
-        }
-
         /// A key-value query parameter item borrowed directly from a URL's query string.
         public struct QueryItem: ~Escapable, Copyable, Sendable, Equatable {
             public var name: StringSpan
@@ -65,7 +56,7 @@ extension Net {
 
             @inlinable
             public static func == (lhs: Self, rhs: Self) -> Bool {
-                lhs.name == rhs.name && areEqual(lhs.value, rhs.value)
+                lhs.name == rhs.name && lhs.value == rhs.value
             }
         }
 
@@ -506,6 +497,38 @@ extension Net.URLComponents {
         default: return nil
         }
     }
+
+    @inlinable
+    internal static func hexNibbleToAscii(_ nibble: UInt8) -> UInt8 {
+        nibble < 10 ? (UInt8(ascii: "0") + nibble) : (UInt8(ascii: "A") + nibble - 10)
+    }
+
+    /// Encodes characters not in the RFC 3986 unreserved set into percent-encoded octets (`%XX`) in `target`.
+    ///
+    /// By default (`encodeSlash == false`), forward slash `/` (0x2F) is preserved.
+    @inlinable
+    public static func percentEncode<let Capacity: Int>(
+        _ span: StringSpan,
+        into target: inout InlineString<Capacity>,
+        encodeSlash: Bool = false
+    ) -> Bool {
+        for i in 0..<span.count {
+            let b = span[i]
+            let isUnreserved = (b >= UInt8(ascii: "A") && b <= UInt8(ascii: "Z")) ||
+                               (b >= UInt8(ascii: "a") && b <= UInt8(ascii: "z")) ||
+                               (b >= UInt8(ascii: "0") && b <= UInt8(ascii: "9")) ||
+                               b == UInt8(ascii: "-") || b == UInt8(ascii: ".") ||
+                               b == UInt8(ascii: "_") || b == UInt8(ascii: "~")
+            if isUnreserved || (!encodeSlash && b == UInt8(ascii: "/")) {
+                guard target.tryAppend(b) else { return false }
+            } else {
+                guard target.tryAppend(UInt8(ascii: "%")),
+                      target.tryAppend(hexNibbleToAscii(b >> 4)),
+                      target.tryAppend(hexNibbleToAscii(b & 0x0F)) else { return false }
+            }
+        }
+        return true
+    }
 }
 
 extension StringSpan {
@@ -516,6 +539,15 @@ extension StringSpan {
         decodePlusAsSpace: Bool = false
     ) -> Bool {
         Net.URLComponents.percentDecode(self, into: &target, decodePlusAsSpace: decodePlusAsSpace)
+    }
+
+    /// Encodes characters not in the RFC 3986 unreserved set into percent-encoded octets (`%XX`) in `target`.
+    @inlinable
+    public func percentEncoded<let Capacity: Int>(
+        into target: inout InlineString<Capacity>,
+        encodeSlash: Bool = false
+    ) -> Bool {
+        Net.URLComponents.percentEncode(self, into: &target, encodeSlash: encodeSlash)
     }
 }
 

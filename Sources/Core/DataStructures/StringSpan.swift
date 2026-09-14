@@ -315,6 +315,24 @@ extension StringSpan: Equatable {
     public static func == (lhs: StaticString, rhs: StringSpan) -> Bool {
         rhs == lhs
     }
+
+    /// Nil-coalescing operator for non-escapable StringSpan.
+    @inlinable
+    @_lifetime(copy lhs, copy rhs)
+    public static func ?? (lhs: StringSpan?, rhs: StringSpan) -> StringSpan {
+        if let lhs { return lhs }
+        return rhs
+    }
+}
+
+/// Compares two optional StringSpan values without heap allocations.
+@inlinable
+public func == (lhs: StringSpan?, rhs: StringSpan?) -> Bool {
+    switch (lhs, rhs) {
+    case (nil, nil): return true
+    case (let a?, let b?): return a == b
+    default: return false
+    }
 }
 
 extension StringSpan: Comparable {

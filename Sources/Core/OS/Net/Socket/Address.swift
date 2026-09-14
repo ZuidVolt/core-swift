@@ -31,14 +31,12 @@ extension Net {
         #if !Embedded
             /// Creates a Unix domain socket address from a Swift string.
             public static func unix(_ path: String) -> Self? {
-                guard path.utf8.count <= 108 else { return nil }
-                var storage = InlineArray<108, UInt8>(repeating: 0)
-                var idx = 0
-                for byte in path.utf8 {
-                    storage[idx] = byte
-                    idx += 1
+                var p = path
+                return p.withUTF8 { buf in
+                    guard let base = buf.baseAddress else { return nil }
+                    let span = StringSpan(Span(_unsafeStart: base, count: buf.count))
+                    return Self.unix(PathSpan(span))
                 }
-                return .unix(storage, length: UInt8(idx))
             }
         #endif
 
@@ -122,27 +120,171 @@ extension Net {
             }
         #endif
 
-        /// Parses a socket address from a `StringSpan` supporting `"IP:PORT"` or `"IP"`.
-        public static func parse(_ span: StringSpan) -> Self? {
-            var colonIdx: Int?
-            for i in 0..<span.count {
-                if span[i] == UInt8(ascii: ":") {
-                    colonIdx = i
-                    break
+        @inline(always)
+        internal static func hexNibble(_ b: UInt8) -> UInt16? {
+            switch b {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): UInt16(b - UInt8(ascii: "0"))
+            case UInt8(ascii: "a")...UInt8(ascii: "f"): UInt16(b - UInt8(ascii: "a") + 10)
+            case UInt8(ascii: "A")...UInt8(ascii: "F"): UInt16(b - UInt8(ascii: "A") + 10)
+            default: nil
+            }
+        }
+
+        /// Parses an RFC 4291 / RFC 5952 IPv6 address from a `StringSpan` without any heap allocation.
+        ///
+        /// Supports standard 8-group notation (`2001:db8:85a3::8a2e:370:7334`) and compressed zero notation (`::1`, `::`, `fe80::`).
+        public static func parseIPv6(_ span: StringSpan, port: UInt16 = 0) -> Self? {
+            guard !span.isEmpty else { return nil }
+
+            // Check for double colon `::`
+            var doubleColonIdx: Int?
+            var i = 0
+            while i < span.count {
+                if span[i] == UInt8(ascii: ":") && i + 1 < span.count && span[i + 1] == UInt8(ascii: ":") {
+                    if doubleColonIdx != nil { return nil }  // Multiple `::` is invalid
+                    doubleColonIdx = i
+                    i += 2
+                    continue
+                }
+                i += 1
+            }
+
+            var head = InlineArray<8, UInt16>(repeating: 0)
+            var headCount = 0
+            var tail = InlineArray<8, UInt16>(repeating: 0)
+            var tailCount = 0
+
+            @inline(__always)
+            func parseGroups(from start: Int, to end: Int, out: inout InlineArray<8, UInt16>, count: inout Int) -> Bool {
+                var segStart = start
+                var j = start
+                while j <= end {
+                    if j == end || span[j] == UInt8(ascii: ":") {
+                        let segLen = j - segStart
+                        guard segLen >= 1 && segLen <= 4 else { return false }
+                        var val: UInt16 = 0
+                        for k in segStart..<j {
+                            guard let nib = hexNibble(span[k]) else { return false }
+                            val = (val << 4) | nib
+                        }
+                        guard count < 8 else { return false }
+                        out[count] = val
+                        count += 1
+                        segStart = j + 1
+                    }
+                    j += 1
+                }
+                return true
+            }
+
+            if let dIdx = doubleColonIdx {
+                // Parse prefix before `::`
+                if dIdx > 0 {
+                    guard parseGroups(from: 0, to: dIdx, out: &head, count: &headCount) else { return nil }
+                }
+
+                // Parse suffix after `::`
+                let suffixStart = dIdx + 2
+                if suffixStart < span.count {
+                    guard parseGroups(from: suffixStart, to: span.count, out: &tail, count: &tailCount) else { return nil }
+                }
+
+                guard headCount + tailCount <= 7 else { return nil }
+            } else {
+                // No double colon: must be exactly 8 groups
+                guard parseGroups(from: 0, to: span.count, out: &head, count: &headCount) else { return nil }
+                guard headCount == 8 else { return nil }
+            }
+
+            let zeroCount = 8 - headCount - tailCount
+            var octets = InlineArray<16, UInt8>(repeating: 0)
+            var groupIdx = 0
+
+            for h in 0..<headCount {
+                let g = head[h]
+                octets[groupIdx * 2] = UInt8(g >> 8)
+                octets[groupIdx * 2 + 1] = UInt8(g & 0xFF)
+                groupIdx += 1
+            }
+            groupIdx += zeroCount
+            for t in 0..<tailCount {
+                let g = tail[t]
+                octets[groupIdx * 2] = UInt8(g >> 8)
+                octets[groupIdx * 2 + 1] = UInt8(g & 0xFF)
+                groupIdx += 1
+            }
+
+            return .ipv6(octets: octets, port: port, flowInfo: 0, scopeId: 0)
+        }
+
+        #if !Embedded
+            /// Parses an IPv6 address from a Swift string.
+            @inlinable
+            public static func parseIPv6(_ string: String, port: UInt16 = 0) -> Self? {
+                var str = string
+                return str.withUTF8 { buf in
+                    guard let base = buf.baseAddress else { return nil }
+                    let span = StringSpan(Span(_unsafeStart: base, count: buf.count))
+                    return parseIPv6(span, port: port)
                 }
             }
-            if let cIdx = colonIdx {
+        #endif
+
+        /// Parses a socket address from a `StringSpan` supporting:
+        /// - IPv4: `"127.0.0.1:8080"` or `"127.0.0.1"`
+        /// - Bracketed IPv6 with port: `"[::1]:8080"` or `"[fd7a:115c:a1e0::1]:25565"`
+        /// - Bracketed IPv6 without port: `"[::1]"`
+        /// - Bare IPv6 without port: `"::1"`, `"::"`, or `"fd7a:115c:a1e0::1"`
+        public static func parse(_ span: StringSpan) -> Self? {
+            guard !span.isEmpty else { return nil }
+
+            // Bracketed IPv6: `[...]` or `[...]:PORT`
+            if span[0] == UInt8(ascii: "[") {
+                var closeBracket: Int?
+                for i in 1..<span.count {
+                    if span[i] == UInt8(ascii: "]") {
+                        closeBracket = i
+                        break
+                    }
+                }
+                guard let close = closeBracket else { return nil }
+                let ipPart = span[1..<close]
+                var port: UInt16 = 0
+                if close + 1 < span.count {
+                    guard span[close + 1] == UInt8(ascii: ":") else { return nil }
+                    let portSpan = span[(close + 2)..<span.count]
+                    guard let p = Net.parsePort(portSpan) else { return nil }
+                    port = p
+                }
+                return parseIPv6(ipPart, port: port)
+            }
+
+            // Count colons to distinguish IPv4 from bare IPv6
+            var firstColon: Int?
+            var colonCount = 0
+            for i in 0..<span.count {
+                if span[i] == UInt8(ascii: ":") {
+                    if firstColon == nil { firstColon = i }
+                    colonCount += 1
+                }
+            }
+
+            if colonCount == 1, let cIdx = firstColon {
                 let ipPart = span[0..<cIdx]
                 let portPart = span[(cIdx + 1)..<span.count]
                 guard let portVal = Net.parsePort(portPart) else { return nil }
                 return parseIPv4(ipPart, port: portVal)
+            } else if colonCount == 0 {
+                return parseIPv4(span, port: 0)
+            } else {
+                // Multiple colons without brackets -> bare IPv6 address without port
+                return parseIPv6(span, port: 0)
             }
-            return parseIPv4(span, port: 0)
         }
 
         // MARK: - Canonical Initializers
 
-        /// Parses a socket address from a `StringSpan` supporting `"IP:PORT"` or `"IP"`.
+        /// Parses a socket address from a `StringSpan` supporting `"IP:PORT"`, `"IP"`, `"[IPv6]:PORT"`, or `"[IPv6]"`.
         @inlinable
         public init?(parsing span: StringSpan) {
             guard let addr = Self.parse(span) else { return nil }
@@ -156,8 +298,15 @@ extension Net {
             self = addr
         }
 
+        /// Parses an IPv6 address from a `StringSpan`.
+        @inlinable
+        public init?(parsingIPv6 span: StringSpan, port: UInt16 = 0) {
+            guard let addr = Self.parseIPv6(span, port: port) else { return nil }
+            self = addr
+        }
+
         #if !Embedded
-            /// Parses a socket address from a Swift string supporting `"IP:PORT"` or `"IP"`.
+            /// Parses a socket address from a Swift string supporting `"IP:PORT"`, `"IP"`, `"[IPv6]:PORT"`, or `"[IPv6]"`.
             @inlinable
             public init?(parsing string: String) {
                 guard let addr = Self.parse(string) else { return nil }
@@ -170,6 +319,16 @@ extension Net {
                 guard let addr = Self.parseIPv4(string, port: port) else { return nil }
                 self = addr
             }
+
+            /// Parses an IPv6 address from a Swift string.
+            @inlinable
+            public init?(parsingIPv6 string: String, port: UInt16 = 0) {
+                guard let addr = Self.parseIPv6(string, port: port) else { return nil }
+                self = addr
+            }
+        #endif
+
+        #if !Embedded
             /// Parses a socket address from a Swift string supporting `"IP:PORT"` or `"IP"`.
             @inlinable
             public static func parse(_ string: String) -> Self? {
@@ -237,9 +396,7 @@ extension Net {
                     Self.writeSockAddrHeader(base, family: fam, len: 28, platform: platform)
                     rawBase.storeBytes(of: port.bigEndian, toByteOffset: 2, as: UInt16.self)
                     rawBase.storeBytes(of: flowInfo, toByteOffset: 4, as: UInt32.self)
-                    for i in 0..<16 {
-                        base[8 + i] = octets[i]
-                    }
+                    rawBase.storeBytes(of: octets, toByteOffset: 8, as: InlineArray<16, UInt8>.self)
                     rawBase.storeBytes(of: scopeId, toByteOffset: 24, as: UInt32.self)
                     addrLen = 28
                 }
@@ -284,10 +441,7 @@ extension Net {
                 guard length >= 28 else { return nil }
                 let port = UInt16(bigEndian: raw.loadUnaligned(fromByteOffset: 2, as: UInt16.self))
                 let flowInfo = raw.loadUnaligned(fromByteOffset: 4, as: UInt32.self)
-                var octets = InlineArray<16, UInt8>(repeating: 0)
-                for i in 0..<16 {
-                    octets[i] = raw.load(fromByteOffset: 8 + i, as: UInt8.self)
-                }
+                let octets = raw.loadUnaligned(fromByteOffset: 8, as: InlineArray<16, UInt8>.self)
                 let scopeId = raw.loadUnaligned(fromByteOffset: 24, as: UInt32.self)
                 return .ipv6(octets: octets, port: port, flowInfo: flowInfo, scopeId: scopeId)
 

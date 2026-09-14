@@ -86,10 +86,7 @@ extension Net {
         @inlinable
         @_lifetime(borrow self)
         public func queryItems() -> Net.URLComponents.QueryIterator {
-            if let query {
-                return Net.URLComponents.QueryIterator(query: query)
-            }
-            return Net.URLComponents.QueryIterator(query: StringSpan())
+            Net.URLComponents.QueryIterator(query: query ?? StringSpan())
         }
 
         /// Returns the file extension of `path`, or `nil` if none exists.
@@ -135,19 +132,10 @@ extension Net {
         }
 
         @inlinable
-        internal static func areEqual(_ a: StringSpan?, _ b: StringSpan?) -> Bool {
-            switch (a, b) {
-            case (nil, nil): return true
-            case (let x?, let y?): return x == y
-            default: return false
-            }
-        }
-
-        @inlinable
         public static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.scheme == rhs.scheme && areEqual(lhs.userinfo, rhs.userinfo) && lhs.host == rhs.host
-                && lhs.port == rhs.port && lhs.path == rhs.path && areEqual(lhs.query, rhs.query)
-                && areEqual(lhs.fragment, rhs.fragment) && lhs.isIPv6Host == rhs.isIPv6Host
+            lhs.scheme == rhs.scheme && lhs.userinfo == rhs.userinfo && lhs.host == rhs.host
+                && lhs.port == rhs.port && lhs.path == rhs.path && lhs.query == rhs.query
+                && lhs.fragment == rhs.fragment && lhs.isIPv6Host == rhs.isIPv6Host
         }
     }
 

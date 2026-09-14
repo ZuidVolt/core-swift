@@ -372,5 +372,139 @@ struct NetErgonomicsTests {
             let clientGot = await clientTask.value
             #expect(clientGot == "world unix")
         }
+
+        @Test("IPv6 address parsing: loopback, wildcard, Tailscale compressed, and bracketed endpoints")
+        func ipv6AddressParsing() {
+            // Loopback and wildcard
+            let loop = Net.Address.parse("::1")
+            #expect(loop == .loopbackIPv6(port: 0))
+            let wildcard = Net.Address.parse("::")
+            #expect(wildcard == .anyIPv6(port: 0))
+
+            // Bracketed with port
+            let loopWithPort = Net.Address.parse("[::1]:8080")
+            #expect(loopWithPort == .loopbackIPv6(port: 8080))
+            #expect(loopWithPort?.port == 8080)
+
+            let wildcardWithPort = Net.Address.parse("[::]:25565")
+            #expect(wildcardWithPort == .anyIPv6(port: 25565))
+            #expect(wildcardWithPort?.port == 25565)
+
+            // Tailscale compressed IPv6 address
+            let tailscale = Net.Address.parse("[fd7a:115c:a1e0::1]:25565")
+            #expect(tailscale != nil)
+            #expect(tailscale?.isIPv6 == true)
+            #expect(tailscale?.port == 25565)
+
+            // Bare Tailscale address without brackets or port
+            let tailscaleBare = Net.Address.parse("fd7a:115c:a1e0::1")
+            #expect(tailscaleBare != nil)
+            #expect(tailscaleBare?.isIPv6 == true)
+            #expect(tailscaleBare?.port == 0)
+
+            // Full 8-group notation
+            let fullV6 = Net.Address.parse("2001:db8:85a3:0:0:8a2e:370:7334")
+            #expect(fullV6 != nil)
+            #expect(fullV6?.isIPv6 == true)
+
+            // Invalid formats
+            #expect(Net.Address.parse(":::") == nil)
+            #expect(Net.Address.parse("1:2:3:4:5:6:7:8:9") == nil)
+            #expect(Net.Address.parse("12345::") == nil)
+            #expect(Net.Address.parse("[::1:8080") == nil)
+            #expect(Net.Address.parse("[::1]:99999") == nil)
+        }
+
+        @Test("In-place zero-heap percentEncode and percentDecode round-trip")
+        func percentEncodeDecode() {
+            let original = "Hello World! @ 2026 /path?query=val&x=1+2"
+            var encoded = InlineString<128>()
+            original.withStringSpan { span in
+                let ok = span.percentEncoded(into: &encoded, encodeSlash: false)
+                #expect(ok)
+            }
+            #expect(encoded.toString().contains("Hello%20World%21"))
+            #expect(encoded.toString().contains("/path"))  // Slash preserved
+
+            // Decode back
+            var decoded = InlineString<128>()
+            let ok = encoded.asStringSpan().percentDecoded(into: &decoded)
+            #expect(ok)
+            #expect(decoded.toString() == original)
+
+            // Encoding slash
+            var encodedWithSlash = InlineString<128>()
+            "/foo/bar".withStringSpan { span in
+                let ok = span.percentEncoded(into: &encodedWithSlash, encodeSlash: true)
+                #expect(ok)
+            }
+            #expect(encodedWithSlash.toString() == "%2Ffoo%2Fbar")
+        }
+
+        @Test("TcpStream.ReadHalf and WriteHalf synchronous non-blocking polling")
+        func synchronousSplitStreamPolling() throws {
+            let vIO = VirtualIO()
+            try FS.File.withBackend(vIO.makeBackend()) {
+                let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+                let clientStream = Net.TcpStream(socket: pair.first)
+                let serverStream = Net.TcpStream(socket: pair.second)
+
+                let clientHalves = try clientStream.split()
+                let serverHalves = try serverStream.split()
+
+                // Empty read returns .wouldBlock
+                var readBuf = [UInt8](repeating: 0, count: 16)
+                try readBuf.withMutableByteSpan { span in
+                    let res = try serverHalves.read.tryRead(into: &span)
+                    #expect(res == .wouldBlock)
+                }
+
+                // Write through split write-half
+                let payload: [UInt8] = [10, 20, 30, 40]
+                try payload.withByteSpan { span in
+                    let res = try clientHalves.write.tryWrite(from: span)
+                    #expect(res == .ready(4))
+                }
+
+                // Synchronous read through split read-half
+                try readBuf.withMutableByteSpan { span in
+                    let res = try serverHalves.read.tryRead(into: &span)
+                    #expect(res == .ready(4))
+                }
+                #expect(Array(readBuf.prefix(4)) == payload)
+
+                // Array overloads
+                let arrPayload = [UInt8](repeating: 99, count: 8)
+                let writeRes = try clientHalves.write.tryWrite(from: arrPayload)
+                #expect(writeRes == .ready(8))
+
+                var arrRead = [UInt8](repeating: 0, count: 8)
+                let readRes = try serverHalves.read.tryRead(into: &arrRead)
+                #expect(readRes == .ready(8))
+                #expect(arrRead == arrPayload)
+            }
+        }
+
+        @Test("Unified shutdown argument labels across socket and stream layers")
+        func unifiedShutdownLabels() throws {
+            let vIO = VirtualIO()
+            try FS.File.withBackend(vIO.makeBackend()) {
+                let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+                let s1 = pair.first
+                let s2 = pair.second
+
+                // All label variants compile and run cleanly
+                try s1.shutdown()
+                try s1.shutdown(.both)
+                try s1.shutdown(.read)
+                try s1.shutdown(how: .write)
+
+                let borrowed = s2.borrow()
+                try? borrowed.shutdown()
+                try? borrowed.shutdown(.both)
+                try? borrowed.shutdown(.read)
+                try? borrowed.shutdown(how: .write)
+            }
+        }
     #endif
 }

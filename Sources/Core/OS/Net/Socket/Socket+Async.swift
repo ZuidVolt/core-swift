@@ -104,32 +104,48 @@
 
         // MARK: - Hosted Array Conveniences
 
+        /// Non-blocking read into a Swift standard `[UInt8]` array slice.
+        public func tryRead(into array: inout [UInt8]) throws(IO.Error) -> IO.AsyncResult<Int> {
+            guard !array.isEmpty else { return .ready(0) }
+            var readErr: IO.Error?
+            let res = array.withUnsafeMutableBufferPointer { ptr -> IO.AsyncResult<Int> in
+                var span = MutableByteSpan(MutableSpan(_unsafeElements: ptr))
+                do throws(IO.Error) {
+                    return try tryRead(into: &span)
+                } catch {
+                    readErr = error
+                    return .ready(0)
+                }
+            }
+            if let readErr { throw readErr }
+            return res
+        }
+
+        /// Non-blocking write from a Swift standard `[UInt8]` array slice.
+        public func tryWrite(from array: [UInt8]) throws(IO.Error) -> IO.AsyncResult<Int> {
+            guard !array.isEmpty else { return .ready(0) }
+            var writeErr: IO.Error?
+            let res = array.withUnsafeBufferPointer { ptr -> IO.AsyncResult<Int> in
+                let span = ByteSpan(Span(_unsafeElements: ptr))
+                do throws(IO.Error) {
+                    return try tryWrite(from: span)
+                } catch {
+                    writeErr = error
+                    return .ready(0)
+                }
+            }
+            if let writeErr { throw writeErr }
+            return res
+        }
+
         /// Reads into a Swift standard `[UInt8]` array asynchronously.
         public func read(into array: inout [UInt8]) async throws(IO.Error) -> Int {
-            guard !array.isEmpty else { return 0 }
             while true {
-                var attemptResult: Result<IO.AsyncResult<Int>, IO.Error> = .success(.wouldBlock)
-                array.withUnsafeMutableBytes { rawBuf in
-                    guard let base = rawBuf.baseAddress else { return }
-                    var span = MutableByteSpan(
-                        MutableSpan(
-                            _unsafeStart: base.assumingMemoryBound(to: UInt8.self),
-                            count: rawBuf.count
-                        )
-                    )
-                    do throws(IO.Error) {
-                        attemptResult = .success(try tryRead(into: &span))
-                    } catch {
-                        attemptResult = .failure(error)
-                    }
-                }
-                switch attemptResult {
-                case .success(.ready(let n)):
+                switch try tryRead(into: &array) {
+                case .ready(let n):
                     return n
-                case .success(.wouldBlock):
+                case .wouldBlock:
                     break
-                case .failure(let err):
-                    throw err
                 }
 
                 let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
@@ -139,30 +155,12 @@
 
         /// Writes from a Swift standard `[UInt8]` array asynchronously.
         public func write(from array: [UInt8]) async throws(IO.Error) -> Int {
-            guard !array.isEmpty else { return 0 }
             while true {
-                var attemptResult: Result<IO.AsyncResult<Int>, IO.Error> = .success(.wouldBlock)
-                array.withUnsafeBytes { rawBuf in
-                    guard let base = rawBuf.baseAddress else { return }
-                    let span = ByteSpan(
-                        Span(
-                            _unsafeStart: base.assumingMemoryBound(to: UInt8.self),
-                            count: rawBuf.count
-                        )
-                    )
-                    do throws(IO.Error) {
-                        attemptResult = .success(try tryWrite(from: span))
-                    } catch {
-                        attemptResult = .failure(error)
-                    }
-                }
-                switch attemptResult {
-                case .success(.ready(let n)):
+                switch try tryWrite(from: array) {
+                case .ready(let n):
                     return n
-                case .success(.wouldBlock):
+                case .wouldBlock:
                     break
-                case .failure(let err):
-                    throw err
                 }
 
                 let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared

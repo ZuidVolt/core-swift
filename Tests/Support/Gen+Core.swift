@@ -909,3 +909,114 @@ extension Gen where Value == URLTestData {
         }
     }
 }
+
+// MARK: - IPv6 Generative Models
+
+struct IPv6EndpointData: Sendable, Equatable {
+    let originalAddress: Net.Address
+    let stringRepresentation: String
+    let expectedPort: UInt16
+}
+
+extension Gen where Value == IPv6EndpointData {
+    static func ipv6Endpoint() -> Generator<IPv6EndpointData, Shrink.None<IPv6EndpointData>> {
+        Generator { rng in
+            var groups = [UInt16](repeating: 0, count: 8)
+            for i in 0..<8 {
+                groups[i] = UInt16.random(in: 0...65535, using: &rng)
+            }
+            let hasPort = Bool.random(using: &rng)
+            let port: UInt16 = hasPort ? UInt16.random(in: 1...65534, using: &rng) : 0
+
+            let compStyle = Int.random(in: 0...3, using: &rng)
+            var str = ""
+            var octets = InlineArray<16, UInt8>(repeating: 0)
+
+            switch compStyle {
+            case 0:
+                str = groups.map { String($0, radix: 16) }.joined(separator: ":")
+                for i in 0..<8 {
+                    octets[i * 2] = UInt8(groups[i] >> 8)
+                    octets[i * 2 + 1] = UInt8(groups[i] & 0xFF)
+                }
+            case 1:
+                let zeroStart = Int.random(in: 1...4, using: &rng)
+                let zeroCount = Int.random(in: 2...3, using: &rng)
+                for i in zeroStart..<(zeroStart + zeroCount) {
+                    groups[i] = 0
+                }
+                for i in 0..<8 {
+                    octets[i * 2] = UInt8(groups[i] >> 8)
+                    octets[i * 2 + 1] = UInt8(groups[i] & 0xFF)
+                }
+                let prefix = groups[0..<zeroStart].map { String($0, radix: 16) }.joined(separator: ":")
+                let suffix = groups[(zeroStart + zeroCount)...].map { String($0, radix: 16) }.joined(separator: ":")
+                str = "\(prefix)::\(suffix)"
+            case 2:
+                for i in 0..<7 { groups[i] = 0 }
+                for i in 0..<8 {
+                    octets[i * 2] = UInt8(groups[i] >> 8)
+                    octets[i * 2 + 1] = UInt8(groups[i] & 0xFF)
+                }
+                str = "::\(String(groups[7], radix: 16))"
+            default:
+                for i in 1..<8 { groups[i] = 0 }
+                for i in 0..<8 {
+                    octets[i * 2] = UInt8(groups[i] >> 8)
+                    octets[i * 2 + 1] = UInt8(groups[i] & 0xFF)
+                }
+                str = "\(String(groups[0], radix: 16))::"
+            }
+
+            let rendered: String
+            if hasPort {
+                rendered = "[\(str)]:\(port)"
+            } else if Bool.random(using: &rng) {
+                rendered = "[\(str)]"
+            } else {
+                rendered = str
+            }
+
+            let expectedAddr = Net.Address.ipv6(octets: octets, port: port, flowInfo: 0, scopeId: 0)
+            return IPv6EndpointData(originalAddress: expectedAddr, stringRepresentation: rendered, expectedPort: port)
+        }
+    }
+}
+
+// MARK: - Stream Halves Generative Models
+
+enum SplitStreamOp: Sendable, Equatable {
+    case write(bytes: [UInt8])
+    case read(count: Int)
+    case pollWrite(bytes: [UInt8])
+    case pollRead(count: Int)
+}
+
+extension Gen where Value == SplitStreamOp {
+    static func splitOp(maxPayloadSize: Int = 128) -> Generator<SplitStreamOp, Shrink.None<SplitStreamOp>> {
+        Generator { rng in
+            let kind = Int.random(in: 0...3, using: &rng)
+            let count = Int.random(in: 1...maxPayloadSize, using: &rng)
+            var bytes = [UInt8](repeating: 0, count: count)
+            for i in 0..<count {
+                bytes[i] = UInt8.random(in: 0...255, using: &rng)
+            }
+            switch kind {
+            case 0: return .write(bytes: bytes)
+            case 1: return .read(count: count)
+            case 2: return .pollWrite(bytes: bytes)
+            default: return .pollRead(count: count)
+            }
+        }
+    }
+}
+
+extension Gen where Value == [SplitStreamOp] {
+    static func splitOps(count: ClosedRange<Int> = 1...15, maxPayloadSize: Int = 128) -> Generator<[SplitStreamOp], Shrink.None<[SplitStreamOp]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let opGen = Gen<SplitStreamOp>.splitOp(maxPayloadSize: maxPayloadSize)
+            return (0..<n).map { _ in opGen.run(using: &rng) }
+        }
+    }
+}

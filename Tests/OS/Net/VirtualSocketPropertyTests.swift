@@ -482,7 +482,7 @@ struct VirtualSocketPropertyTests {
         @Test("MockBackend strict mode configuration and closure delegation parity")
         func testMockBackendStrictModeConfiguration() throws {
             // 1. Verify strict factory and typealiases
-            let strictMock = IO.Mock.strict()
+            let strictMock = IO.MockBackend.strict()
             #expect(strictMock.fallbackMode == .strictPanic)
 
             // 2. Configured hooks in strict mode execute cleanly without panicking
@@ -497,7 +497,7 @@ struct VirtualSocketPropertyTests {
             #expect(closedFd == 42)
 
             // 3. Fallback to base in delegateToBase mode
-            let delegatingMock = IO.Mock(base: .host, fallbackMode: .delegateToBase)
+            let delegatingMock = IO.MockBackend(base: .host, fallbackMode: .delegateToBase)
             #expect(delegatingMock.fallbackMode == .delegateToBase)
             let delBackend = delegatingMock.makeBackend()
             // Unconfigured close on invalid fd delegates to host and returns -1 (EBADF)
@@ -505,8 +505,8 @@ struct VirtualSocketPropertyTests {
             #expect(delRet == -1)
 
             // 4. Verify IO.Virtual and IO.VirtualBackend typealias equivalence
-            let v1: IO.Virtual = IO.Virtual.darwin()
-            let v2: IO.VirtualBackend = v1
+            let v1: IO.VirtualIO = IO.VirtualIO.darwin()
+            let v2: IO.VirtualIO = v1
             #expect(v1 === v2)
         }
 

@@ -326,21 +326,13 @@ extension Net {
         /// Explicit Result-returning overload for non-throwing hot polling loops.
         @inlinable
         public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
-            do throws(IO.Error) {
-                return .success(try tryRead(into: &buffer))
-            } catch {
-                return .failure(error)
-            }
+            borrow().pollRead(into: &buffer)
         }
 
         /// Explicit Result-returning overload for non-throwing hot polling loops.
         @inlinable
         public func pollWrite(from buffer: ByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
-            do throws(IO.Error) {
-                return .success(try tryWrite(from: buffer))
-            } catch {
-                return .failure(error)
-            }
+            borrow().pollWrite(from: buffer)
         }
 
         /// Explicit Result-returning overload for non-throwing accept polling loops.
@@ -355,14 +347,16 @@ extension Net {
         // MARK: - Control & Metadata
 
         /// Shuts down all or part of a full-duplex socket connection.
-        public func shutdown(how: ShutdownMode = .both) throws(IO.Error) {
-            let backend = FS.File.backend
-            if backend.shutdown(rawFd, how.rawValue) != 0 {
-                let err = backend.lastError()
-                if err != .notConnected {
-                    throw err
-                }
-            }
+        @inlinable
+        public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
+            try borrow().shutdown(mode)
+        }
+
+        /// Shuts down all or part of a full-duplex socket connection.
+        @_disfavoredOverload
+        @inlinable
+        public func shutdown(how mode: ShutdownMode = .both) throws(IO.Error) {
+            try shutdown(mode)
         }
 
         @inline(always)
