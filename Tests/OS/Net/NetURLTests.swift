@@ -290,6 +290,25 @@ struct NetURLTests {
                 #expect(rURL.path.toString() == "/api/v1/subpath")
             }
 
+            // Dot-segment normalization tests (RFC 3986 §5.2.4)
+            try "../status".withStringSpan { dotSpan in
+                let resolved: Net.FixedURL<128> = try base.resolving(path: dotSpan)
+                let rURL = resolved.asURL()
+                #expect(rURL.path.toString() == "/api/status")
+            }
+
+            try "../../health".withStringSpan { dotSpan in
+                let resolved: Net.FixedURL<128> = try base.resolving(path: dotSpan)
+                let rURL = resolved.asURL()
+                #expect(rURL.path.toString() == "/health")
+            }
+
+            try "item/../item/123/".withStringSpan { dotSpan in
+                let resolved: Net.FixedURL<128> = try base.resolving(path: dotSpan)
+                let rURL = resolved.asURL()
+                #expect(rURL.path.toString() == "/api/v1/item/123/")
+            }
+
             try "/root/file.txt".withStringSpan { absSpan in
                 let resolved: Net.FixedURL<128> = try base.resolving(path: absSpan)
                 let rURL = resolved.asURL()

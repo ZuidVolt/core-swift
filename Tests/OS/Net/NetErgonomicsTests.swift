@@ -179,12 +179,11 @@ struct NetErgonomicsTests {
             let assignedPort = try listener.localAddress().port!
             let connectAddr = Net.loopbackIPv4(port: assignedPort)
 
-            let incoming = listener.incoming()
+            var incoming = listener.incoming()
             let serverTask = Task { () -> Int in
                 do {
                     var count = 0
-                    var inc = incoming
-                    while let s = try await inc.next() {
+                    while let s = try await incoming.next() {
                         count += 1
                         _ = try s.shutdown(.both)
                         if count == 3 {
@@ -206,7 +205,6 @@ struct NetErgonomicsTests {
 
             let served = await serverTask.value
             #expect(served == 3)
-            try listener.close()
         }
 
         @Test("TcpListener.intoIncoming stream owns descriptor lifecycle")
@@ -242,6 +240,137 @@ struct NetErgonomicsTests {
 
             let served = await serverTask.value
             #expect(served == 2)
+        }
+
+        // MARK: - IP Address String Parsing Tests
+
+        @Test("Net.Address string parsing: zero-allocation IPv4 and IP:PORT")
+        func ipAddressParsing() {
+            // Valid standalone IPv4
+            guard let loop = Net.Address.parseIPv4("127.0.0.1", port: 8080) else {
+                Issue.record("Failed to parse 127.0.0.1")
+                return
+            }
+            #expect(loop.isLoopback)
+            #expect(loop.port == 8080)
+            #expect(loop == Net.Address.loopbackIPv4(port: 8080))
+
+            guard let tailscale = Net.Address.parse("100.85.12.34:25565") else {
+                Issue.record("Failed to parse 100.85.12.34:25565")
+                return
+            }
+            #expect(tailscale.isIPv4)
+            #expect(tailscale.port == 25565)
+
+            guard let anyAddr = Net.Address.parse("0.0.0.0") else {
+                Issue.record("Failed to parse 0.0.0.0")
+                return
+            }
+            #expect(anyAddr.isUnspecified)
+            #expect(anyAddr.port == 0)
+
+            // Malformed inputs
+            #expect(Net.Address.parseIPv4("256.0.0.1") == nil)
+            #expect(Net.Address.parseIPv4("1.2.3") == nil)
+            #expect(Net.Address.parseIPv4("1.2.3.4.5") == nil)
+            #expect(Net.Address.parseIPv4("01.02.03.04") == nil)  // leading zero rejected
+            #expect(Net.Address.parseIPv4("abc.def.ghi.jkl") == nil)
+            #expect(Net.Address.parse("127.0.0.1:99999") == nil)  // port out of bounds
+            #expect(Net.Address.parse("127.0.0.1:") == nil)
+
+            // Canonical Initializers (init?(parsing:))
+            let canonicalAddr = Net.Address(parsing: "100.85.12.34:25565")
+            #expect(canonicalAddr != nil)
+            #expect(canonicalAddr?.isIPv4 == true)
+            #expect(canonicalAddr?.port == 25565)
+
+            let canonicalIPv4 = Net.Address(parsingIPv4: "192.168.1.1", port: 443)
+            #expect(canonicalIPv4 != nil)
+            #expect(canonicalIPv4?.port == 443)
+        }
+
+        // MARK: - Stream Split Tests
+
+        @Test("TcpStream.split() divides into independent move-only read and write halves")
+        func tcpStreamSplitConcurrent() async throws {
+            let bindAddr = Net.loopbackIPv4(port: 0)
+            let listener = try Net.listen(on: bindAddr)
+            let assignedPort = try listener.localAddress().port!
+            let connectAddr = Net.loopbackIPv4(port: assignedPort)
+
+            let clientTask = Task { () -> String in
+                do {
+                    let client = try await Net.connect(to: connectAddr)
+                    let writeBuf = [UInt8]("ping".utf8)
+                    _ = try await client.write(from: writeBuf)
+
+                    var readBuf = [UInt8](repeating: 0, count: 16)
+                    let n = try await client.read(into: &readBuf)
+                    try client.shutdown(.both)
+                    return String(decoding: readBuf.prefix(n), as: UTF8.self)
+                } catch {
+                    return "error: \(error)"
+                }
+            }
+
+            let serverStream = try await listener.accept()
+            let halves = try serverStream.split()
+
+            // Concurrently read request and write response
+            var readStorage = [UInt8](repeating: 0, count: 16)
+            let n = try await halves.read.read(into: &readStorage)
+            let req = String(decoding: readStorage.prefix(n), as: UTF8.self)
+            #expect(req == "ping")
+
+            let replyBuf = [UInt8]("pong".utf8)
+            _ = try await halves.write.write(from: replyBuf)
+            try halves.write.shutdown()
+
+            let clientGot = await clientTask.value
+            #expect(clientGot == "pong")
+        }
+
+        @Test("UnixStream.split() divides into independent move-only read and write halves")
+        func unixStreamSplitConcurrent() async throws {
+            let sockPath = "/tmp/test_core_unix_split_\(UInt32.random(in: 10000...99999)).sock"
+            _ = FS.File.backend.unlink(sockPath)
+            defer { _ = FS.File.backend.unlink(sockPath) }
+
+            guard let bindAddr = Net.Address.unix(sockPath) else {
+                Issue.record("Failed to create Unix address")
+                return
+            }
+            let listener = try Net.listenUnix(on: bindAddr)
+
+            let clientTask = Task { () -> String in
+                do {
+                    let client = try await Net.connectUnix(to: bindAddr)
+                    let writeBuf = [UInt8]("hello unix".utf8)
+                    _ = try await client.write(from: writeBuf)
+
+                    var readBuf = [UInt8](repeating: 0, count: 32)
+                    let n = try await client.read(into: &readBuf)
+                    try client.shutdown(.both)
+                    return String(decoding: readBuf.prefix(n), as: UTF8.self)
+                } catch {
+                    return "error: \(error)"
+                }
+            }
+
+            let serverStream = try await listener.accept()
+            let halves = try serverStream.split()
+
+            var readStorage = [UInt8](repeating: 0, count: 32)
+            let n = try await halves.read.read(into: &readStorage)
+            let req = String(decoding: readStorage.prefix(n), as: UTF8.self)
+            #expect(req == "hello unix")
+
+            let replyBuf = [UInt8]("world unix".utf8)
+            _ = try await halves.write.write(from: replyBuf)
+            try halves.write.shutdown()
+
+            let clientGot = await clientTask.value
+            #expect(clientGot == "world unix")
         }
     #endif
 }

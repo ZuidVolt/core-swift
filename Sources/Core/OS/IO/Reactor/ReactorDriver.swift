@@ -38,27 +38,33 @@
                 }
                 self.reactorFd = rFd
 
-                var fds = [CInt](repeating: -1, count: 2)
-                let pipeRes = fds.withUnsafeMutableBufferPointer { ptr in
-                    backend.pipe(ptr.baseAddress, 1 | 2)  // CLOEXEC | NONBLOCK
+                var pipes: (CInt, CInt) = (-1, -1)
+                var pipeErr: IO.Error?
+                withUnsafeTemporaryAllocation(of: CInt.self, capacity: 2) { fds in
+                    if backend.pipe(fds.baseAddress, 1 | 2) != 0 {
+                        pipeErr = backend.lastError()
+                        return
+                    }
+                    pipes = (fds[0], fds[1])
                 }
-                if pipeRes != 0 {
+                if let pipeErr {
                     _ = backend.close(rFd)
-                    throw backend.lastError()
+                    throw pipeErr
                 }
-                self.wakeReadFd = fds[0]
-                self.wakeWriteFd = fds[1]
+                let (rPipe, wPipe) = pipes
+                self.wakeReadFd = rPipe
+                self.wakeWriteFd = wPipe
 
                 let ctlRes = backend.reactorCtl(
                     rFd,
                     1,  // ADD
-                    fds[0],
+                    rPipe,
                     IO.Reactor.Interest.defaultRead.rawValue,
                     Self.wakeToken
                 )
                 if ctlRes != 0 {
-                    _ = backend.close(fds[0])
-                    _ = backend.close(fds[1])
+                    _ = backend.close(rPipe)
+                    _ = backend.close(wPipe)
                     _ = backend.close(rFd)
                     throw backend.lastError()
                 }

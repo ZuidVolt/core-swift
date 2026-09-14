@@ -27,24 +27,21 @@ extension Net {
         public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
             let backend = FS.File.backend
-            var res: Result<IO.AsyncResult<Int>, IO.Error> = .success(.ready(0))
-            buffer.withUnsafeMutableBufferPointer { ptr in
+            var readErr: IO.Error?
+            let res: IO.AsyncResult<Int> = buffer.withUnsafeMutableBufferPointer { ptr in
                 let bytesRead = backend.read(rawFd, ptr.baseAddress, ptr.count)
                 if bytesRead >= 0 {
-                    res = .success(.ready(bytesRead))
-                    return
+                    return .ready(bytesRead)
                 }
                 let err = backend.lastError()
                 if err == .wouldBlock {
-                    res = .success(.wouldBlock)
-                    return
+                    return .wouldBlock
                 }
-                res = .failure(err)
+                readErr = err
+                return .ready(0)
             }
-            switch res {
-            case .success(let r): return r
-            case .failure(let err): throw err
-            }
+            if let readErr { throw readErr }
+            return res
         }
 
         /// Non-blocking write from a `ByteSpan`.
@@ -52,24 +49,21 @@ extension Net {
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
             let backend = FS.File.backend
-            var res: Result<IO.AsyncResult<Int>, IO.Error> = .success(.ready(0))
-            buffer.withUnsafeBufferPointer { ptr in
+            var writeErr: IO.Error?
+            let res: IO.AsyncResult<Int> = buffer.withUnsafeBufferPointer { ptr in
                 let bytesWritten = backend.write(rawFd, ptr.baseAddress, ptr.count)
                 if bytesWritten >= 0 {
-                    res = .success(.ready(bytesWritten))
-                    return
+                    return .ready(bytesWritten)
                 }
                 let err = backend.lastError()
                 if err == .wouldBlock {
-                    res = .success(.wouldBlock)
-                    return
+                    return .wouldBlock
                 }
-                res = .failure(err)
+                writeErr = err
+                return .ready(0)
             }
-            switch res {
-            case .success(let r): return r
-            case .failure(let err): throw err
-            }
+            if let writeErr { throw writeErr }
+            return res
         }
 
         /// Shuts down all or part of a full-duplex socket connection.

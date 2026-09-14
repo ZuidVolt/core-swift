@@ -5,6 +5,11 @@
 // and property-based test cases without real filesystem I/O strain or platform compilation dependencies.
 
 #if !Embedded
+    #if canImport(Darwin)
+        import Darwin
+    #elseif canImport(Glibc)
+        import Glibc
+    #endif
 
     public final class VirtualIO: @unchecked Sendable {
         public enum SimulatedPlatform: Sendable, Equatable {
@@ -1090,6 +1095,12 @@
                         reactor.interests[targetFd]?.isDisarmed = true
                     }
                 }
+            }
+            if triggered == 0, timeoutNanos > 0 {
+                // Sleep up to timeoutNanos (capped at 10ms) to prevent busy-spinning in background reactor workers.
+                let sleepNanos = min(timeoutNanos, 10_000_000)
+                var ts = timespec(tv_sec: Int(sleepNanos / 1_000_000_000), tv_nsec: Int(sleepNanos % 1_000_000_000))
+                nanosleep(&ts, nil)
             }
             return CInt(triggered)
         }

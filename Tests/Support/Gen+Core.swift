@@ -768,3 +768,144 @@ extension Gen where Value == FS.Options {
         }
     }
 }
+
+// MARK: - Net Generative Models
+
+enum NetSocketOp: Sendable, Equatable {
+    case write(bytes: [UInt8])
+    case read(count: Int)
+    case setNonBlocking(Bool)
+    case shutdown(Net.ShutdownMode)
+}
+
+extension Gen where Value == NetSocketOp {
+    static func socketOp(maxPayloadSize: Int = 256) -> Generator<NetSocketOp, Shrink.None<NetSocketOp>> {
+        Generator { rng in
+            let kind = Int.random(in: 0...3, using: &rng)
+            switch kind {
+            case 0:
+                let count = Int.random(in: 1...maxPayloadSize, using: &rng)
+                var bytes = [UInt8](repeating: 0, count: count)
+                for i in 0..<count {
+                    bytes[i] = UInt8.random(in: 0...255, using: &rng)
+                }
+                return .write(bytes: bytes)
+            case 1:
+                let count = Int.random(in: 1...maxPayloadSize, using: &rng)
+                return .read(count: count)
+            case 2:
+                let nonBlock = Bool.random(using: &rng)
+                return .setNonBlocking(nonBlock)
+            default:
+                let modeKind = Int.random(in: 0...2, using: &rng)
+                let mode: Net.ShutdownMode = modeKind == 0 ? .read : (modeKind == 1 ? .write : .both)
+                return .shutdown(mode)
+            }
+        }
+    }
+}
+
+extension Gen where Value == [NetSocketOp] {
+    static func socketOps(
+        count: ClosedRange<Int> = 1...20,
+        maxPayloadSize: Int = 256
+    ) -> Generator<[NetSocketOp], Shrink.None<[NetSocketOp]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let opGen = Gen<NetSocketOp>.socketOp(maxPayloadSize: maxPayloadSize)
+            return (0..<n).map { _ in opGen.run(using: &rng) }
+        }
+    }
+}
+
+extension Gen where Value == Net.Address {
+    static func address() -> Generator<Net.Address, Shrink.None<Net.Address>> {
+        Generator { rng in
+            let kind = Int.random(in: 0...2, using: &rng)
+            switch kind {
+            case 0:
+                let o1 = UInt8.random(in: 0...255, using: &rng)
+                let o2 = UInt8.random(in: 0...255, using: &rng)
+                let o3 = UInt8.random(in: 0...255, using: &rng)
+                let o4 = UInt8.random(in: 0...255, using: &rng)
+                let port = UInt16.random(in: 0...65535, using: &rng)
+                let addr32 = (UInt32(o1) << 24) | (UInt32(o2) << 16) | (UInt32(o3) << 8) | UInt32(o4)
+                return .ipv4(address: addr32, port: port)
+            case 1:
+                var octets = InlineArray<16, UInt8>(repeating: 0)
+                for i in 0..<16 {
+                    octets[i] = UInt8.random(in: 0...255, using: &rng)
+                }
+                let port = UInt16.random(in: 0...65535, using: &rng)
+                return .ipv6(octets: octets, port: port, flowInfo: 0, scopeId: 0)
+            default:
+                let len = Int.random(in: 1...20, using: &rng)
+                let chars = "abcdefghijklmnopqrstuvwxyz0123456789_-"
+                var path = "/tmp/"
+                for _ in 0..<len {
+                    let idx = chars.index(chars.startIndex, offsetBy: Int.random(in: 0..<chars.count, using: &rng))
+                    path.append(chars[idx])
+                }
+                path.append(".sock")
+                return Net.Address.unix(path)!
+            }
+        }
+    }
+}
+
+struct URLTestData: Sendable, Equatable {
+    let scheme: String
+    let host: String
+    let port: UInt16?
+    let path: String
+    let query: String?
+    let fragment: String?
+    let rendered: String
+}
+
+extension Gen where Value == URLTestData {
+    static func urlData() -> Generator<URLTestData, Shrink.None<URLTestData>> {
+        Generator { rng in
+            let schemes = ["http", "https", "ws", "wss", "ftp"]
+            let scheme = schemes[Int.random(in: 0..<schemes.count, using: &rng)]
+            let hosts = ["localhost", "example.com", "api.github.com", "127.0.0.1"]
+            let host = hosts[Int.random(in: 0..<hosts.count, using: &rng)]
+            let hasPort = Bool.random(using: &rng)
+            let port: UInt16? = hasPort ? UInt16.random(in: 1...65534, using: &rng) : nil
+            let paths = ["/", "/index.html", "/v1/api/items", "/user/profile"]
+            let path = paths[Int.random(in: 0..<paths.count, using: &rng)]
+            let hasQuery = Bool.random(using: &rng)
+            let queries = ["page=1", "query=swift&sort=desc", "filter=active"]
+            let query: String? = hasQuery ? queries[Int.random(in: 0..<queries.count, using: &rng)] : nil
+            let hasFrag = Bool.random(using: &rng)
+            let fragments = ["top", "section-1", "heading"]
+            let fragment: String? = hasFrag ? fragments[Int.random(in: 0..<fragments.count, using: &rng)] : nil
+
+            var rendered = "\(scheme)://\(host)"
+            if let port {
+                rendered += ":\(port)"
+            }
+            if !path.isEmpty {
+                if !path.hasPrefix("/") {
+                    rendered += "/"
+                }
+                rendered += path
+            }
+            if let query {
+                rendered += "?\(query)"
+            }
+            if let fragment {
+                rendered += "#\(fragment)"
+            }
+            return URLTestData(
+                scheme: scheme,
+                host: host,
+                port: port,
+                path: path.isEmpty ? "" : (path.hasPrefix("/") ? path : "/" + path),
+                query: query,
+                fragment: fragment,
+                rendered: rendered
+            )
+        }
+    }
+}
