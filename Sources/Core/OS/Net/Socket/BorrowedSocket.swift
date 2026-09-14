@@ -1,17 +1,17 @@
-// Sources/Core/OS/IO/Socket/BorrowedSocket.swift
+// Sources/Core/OS/Net/Socket/BorrowedSocket.swift
 
-extension IO.Socket {
+extension Net {
     /// A borrowed, non-owning view over an open operating system socket descriptor.
     ///
     /// Conforms to `~Escapable`, ensuring at compile-time that this borrow cannot outlive
-    /// the owning `IO.Socket`.
-    public struct Borrowed: ~Escapable, Copyable, BitwiseCopyable, Sendable {
+    /// the owning `Net.Socket`.
+    public struct BorrowedSocket: ~Escapable, Copyable, BitwiseCopyable, Sendable {
         public let rawFd: CInt
 
-        /// Borrows the socket descriptor from an owning `IO.Socket`.
+        /// Borrows the socket descriptor from an owning `Net.Socket`.
         @inlinable
         @_lifetime(borrow owner)
-        public init(_ owner: borrowing IO.Socket) {
+        public init(_ owner: borrowing Net.Socket) {
             self.rawFd = owner.rawFd
         }
 
@@ -74,20 +74,23 @@ extension IO.Socket {
 
         /// Shuts down all or part of a full-duplex socket connection.
         @inlinable
-        public func shutdown(how: IO.Socket.ShutdownMode = .both) throws(IO.Error) {
+        public func shutdown(how: ShutdownMode = .both) throws(IO.Error) {
             let backend = FS.File.backend
             if backend.shutdown(rawFd, how.rawValue) != 0 {
-                throw backend.lastError()
+                let err = backend.lastError()
+                if err != .notConnected {
+                    throw err
+                }
             }
         }
     }
 }
 
-extension IO.Socket {
+extension Net.Socket {
     /// Borrows this socket handle.
     @inlinable
     @_lifetime(borrow self)
-    public func borrow() -> Borrowed {
-        Borrowed(self)
+    public func borrow() -> Net.BorrowedSocket {
+        Net.BorrowedSocket(self)
     }
 }

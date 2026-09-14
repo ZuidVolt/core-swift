@@ -32,6 +32,8 @@ extension IO {
         case connectionRefused
         case addressInUse
         case timedOut
+        case busy
+        case notConnected
         case other(Int32)
 
         /// Converts an operating system `errno` value to a typed `IO.Error` under the specified platform rules.
@@ -47,6 +49,8 @@ extension IO {
                 return .addressInUse
             case (60, .darwin), (110, .linux):
                 return .timedOut
+            case (57, .darwin), (107, .linux):
+                return .notConnected
             default:
                 switch code {
                 case 2: return .notFound  // ENOENT
@@ -54,6 +58,7 @@ extension IO {
                 case 5: return .ioFailure  // EIO
                 case 9: return .invalidDescriptor  // EBADF
                 case 13, 1: return .permissionDenied  // EACCES, EPERM
+                case 16: return .busy  // EBUSY
                 case 17: return .alreadyExists  // EEXIST
                 case 20: return .notADirectory  // ENOTDIR
                 case 21: return .isDirectory  // EISDIR

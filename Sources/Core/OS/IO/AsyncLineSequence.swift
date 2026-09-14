@@ -1,50 +1,79 @@
 // Sources/Core/OS/IO/AsyncLineSequence.swift
 
 #if !Embedded
+    import Synchronization
 
     /// An asynchronous sequence of lines streamed from a non-blocking file descriptor,
     /// driven by `IO.Reactor.Driver` with typed throws `throws(IO.Error)`.
     public struct AsyncLineSequence: AsyncSequence, Sendable {
         public typealias Element = String
 
-        private let rawFd: CInt
-        private let maxLineLength: Int
+        @usableFromInline
+        final class DescriptorState: @unchecked Sendable {
+            let rawFd: CInt
+            let maxLineLength: Int
+            let backend: IO.Backend
+            private let isIterating = Atomic<Bool>(false)
 
-        public init(owningFd: CInt, maxLineLength: Int = 65_536) {
-            self.rawFd = owningFd
-            self.maxLineLength = maxLineLength
+            init(rawFd: CInt, maxLineLength: Int, backend: IO.Backend) {
+                self.rawFd = rawFd
+                self.maxLineLength = maxLineLength
+                self.backend = backend
+            }
+
+            deinit {
+                if rawFd >= 0 {
+                    _ = backend.close(rawFd)
+                }
+            }
+
+            func claimIteration() -> Bool {
+                isIterating.compareExchange(
+                    expected: false,
+                    desired: true,
+                    ordering: .acquiringAndReleasing
+                ).exchanged
+            }
+        }
+
+        private let state: DescriptorState
+
+        public init(owningFd: CInt, maxLineLength: Int = 65_536, backend: IO.Backend = FS.File.backend) {
+            self.state = DescriptorState(rawFd: owningFd, maxLineLength: maxLineLength, backend: backend)
         }
 
         public func makeAsyncIterator() -> AsyncIterator {
-            AsyncIterator(rawFd: rawFd, maxLineLength: maxLineLength)
+            let claimed = state.claimIteration()
+            return AsyncIterator(state: state, isAuthorized: claimed)
         }
 
         public final class AsyncIterator: AsyncIteratorProtocol, @unchecked Sendable {
             public typealias Element = String
 
-            private var rawFd: CInt
+            private let state: DescriptorState
+            private let isAuthorized: Bool
             private var buffer: [UInt8]
             private var cursor: Int
             private var limit: Int
-            private let maxLineLength: Int
             private var isEOF: Bool
 
-            fileprivate init(rawFd: CInt, maxLineLength: Int) {
-                self.rawFd = rawFd
+            fileprivate init(state: DescriptorState, isAuthorized: Bool) {
+                self.state = state
+                self.isAuthorized = isAuthorized
                 self.buffer = [UInt8](repeating: 0, count: 4_096)
                 self.cursor = 0
                 self.limit = 0
-                self.maxLineLength = maxLineLength
                 self.isEOF = false
             }
 
-            deinit {
-                if rawFd >= 0 {
-                    _ = FS.File.backend.close(rawFd)
-                }
-            }
-
             public func next() async throws(IO.Error) -> String? {
+                guard isAuthorized else {
+                    throw IO.Error.busy
+                }
+                let rawFd = state.rawFd
+                let backend = state.backend
+                let maxLineLength = state.maxLineLength
+
                 while true {
                     // 1. Search for newline in currently buffered bytes
                     if let newlineIdx = buffer[cursor..<limit].firstIndex(of: 10) {  // \n
@@ -95,11 +124,11 @@
                     buffer.withUnsafeMutableBytes { rawBuf in
                         guard let base = rawBuf.baseAddress else { return }
                         let dest = base.advanced(by: start)
-                        let ret = FS.File.backend.read(rawFd, dest, maxRead)
+                        let ret = backend.read(rawFd, dest, maxRead)
                         if ret >= 0 {
                             n = ret
                         } else {
-                            err = IO.Error.fromErrno()
+                            err = backend.lastError()
                         }
                     }
 
@@ -136,16 +165,20 @@
         /// or configured via `setNonBlocking(true)`.
         public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
             let fd = release()
-            return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength)
+            return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: Self.backend)
         }
     }
 
-    extension IO.Socket {
+    extension Net.Socket {
         /// Consumes this socket and returns an `AsyncLineSequence` streaming lines.
         public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
             let fd = release()
-            return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength)
+            return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: FS.File.backend)
         }
+    }
+
+    extension IO {
+        public typealias AsyncLineSequence = Core.AsyncLineSequence
     }
 
 #endif

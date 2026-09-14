@@ -78,7 +78,7 @@ extension IO {
         // MARK: - Socket & File Overloads
 
         public func register(
-            _ socket: borrowing IO.Socket,
+            _ socket: borrowing Net.Socket,
             interests: Interest = .defaultRead,
             token: UInt64
         ) throws(IO.Error) {
@@ -86,14 +86,14 @@ extension IO {
         }
 
         public func modify(
-            _ socket: borrowing IO.Socket,
+            _ socket: borrowing Net.Socket,
             interests: Interest,
             token: UInt64
         ) throws(IO.Error) {
             try modify(fd: socket.rawFd, interests: interests, token: token)
         }
 
-        public func unregister(_ socket: borrowing IO.Socket) throws(IO.Error) {
+        public func unregister(_ socket: borrowing Net.Socket) throws(IO.Error) {
             try unregister(fd: socket.rawFd)
         }
 

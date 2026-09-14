@@ -1,8 +1,8 @@
-// Sources/Core/OS/IO/Socket/Socket+Async.swift
+// Sources/Core/OS/Net/Socket/Socket+Async.swift
 
 #if !Embedded
 
-    extension IO.Socket {
+    extension Net.Socket {
         /// Reads into `buffer` asynchronously, suspending on `.wouldBlock` without blocking threads.
         ///
         /// Executes an optimistic non-blocking fast-path on the caller thread: if data is already available
@@ -49,7 +49,7 @@
         ///
         /// Executes an optimistic non-blocking fast-path: if an incoming connection is already pending
         /// in the listener backlog, returns the accepted socket immediately.
-        public func accept(nonBlocking: Bool = true) async throws(IO.Error) -> IO.Socket {
+        public func accept(nonBlocking: Bool = true) async throws(IO.Error) -> Net.Socket {
             while true {
                 // 1. Optimistic fast-path: attempt inline non-blocking accept
                 switch try tryAccept(nonBlocking: nonBlocking) {
@@ -65,8 +65,25 @@
             }
         }
 
+        /// Accepts an incoming connection asynchronously with its peer address, suspending on `.wouldBlock`.
+        public func acceptWithAddress(nonBlocking: Bool = true) async throws(IO.Error) -> Net.Socket.Accepted {
+            while true {
+                // 1. Optimistic fast-path: attempt inline non-blocking accept
+                switch try tryAcceptWithAddress(nonBlocking: nonBlocking) {
+                case .ready(let res):
+                    return res
+                case .wouldBlock:
+                    break
+                }
+
+                // 2. Slow-path: suspend on the active or shared ReactorDriver
+                let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                try await driver.waitForRead(fd: rawFd)
+            }
+        }
+
         /// Connects to a remote address asynchronously, suspending on `.wouldBlock`.
-        public func connect(to address: borrowing Address) async throws(IO.Error) {
+        public func connect(to address: borrowing Net.Address) async throws(IO.Error) {
             // 1. Optimistic fast-path: attempt inline connection
             switch try tryConnect(to: address) {
             case .ready:

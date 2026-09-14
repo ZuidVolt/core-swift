@@ -1,4 +1,4 @@
-// Sources/Core/OS/IO/Socket/Socket.swift
+// Sources/Core/OS/Net/Socket/Socket.swift
 
 #if canImport(Darwin)
     import Darwin
@@ -6,7 +6,39 @@
     import Glibc
 #endif
 
-extension IO {
+extension Net {
+    // MARK: - Enums
+
+    @frozen
+    public enum Domain: Sendable, BitwiseCopyable, Equatable {
+        case unix
+        case ipv4
+        case ipv6
+
+        @inlinable
+        public func rawValue(for platform: IO.Platform = .current) -> CInt {
+            switch self {
+            case .unix: return 1
+            case .ipv4: return 2
+            case .ipv6: return platform == .linux ? 10 : 30
+            }
+        }
+    }
+
+    @frozen
+    public enum Kind: CInt, Sendable, BitwiseCopyable, Equatable {
+        case stream = 1  // SOCK_STREAM
+        case datagram = 2  // SOCK_DGRAM
+        case raw = 3  // SOCK_RAW
+    }
+
+    @frozen
+    public enum ShutdownMode: CInt, Sendable, BitwiseCopyable, Equatable {
+        case read = 0  // SHUT_RD
+        case write = 1  // SHUT_WR
+        case both = 2  // SHUT_RDWR
+    }
+
     /// A unique, move-only handle owning an operating system socket descriptor.
     ///
     /// Provides zero-allocation, non-blocking network I/O operations operating over
@@ -16,47 +48,27 @@ extension IO {
     public struct Socket: ~Copyable {
         public internal(set) var rawFd: CInt
 
-        // MARK: - Enums
-
-        @frozen
-        public enum Domain: Sendable, BitwiseCopyable, Equatable {
-            case unix
-            case ipv4
-            case ipv6
-
-            @inlinable
-            public func rawValue(for platform: IO.Platform = .current) -> CInt {
-                switch self {
-                case .unix: return 1
-                case .ipv4: return 2
-                case .ipv6: return platform == .linux ? 10 : 30
-                }
-            }
-        }
-
-        @frozen
-        public enum Kind: CInt, Sendable, BitwiseCopyable, Equatable {
-            case stream = 1  // SOCK_STREAM
-            case datagram = 2  // SOCK_DGRAM
-            case raw = 3  // SOCK_RAW
-        }
-
-        @frozen
-        public enum ShutdownMode: CInt, Sendable, BitwiseCopyable, Equatable {
-            case read = 0  // SHUT_RD
-            case write = 1  // SHUT_WR
-            case both = 2  // SHUT_RDWR
-        }
-
         /// A connected pair of sockets returned by `Socket.makePair`.
         @frozen
         public struct Pair: ~Copyable {
-            public var first: IO.Socket
-            public var second: IO.Socket
+            public var first: Socket
+            public var second: Socket
 
-            public init(first: consuming IO.Socket, second: consuming IO.Socket) {
+            public init(first: consuming Socket, second: consuming Socket) {
                 self.first = first
                 self.second = second
+            }
+        }
+
+        /// An accepted socket connection bundled with its remote peer address.
+        @frozen
+        public struct Accepted: ~Copyable {
+            public var socket: Socket
+            public var address: Address
+
+            public init(socket: consuming Socket, address: Address) {
+                self.socket = socket
+                self.address = address
             }
         }
 
@@ -77,6 +89,16 @@ extension IO {
         deinit {
             if rawFd >= 0 {
                 _ = FS.File.backend.close(rawFd)
+            }
+        }
+
+        /// Explicitly closes this socket, consuming ownership and reporting errors.
+        public consuming func close() throws(IO.Error) {
+            let fd = release()
+            guard fd >= 0 else { return }
+            let ret = FS.File.backend.close(fd)
+            if ret != 0 {
+                throw FS.File.backend.lastError()
             }
         }
 
@@ -167,7 +189,7 @@ extension IO {
         }
 
         /// Attempts to accept an incoming connection in non-blocking mode.
-        public func tryAccept(nonBlocking: Bool = true) throws(IO.Error) -> AsyncResult<Self> {
+        public func tryAccept(nonBlocking: Bool = true) throws(IO.Error) -> IO.AsyncResult<Self> {
             let backend = FS.File.backend
             let clientFd = backend.accept(rawFd, nil, nil, nonBlocking ? 1 : 0, 1)
             if clientFd >= 0 {
@@ -180,8 +202,39 @@ extension IO {
             throw err
         }
 
+        /// Attempts to accept an incoming connection in non-blocking mode, capturing its remote peer address.
+        public func tryAcceptWithAddress(nonBlocking: Bool = true) throws(IO.Error) -> IO.AsyncResult<Accepted> {
+            let backend = FS.File.backend
+            var result: Result<IO.AsyncResult<Accepted>, IO.Error> = .success(.wouldBlock)
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 128) { buf in
+                buf.initialize(repeating: 0)
+                var len: UInt32 = 128
+                let rawPtr = UnsafeMutableRawPointer(buf.baseAddress!)
+                let clientFd = backend.accept(rawFd, rawPtr, &len, nonBlocking ? 1 : 0, 1)
+                if clientFd >= 0 {
+                    guard let addr = Address.fromSockAddr(UnsafeRawPointer(rawPtr), length: len) else {
+                        _ = backend.close(clientFd)
+                        result = .failure(.invalidArgument)
+                        return
+                    }
+                    result = .success(.ready(Accepted(socket: Self(raw: clientFd), address: addr)))
+                    return
+                }
+                let err = backend.lastError()
+                if err == .wouldBlock {
+                    result = .success(.wouldBlock)
+                    return
+                }
+                result = .failure(err)
+            }
+            switch consume result {
+            case .success(let r): return r
+            case .failure(let err): throw err
+            }
+        }
+
         /// Attempts to establish a connection to a remote socket address.
-        public func tryConnect(to address: borrowing Address) throws(IO.Error) -> AsyncResult<Void> {
+        public func tryConnect(to address: borrowing Address) throws(IO.Error) -> IO.AsyncResult<Void> {
             let backend = FS.File.backend
             let ret = address.withSockAddr { ptr, len in
                 backend.connect(rawFd, ptr, len)
@@ -236,15 +289,39 @@ extension IO {
             throw IO.Error.fromErrno(code, platform: backend.platform)
         }
 
+        /// Configures `SO_REUSEADDR` to allow rapid restart of listeners during TCP `TIME_WAIT`.
+        public func setReuseAddress(_ enable: Bool) throws(IO.Error) {
+            let backend = FS.File.backend
+            var val: CInt = enable ? 1 : 0
+            let level = Self.solSocket(for: backend.platform)
+            let optname: CInt = backend.platform == .darwin ? 0x0004 : 2
+            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<CInt>.size))
+            if ret != 0 {
+                throw backend.lastError()
+            }
+        }
+
+        /// Configures `TCP_NODELAY` to disable Nagle's algorithm for low-latency streaming.
+        public func setTcpNoDelay(_ enable: Bool) throws(IO.Error) {
+            let backend = FS.File.backend
+            var val: CInt = enable ? 1 : 0
+            let level: CInt = 6  // IPPROTO_TCP
+            let optname: CInt = 1  // TCP_NODELAY
+            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<CInt>.size))
+            if ret != 0 {
+                throw backend.lastError()
+            }
+        }
+
         // MARK: - Data Transfer Primitives
 
         /// Non-blocking read into a `MutableByteSpan`.
-        public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> AsyncResult<Int> {
+        public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             try self.borrow().tryRead(into: &buffer)
         }
 
         /// Non-blocking write from a `ByteSpan`.
-        public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> AsyncResult<Int> {
+        public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             try self.borrow().tryWrite(from: buffer)
         }
 
@@ -252,7 +329,7 @@ extension IO {
 
         /// Explicit Result-returning overload for non-throwing hot polling loops.
         @inlinable
-        public func pollRead(into buffer: inout MutableByteSpan) -> Result<AsyncResult<Int>, IO.Error> {
+        public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             do throws(IO.Error) {
                 return .success(try tryRead(into: &buffer))
             } catch {
@@ -262,7 +339,7 @@ extension IO {
 
         /// Explicit Result-returning overload for non-throwing hot polling loops.
         @inlinable
-        public func pollWrite(from buffer: ByteSpan) -> Result<AsyncResult<Int>, IO.Error> {
+        public func pollWrite(from buffer: ByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             do throws(IO.Error) {
                 return .success(try tryWrite(from: buffer))
             } catch {
@@ -271,7 +348,7 @@ extension IO {
         }
 
         /// Explicit Result-returning overload for non-throwing accept polling loops.
-        public func pollAccept(nonBlocking: Bool = true) -> Result<AsyncResult<Self>, IO.Error> {
+        public func pollAccept(nonBlocking: Bool = true) -> Result<IO.AsyncResult<Self>, IO.Error> {
             do throws(IO.Error) {
                 return .success(try tryAccept(nonBlocking: nonBlocking))
             } catch {
@@ -285,7 +362,10 @@ extension IO {
         public func shutdown(how: ShutdownMode = .both) throws(IO.Error) {
             let backend = FS.File.backend
             if backend.shutdown(rawFd, how.rawValue) != 0 {
-                throw backend.lastError()
+                let err = backend.lastError()
+                if err != .notConnected {
+                    throw err
+                }
             }
         }
 
