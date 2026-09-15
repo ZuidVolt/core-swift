@@ -25,12 +25,6 @@ extension Net {
             self.socket = Net.Socket(raw: rawFd)
         }
 
-        /// Reads bytes asynchronously into a mutable byte span.
-        @inlinable
-        public func read(into buffer: inout MutableByteSpan) async throws(IO.Error) -> Int {
-            try await socket.read(into: &buffer)
-        }
-
         /// Non-blocking read into a mutable byte span.
         @inlinable
         public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
@@ -43,7 +37,25 @@ extension Net {
             socket.pollRead(into: &buffer)
         }
 
+        /// Shuts down the reading half of the connection.
+        @inlinable
+        public func shutdown() throws(IO.Error) {
+            try socket.shutdown(.read)
+        }
+
+        /// Returns the remote peer address.
+        @inlinable
+        public func peerAddress() throws(IO.Error) -> Address {
+            try socket.peerAddress()
+        }
+
         #if !Embedded
+            /// Reads bytes asynchronously into a mutable byte span.
+            @inlinable
+            public func read(into buffer: inout MutableByteSpan) async throws(IO.Error) -> Int {
+                try await socket.read(into: &buffer)
+            }
+
             /// Reads bytes asynchronously into a mutable byte array.
             @inlinable
             public func read(into array: inout [UInt8]) async throws(IO.Error) -> Int {
@@ -63,18 +75,6 @@ extension Net {
                 try socket.tryRead(into: &array)
             }
         #endif
-
-        /// Shuts down the reading half of the connection.
-        @inlinable
-        public func shutdown() throws(IO.Error) {
-            try socket.shutdown(.read)
-        }
-
-        /// Returns the remote peer address.
-        @inlinable
-        public func peerAddress() throws(IO.Error) -> Address {
-            try socket.peerAddress()
-        }
     }
 
     /// The independently owned, move-only write half of a split network stream.

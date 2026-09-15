@@ -155,6 +155,48 @@ extension Net {
             return Pair(first: Self(socket: pair.first), second: Self(socket: pair.second))
         }
 
+        /// Non-blocking read into a `MutableByteSpan`.
+        @inlinable
+        public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
+            try socket.tryRead(into: &buffer)
+        }
+
+        /// Non-blocking write from a `ByteSpan`.
+        @inlinable
+        public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
+            try socket.tryWrite(from: buffer)
+        }
+
+        /// Non-blocking read returning a Result rather than throwing.
+        @inlinable
+        public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
+            socket.pollRead(into: &buffer)
+        }
+
+        /// Non-blocking write returning a Result rather than throwing.
+        @inlinable
+        public func pollWrite(from buffer: ByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
+            socket.pollWrite(from: buffer)
+        }
+
+        /// Shuts down transmission and/or reception.
+        @inlinable
+        public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
+            try socket.shutdown(how: mode)
+        }
+
+        /// Returns the remote peer address of this stream.
+        @inlinable
+        public func peerAddress() throws(IO.Error) -> Address {
+            try socket.peerAddress()
+        }
+
+        /// Returns the locally bound address of this stream.
+        @inlinable
+        public func localAddress() throws(IO.Error) -> Address {
+            try socket.localAddress()
+        }
+
         #if !Embedded
             /// Connects to a remote Unix domain address asynchronously, suspending on `.wouldBlock`.
             public static func connect(to address: borrowing Address) async throws(IO.Error) -> Self {
@@ -199,48 +241,6 @@ extension Net {
                 try socket.tryWrite(from: array)
             }
         #endif
-
-        /// Non-blocking read into a `MutableByteSpan`.
-        @inlinable
-        public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
-            try socket.tryRead(into: &buffer)
-        }
-
-        /// Non-blocking write from a `ByteSpan`.
-        @inlinable
-        public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
-            try socket.tryWrite(from: buffer)
-        }
-
-        /// Non-blocking read returning a Result rather than throwing.
-        @inlinable
-        public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
-            socket.pollRead(into: &buffer)
-        }
-
-        /// Non-blocking write returning a Result rather than throwing.
-        @inlinable
-        public func pollWrite(from buffer: ByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
-            socket.pollWrite(from: buffer)
-        }
-
-        /// Shuts down transmission and/or reception.
-        @inlinable
-        public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
-            try socket.shutdown(how: mode)
-        }
-
-        /// Returns the remote peer address of this stream.
-        @inlinable
-        public func peerAddress() throws(IO.Error) -> Address {
-            try socket.peerAddress()
-        }
-
-        /// Returns the locally bound address of this stream.
-        @inlinable
-        public func localAddress() throws(IO.Error) -> Address {
-            try socket.localAddress()
-        }
 
         // MARK: - Split Halves
 

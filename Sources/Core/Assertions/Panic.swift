@@ -100,18 +100,20 @@ public enum Panic {
         return try body()
     }
 
-    /// Async variant for scoped hooks spanning `await` boundaries (async tests,
-    /// structured-concurrency pipelines).
-    @inlinable
-    public static func withHook<R>(
-        _ newHandler: PanicHandler,
-        _ body: () async throws -> R
-    ) async rethrows -> R {
-        let previous = Self.handler
-        Self.handler = newHandler
-        defer { Self.handler = previous }
-        return try await body()
-    }
+    #if !Embedded
+        /// Async variant for scoped hooks spanning `await` boundaries (async tests,
+        /// structured-concurrency pipelines).
+        @inlinable
+        public static func withHook<R>(
+            _ newHandler: PanicHandler,
+            _ body: () async throws -> R
+        ) async rethrows -> R {
+            let previous = Self.handler
+            Self.handler = newHandler
+            defer { Self.handler = previous }
+            return try await body()
+        }
+    #endif
 }
 
 /// Outlined cold-path hook invocation shared by assertions and `panic()`.

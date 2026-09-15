@@ -140,7 +140,7 @@ extension Net {
             var doubleColonIdx: Int?
             var i = 0
             while i < span.count {
-                if span[i] == UInt8(ascii: ":") && i + 1 < span.count && span[i + 1] == UInt8(ascii: ":") {
+                if span[i] == UInt8(ascii: ":"), i + 1 < span.count, span[i + 1] == UInt8(ascii: ":") {
                     if doubleColonIdx != nil { return nil }  // Multiple `::` is invalid
                     doubleColonIdx = i
                     i += 2
@@ -155,13 +155,14 @@ extension Net {
             var tailCount = 0
 
             @inline(__always)
-            func parseGroups(from start: Int, to end: Int, out: inout InlineArray<8, UInt16>, count: inout Int) -> Bool {
+            func parseGroups(from start: Int, to end: Int, out: inout InlineArray<8, UInt16>, count: inout Int) -> Bool
+            {
                 var segStart = start
                 var j = start
                 while j <= end {
                     if j == end || span[j] == UInt8(ascii: ":") {
                         let segLen = j - segStart
-                        guard segLen >= 1 && segLen <= 4 else { return false }
+                        guard segLen >= 1, segLen <= 4 else { return false }
                         var val: UInt16 = 0
                         for k in segStart..<j {
                             guard let nib = hexNibble(span[k]) else { return false }
@@ -186,7 +187,9 @@ extension Net {
                 // Parse suffix after `::`
                 let suffixStart = dIdx + 2
                 if suffixStart < span.count {
-                    guard parseGroups(from: suffixStart, to: span.count, out: &tail, count: &tailCount) else { return nil }
+                    guard parseGroups(from: suffixStart, to: span.count, out: &tail, count: &tailCount) else {
+                        return nil
+                    }
                 }
 
                 guard headCount + tailCount <= 7 else { return nil }
@@ -274,12 +277,12 @@ extension Net {
                 let portPart = span[(cIdx + 1)..<span.count]
                 guard let portVal = Net.parsePort(portPart) else { return nil }
                 return parseIPv4(ipPart, port: portVal)
-            } else if colonCount == 0 {
-                return parseIPv4(span, port: 0)
-            } else {
-                // Multiple colons without brackets -> bare IPv6 address without port
-                return parseIPv6(span, port: 0)
             }
+            if colonCount == 0 {
+                return parseIPv4(span, port: 0)
+            }
+            // Multiple colons without brackets -> bare IPv6 address without port
+            return parseIPv6(span, port: 0)
         }
 
         // MARK: - Canonical Initializers
