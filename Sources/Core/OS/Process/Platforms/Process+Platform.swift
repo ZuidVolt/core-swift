@@ -116,9 +116,11 @@ extension Subprocess {
         let ptrStride = MemoryLayout<UnsafePointer<CChar>?>.stride
         let argvPtrBytes = (argCount + 1) * ptrStride
 
-        var totalArgvStrBytes = resolvedPath.utf8.count + 1
-        for arg in configuration.arguments.storage {
-            totalArgvStrBytes += arg.utf8.count + 1
+        let override = configuration.arguments.executablePathOverride
+        let resolvedFirstArgLen = (override?.count ?? resolvedPath.utf8.count) + 1
+        var totalArgvStrBytes = resolvedFirstArgLen
+        for arg in configuration.arguments.elements {
+            totalArgvStrBytes += arg.count + 1
         }
         let argvHeaderAligned = (argvPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
         let totalArgvBytes = argvHeaderAligned + totalArgvStrBytes
@@ -131,18 +133,32 @@ extension Subprocess {
         let cArgv = argvRaw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: argCount + 1)
         var strWriteCursor = argvRaw.advanced(by: argvHeaderAligned).assumingMemoryBound(to: CChar.self)
 
-        // Write resolvedPath as argv[0]
-        resolvedPath.withCString { src in
-            strWriteCursor.initialize(from: src, count: resolvedPath.utf8.count + 1)
+        // Write argv[0]
+        if let override {
+            override.withUnsafeBytes { raw in
+                if let base = raw.baseAddress {
+                    let dst = strWriteCursor.withMemoryRebound(to: UInt8.self, capacity: override.count + 1) { $0 }
+                    dst.initialize(from: base.assumingMemoryBound(to: UInt8.self), count: override.count)
+                    dst[override.count] = 0
+                }
+            }
+        } else {
+            resolvedPath.withCString { src in
+                strWriteCursor.initialize(from: src, count: resolvedPath.utf8.count + 1)
+            }
         }
         cArgv[0] = UnsafePointer(strWriteCursor)
-        strWriteCursor = strWriteCursor.advanced(by: resolvedPath.utf8.count + 1)
+        strWriteCursor = strWriteCursor.advanced(by: resolvedFirstArgLen)
 
         // Write remaining arguments
-        for (i, arg) in configuration.arguments.storage.enumerated() {
-            let len = arg.utf8.count + 1
-            arg.withCString { src in
-                strWriteCursor.initialize(from: src, count: len)
+        for (i, arg) in configuration.arguments.elements.enumerated() {
+            let len = arg.count + 1
+            arg.withUnsafeBytes { raw in
+                if let base = raw.baseAddress {
+                    let dst = strWriteCursor.withMemoryRebound(to: UInt8.self, capacity: len) { $0 }
+                    dst.initialize(from: base.assumingMemoryBound(to: UInt8.self), count: arg.count)
+                    dst[arg.count] = 0
+                }
             }
             cArgv[i + 1] = UnsafePointer(strWriteCursor)
             strWriteCursor = strWriteCursor.advanced(by: len)
@@ -161,41 +177,22 @@ extension Subprocess {
         switch configuration.environment.config {
         case .inherit(let overrides):
             if overrides.isEmpty {
-                cEnvpBase = nil  // Use host environ
+                cEnvpBase = nil  // Use host environ directly
             } else {
-                var fullDict: [String: String] = [:]
-                if let environPtr = core_get_environ() {
-                    var cur = environPtr
-                    while let entry = cur.pointee {
-                        let str = String(cString: entry)
-                        if let eq = str.firstIndex(of: "=") {
-                            let k = String(str[..<eq])
-                            let v = String(str[str.index(after: eq)...])
-                            fullDict[k] = v
-                        }
-                        cur += 1
-                    }
-                }
-                for (k, v) in overrides {
-                    if let v { fullDict[k.rawValue] = v } else { fullDict.removeValue(forKey: k.rawValue) }
-                }
-                packEnvDict(fullDict)
+                packInheritedEnv(overrides)
             }
         case .custom(let dict):
-            var fullDict: [String: String] = [:]
-            fullDict.reserveCapacity(dict.count)
-            for (k, v) in dict {
-                fullDict[k.rawValue] = v
-            }
-            packEnvDict(fullDict)
+            packCustomEnv(dict)
+        case .rawBytes(let rawEntries):
+            packRawEnvEntries(rawEntries)
         }
 
-        func packEnvDict(_ envDict: [String: String]) {
-            let envCount = envDict.count
+        func packCustomEnv(_ dict: [Environment.Key: String]) {
+            let envCount = dict.count
             let envpPtrBytes = (envCount + 1) * ptrStride
             var envStrBytes = 0
-            for (k, v) in envDict {
-                envStrBytes += k.utf8.count + 1 + v.utf8.count + 1  // "KEY=VALUE\0"
+            for (k, v) in dict {
+                envStrBytes += k.rawValue.utf8.count + 1 + v.utf8.count + 1
             }
             let envHeaderAligned = (envpPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
             let totalEnvBytes = envHeaderAligned + envStrBytes
@@ -205,15 +202,175 @@ extension Subprocess {
                 let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
                 var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
                 var idx = 0
-                for (k, v) in envDict {
-                    let entry = "\(k)=\(v)"
-                    let len = entry.utf8.count + 1
-                    entry.withCString { src in
-                        envCursor.initialize(from: src, count: len)
+                for (k, v) in dict {
+                    let kCount = k.rawValue.utf8.count
+                    let vCount = v.utf8.count
+                    let totalLen = kCount + 1 + vCount + 1
+                    let dst = envCursor.withMemoryRebound(to: UInt8.self, capacity: totalLen) { $0 }
+                    k.rawValue.withCString { src in
+                        dst.initialize(from: UnsafeRawPointer(src).assumingMemoryBound(to: UInt8.self), count: kCount)
+                    }
+                    dst[kCount] = UInt8(ascii: "=")
+                    v.withCString { src in
+                        (dst + kCount + 1).initialize(
+                            from: UnsafeRawPointer(src).assumingMemoryBound(to: UInt8.self), count: vCount)
+                    }
+                    dst[kCount + 1 + vCount] = 0
+                    cEnvp[idx] = UnsafePointer(envCursor)
+                    envCursor = envCursor.advanced(by: totalLen)
+                    idx += 1
+                }
+                cEnvp[envCount] = nil
+                cEnvpBase = UnsafePointer(cEnvp)
+            }
+        }
+
+        func packInheritedEnv(_ overrides: [Environment.Key: String?]) {
+            var entryCount = 0
+            var envStrBytes = 0
+            var seenKeys: [Environment.Key] = []
+            seenKeys.reserveCapacity(overrides.count)
+
+            if let environPtr = core_get_environ() {
+                var cur = environPtr
+                while let entry = cur.pointee {
+                    if let eq = strchr(entry, Int32(UInt8(ascii: "="))) {
+                        let keyLen = eq - entry
+                        var isOverridden = false
+                        for (k, v) in overrides {
+                            if k.rawValue.utf8.count == keyLen, strncmp(entry, k.rawValue, keyLen) == 0 {
+                                isOverridden = true
+                                if !seenKeys.contains(k) { seenKeys.append(k) }
+                                if let v {
+                                    entryCount += 1
+                                    envStrBytes += keyLen + 1 + v.utf8.count + 1
+                                }
+                                break
+                            }
+                        }
+                        if !isOverridden {
+                            entryCount += 1
+                            envStrBytes += strlen(entry) + 1
+                        }
+                    }
+                    cur += 1
+                }
+            }
+
+            for (k, v) in overrides {
+                if let v, !seenKeys.contains(k) {
+                    entryCount += 1
+                    envStrBytes += k.rawValue.utf8.count + 1 + v.utf8.count + 1
+                }
+            }
+
+            let envpPtrBytes = (entryCount + 1) * ptrStride
+            let envHeaderAligned = (envpPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
+            let totalEnvBytes = envHeaderAligned + envStrBytes
+
+            if let raw = allocator.allocate(bytes: totalEnvBytes, alignment: ptrAlign) {
+                envpRaw = raw
+                let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: entryCount + 1)
+                var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
+                var idx = 0
+
+                if let environPtr = core_get_environ() {
+                    var cur = environPtr
+                    while let entry = cur.pointee {
+                        if let eq = strchr(entry, Int32(UInt8(ascii: "="))) {
+                            let keyLen = eq - entry
+                            var overrideVal: String??
+                            for (k, v) in overrides {
+                                if k.rawValue.utf8.count == keyLen, strncmp(entry, k.rawValue, keyLen) == 0 {
+                                    overrideVal = .some(v)
+                                    break
+                                }
+                            }
+                            if let overrideVal {
+                                if let v = overrideVal {
+                                    let vCount = v.utf8.count
+                                    let totalLen = keyLen + 1 + vCount + 1
+                                    let dst = envCursor.withMemoryRebound(to: UInt8.self, capacity: totalLen) { $0 }
+                                    dst.initialize(
+                                        from: UnsafeRawPointer(entry).assumingMemoryBound(to: UInt8.self), count: keyLen
+                                    )
+                                    dst[keyLen] = UInt8(ascii: "=")
+                                    v.withCString { src in
+                                        (dst + keyLen + 1).initialize(
+                                            from: UnsafeRawPointer(src).assumingMemoryBound(to: UInt8.self),
+                                            count: vCount)
+                                    }
+                                    dst[keyLen + 1 + vCount] = 0
+                                    cEnvp[idx] = UnsafePointer(envCursor)
+                                    envCursor = envCursor.advanced(by: totalLen)
+                                    idx += 1
+                                }
+                            } else {
+                                let totalLen = strlen(entry) + 1
+                                envCursor.initialize(from: entry, count: totalLen)
+                                cEnvp[idx] = UnsafePointer(envCursor)
+                                envCursor = envCursor.advanced(by: totalLen)
+                                idx += 1
+                            }
+                        }
+                        cur += 1
+                    }
+                }
+
+                for (k, v) in overrides {
+                    if let v, !seenKeys.contains(k) {
+                        let kCount = k.rawValue.utf8.count
+                        let vCount = v.utf8.count
+                        let totalLen = kCount + 1 + vCount + 1
+                        let dst = envCursor.withMemoryRebound(to: UInt8.self, capacity: totalLen) { $0 }
+                        k.rawValue.withCString { src in
+                            dst.initialize(
+                                from: UnsafeRawPointer(src).assumingMemoryBound(to: UInt8.self), count: kCount)
+                        }
+                        dst[kCount] = UInt8(ascii: "=")
+                        v.withCString { src in
+                            (dst + kCount + 1).initialize(
+                                from: UnsafeRawPointer(src).assumingMemoryBound(to: UInt8.self), count: vCount)
+                        }
+                        dst[kCount + 1 + vCount] = 0
+                        cEnvp[idx] = UnsafePointer(envCursor)
+                        envCursor = envCursor.advanced(by: totalLen)
+                        idx += 1
+                    }
+                }
+
+                cEnvp[entryCount] = nil
+                cEnvpBase = UnsafePointer(cEnvp)
+            }
+        }
+
+        func packRawEnvEntries(_ entries: [[UInt8]]) {
+            let envCount = entries.count
+            let envpPtrBytes = (envCount + 1) * ptrStride
+            var envStrBytes = 0
+            for entry in entries {
+                let trimmedCount = entry.last == 0 ? max(0, entry.count - 1) : entry.count
+                envStrBytes += trimmedCount + 1
+            }
+            let envHeaderAligned = (envpPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
+            let totalEnvBytes = envHeaderAligned + envStrBytes
+
+            if let raw = allocator.allocate(bytes: totalEnvBytes, alignment: ptrAlign) {
+                envpRaw = raw
+                let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
+                var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
+                for (idx, entry) in entries.enumerated() {
+                    let trimmedCount = entry.last == 0 ? max(0, entry.count - 1) : entry.count
+                    let len = trimmedCount + 1
+                    entry.withUnsafeBytes { rawBuf in
+                        if let base = rawBuf.baseAddress {
+                            let dst = envCursor.withMemoryRebound(to: UInt8.self, capacity: len) { $0 }
+                            dst.initialize(from: base.assumingMemoryBound(to: UInt8.self), count: trimmedCount)
+                            dst[trimmedCount] = 0
+                        }
                     }
                     cEnvp[idx] = UnsafePointer(envCursor)
                     envCursor = envCursor.advanced(by: len)
-                    idx += 1
                 }
                 cEnvp[envCount] = nil
                 cEnvpBase = UnsafePointer(cEnvp)

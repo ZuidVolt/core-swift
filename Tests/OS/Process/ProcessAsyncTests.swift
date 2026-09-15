@@ -100,6 +100,59 @@
             let out = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
             #expect(out == "virtual async")
         }
+
+        @Test("StandardInputWriter writes ByteSpan and StringSpan to subprocess")
+        func testAsyncInputWriterByteSpanAndStringSpan() async throws {
+            let execResult = try await Subprocess.run(
+                executable: .at("/bin/cat"),
+                arguments: [],
+                input: .inputWriter,
+                output: .string(limit: 1024),
+                error: .discarded
+            ) { execution in
+                let text1: StaticString = "hello_bytespan "
+                _ = try await execution.standardInputWriter.write(text1.asByteSpan())
+
+                let text2: StaticString = "world_stringspan\n"
+                _ = try await execution.standardInputWriter.write(text2.asStringSpan())
+
+                try execution.standardInputWriter.finish()
+                return "done"
+            }
+
+            #expect(execResult.status.isSuccess)
+            #expect(execResult.value == "done")
+            let out = execResult.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            #expect(out == "hello_bytespan world_stringspan")
+        }
+
+        @Test("SubprocessOutputSequence.Buffer exposes withByteSpan")
+        func testAsyncSequenceBufferWithByteSpan() async throws {
+            let execResult = try await Subprocess.run(
+                executable: .at("/bin/echo"),
+                arguments: ["span_output_test"],
+                output: .sequence,
+                error: .discarded
+            ) { execution in
+                var totalBytes = 0
+                var matches = false
+                for try await buffer in execution.standardOutput {
+                    let span = buffer.asByteSpan()
+                    totalBytes += span.count
+                    span.withUnsafeBytes { raw in
+                        let text = String(decoding: raw, as: UTF8.self)
+                        if text.contains("span_output_test") {
+                            matches = true
+                        }
+                    }
+                }
+                return (totalBytes: totalBytes, matches: matches)
+            }
+
+            #expect(execResult.status.isSuccess)
+            #expect(execResult.value.matches)
+            #expect(execResult.value.totalBytes > 0)
+        }
     }
 
 #endif

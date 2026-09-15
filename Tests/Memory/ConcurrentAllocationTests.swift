@@ -163,7 +163,7 @@ struct ConcurrentAllocationTests {
         // capacity 4 → 8 → … → 512: 1 init + 7 growths = 8 allocs per task; frees match.
         #expect(counts.allocs == tasks * 8, "Shared meter lost allocations: \(counts.allocs)")
         #expect(counts.frees == counts.allocs, "Shared meter lost frees")
-        print("Shared meter: allocs=\(counts.allocs) frees=\(counts.frees) across \(tasks) tasks")
+        // print("Shared meter: allocs=\(counts.allocs) frees=\(counts.frees) across \(tasks) tasks")
     }
 
     @Test("Fuzzed shapes preserve frees == allocs, byte balance, and checksums")
@@ -347,9 +347,9 @@ struct ConcurrentAllocationTests {
             }
         }
         #expect(grandChecksum == expected, "Sustained checksum diverged")
-        let final = meter.state.withLock { $0 }
-        print(
-            "Rounds: \(rounds) × \(tasks) tasks × \(items) items — allocs=\(final.allocs) frees=\(final.frees) bytes=\(final.bytesAllocated)"
-        )
+        // let final = meter.state.withLock { $0 }
+        // print(
+        //     "Rounds: \(rounds) × \(tasks) tasks × \(items) items — allocs=\(final.allocs) frees=\(final.frees) bytes=\(final.bytesAllocated)"
+        // )
     }
 }

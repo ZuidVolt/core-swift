@@ -49,8 +49,8 @@ struct MutexCalculatorTests {
         let items = 10_000
         let expected = serialReference(tasks: tasks, items: items)
         let holder = CalcHolder()
-        let clock = ContinuousClock()
-        let start = clock.now
+        // let clock = ContinuousClock()
+        // let start = clock.now
 
         await withTaskGroup(of: Void.self) { group in
             for t in 0..<tasks {
@@ -64,12 +64,12 @@ struct MutexCalculatorTests {
             }
         }
 
-        let elapsed = clock.now - start
+        // let elapsed = clock.now - start
         let final = holder.calc.withLock { $0 }
         #expect(final.total == expected, "Coarse-merge total diverged from serial reference")
         #expect(final.samples == tasks * items)
         #expect(final.acquisitions == tasks, "Expected exactly one acquisition per task")
-        print("Coarse: \(tasks * items) items, \(final.acquisitions) acquisitions, \(elapsed)")
+        // print("Coarse: \(tasks * items) items, \(final.acquisitions) acquisitions, \(elapsed)")
     }
 
     @Test("Per-item merges stay exact under high contention, with cost metadata")
@@ -78,10 +78,10 @@ struct MutexCalculatorTests {
         let items = 10_000
         let expected = serialReference(tasks: tasks, items: items)
         let holder = CalcHolder()
-        let clock = ContinuousClock()
+        // let clock = ContinuousClock()
 
         // Coarse baseline for the cost comparison.
-        let coarseStart = clock.now
+        // let coarseStart = clock.now
         await withTaskGroup(of: Void.self) { group in
             for t in 0..<tasks {
                 group.addTask {
@@ -93,12 +93,12 @@ struct MutexCalculatorTests {
                 }
             }
         }
-        let coarseElapsed = clock.now - coarseStart
+        // let coarseElapsed = clock.now - coarseStart
         let afterCoarse = holder.calc.withLock { $0 }
         #expect(afterCoarse.total == expected)
 
         // Fine-grained: every item takes the lock.
-        let fineStart = clock.now
+        // let fineStart = clock.now
         await withTaskGroup(of: Void.self) { group in
             for t in 0..<tasks {
                 group.addTask {
@@ -108,13 +108,13 @@ struct MutexCalculatorTests {
                 }
             }
         }
-        let fineElapsed = clock.now - fineStart
+        // let fineElapsed = clock.now - fineStart
         let final = holder.calc.withLock { $0 }
         // Total = coarse reference + fine reference (same double loop twice).
         #expect(final.total == expected &+ expected, "Fine-merge total diverged")
         #expect(final.samples == 2 * tasks * items)
         #expect(final.acquisitions == tasks + tasks * items)
-        print("Fine: coarse \(coarseElapsed) vs per-item (\(tasks * items) acquisitions) \(fineElapsed)")
+        // print("Fine: coarse \(coarseElapsed) vs per-item (\(tasks * items) acquisitions) \(fineElapsed)")
     }
 
     @Test("Random merge chunkings stay bit-exact regardless of partitioning")

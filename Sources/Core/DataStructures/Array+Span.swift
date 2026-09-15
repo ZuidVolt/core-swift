@@ -51,6 +51,15 @@ extension Array where Element == UInt8 {
         }
     }
 
+    /// Borrows this byte array as a zero-copy ByteSpan.
+    @_unsafeNonescapableResult
+    @inlinable
+    @_lifetime(borrow self)
+    public func asByteSpan() -> ByteSpan {
+        let ptr = self.withUnsafeBufferPointer { $0 }
+        return ByteSpan(Span(_unsafeElements: ptr))
+    }
+
     /// Executes a closure with an exclusive mutable ByteSpan over the array's contiguous storage.
     @inlinable
     public mutating func withMutableByteSpan<R>(

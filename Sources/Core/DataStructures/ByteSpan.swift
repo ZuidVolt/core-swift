@@ -74,6 +74,14 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
         try bytes.withUnsafeBufferPointer(body)
     }
 
+    /// Borrows the underlying bytes as an UnsafeRawBufferPointer within a scoped closure.
+    @inlinable
+    public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+        try bytes.withUnsafeBufferPointer { buf in
+            try body(UnsafeRawBufferPointer(buf))
+        }
+    }
+
     /// Returns a sub-view containing up to `maxLength` initial bytes.
     @inlinable
     @_lifetime(borrow self)

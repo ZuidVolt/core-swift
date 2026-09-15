@@ -9,7 +9,57 @@ import Synchronization
     ///
     /// Driven by `IO.Reactor.Driver` via `backend.read` on a non-blocking pipe.
     public struct SubprocessOutputSequence: AsyncSequence, @unchecked Sendable {
-        public typealias Element = [UInt8]
+        public typealias Element = Buffer
+
+        /// An immutable collection of bytes yielded by `SubprocessOutputSequence`.
+        public struct Buffer: Sendable, RandomAccessCollection, ExpressibleByArrayLiteral {
+            public typealias Element = UInt8
+            public typealias Index = Int
+            public typealias ArrayLiteralElement = UInt8
+
+            public let data: [UInt8]
+
+            public init(data: [UInt8]) {
+                self.data = data
+            }
+
+            public init(arrayLiteral elements: UInt8...) {
+                self.data = elements
+            }
+
+            public var startIndex: Int { data.startIndex }
+            public var endIndex: Int { data.endIndex }
+            public subscript(position: Int) -> UInt8 { data[position] }
+
+            public var count: Int { data.count }
+            public var isEmpty: Bool { data.isEmpty }
+
+            public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+                try data.withUnsafeBytes(body)
+            }
+
+            /// Executes a closure with a borrowed read-only ByteSpan over the buffer's contiguous storage.
+            @inlinable
+            public func withByteSpan<R>(_ body: (ByteSpan) throws -> R) rethrows -> R {
+                try data.withByteSpan(body)
+            }
+
+            /// A read-only ByteSpan over the buffer's contiguous storage.
+            @_unsafeNonescapableResult
+            @inlinable
+            @_lifetime(borrow self)
+            public func asByteSpan() -> ByteSpan {
+                data.asByteSpan()
+            }
+
+            /// Borrows the underlying Span<UInt8>.
+            @_unsafeNonescapableResult
+            @inlinable
+            @_lifetime(borrow self)
+            public func asSpan() -> Span<UInt8> {
+                asByteSpan().asSpan()
+            }
+        }
 
         fileprivate final class State: @unchecked Sendable {
             let rawFd: Int32
@@ -60,7 +110,7 @@ import Synchronization
         }
 
         public struct AsyncIterator: AsyncIteratorProtocol {
-            public typealias Element = [UInt8]
+            public typealias Element = Buffer
 
             private let state: State
             private let isAuthorized: Bool
@@ -73,7 +123,7 @@ import Synchronization
                 self.buffer = [UInt8](repeating: 0, count: 8_192)
             }
 
-            public mutating func next() async -> [UInt8]? {
+            public mutating func next() async -> Buffer? {
                 guard isAuthorized, !isEOF, state.rawFd >= 0 else { return nil }
 
                 while true {
@@ -95,7 +145,7 @@ import Synchronization
                             isEOF = true
                             return nil
                         }
-                        return Array(buffer[0..<attemptCount])
+                        return Buffer(data: Array(buffer[0..<attemptCount]))
                     }
 
                     if let err = attemptErr {
