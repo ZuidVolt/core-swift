@@ -514,17 +514,17 @@ extension Net.URLComponents {
     ) -> Bool {
         for i in 0..<span.count {
             let b = span[i]
-            let isUnreserved = (b >= UInt8(ascii: "A") && b <= UInt8(ascii: "Z")) ||
-                               (b >= UInt8(ascii: "a") && b <= UInt8(ascii: "z")) ||
-                               (b >= UInt8(ascii: "0") && b <= UInt8(ascii: "9")) ||
-                               b == UInt8(ascii: "-") || b == UInt8(ascii: ".") ||
-                               b == UInt8(ascii: "_") || b == UInt8(ascii: "~")
+            let isUnreserved =
+                (b >= UInt8(ascii: "A") && b <= UInt8(ascii: "Z")) || (b >= UInt8(ascii: "a") && b <= UInt8(ascii: "z"))
+                || (b >= UInt8(ascii: "0") && b <= UInt8(ascii: "9")) || b == UInt8(ascii: "-")
+                || b == UInt8(ascii: ".") || b == UInt8(ascii: "_") || b == UInt8(ascii: "~")
             if isUnreserved || (!encodeSlash && b == UInt8(ascii: "/")) {
                 guard target.tryAppend(b) else { return false }
             } else {
                 guard target.tryAppend(UInt8(ascii: "%")),
-                      target.tryAppend(hexNibbleToAscii(b >> 4)),
-                      target.tryAppend(hexNibbleToAscii(b & 0x0F)) else { return false }
+                    target.tryAppend(hexNibbleToAscii(b >> 4)),
+                    target.tryAppend(hexNibbleToAscii(b & 0x0F))
+                else { return false }
             }
         }
         return true
