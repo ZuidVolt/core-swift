@@ -1,0 +1,167 @@
+# Subprocess parity and core system integration checklist
+
+This document tracks Unix public API parity between Apple swift-subprocess 1.0 and core-swift. It also sets the checklist for integrating process execution with custom allocators, span types, virtualized I/O, and embedded targets.
+
+## Architectural differences
+
+Apple built swift-subprocess for host environments running full Swift Concurrency and Foundation. That choice brings heavy baggage:
+
+1. Rigid system calls. Spawning, signaling, and waiting call host C library functions directly. Tests cannot simulate process state or file descriptor leaks without launching real operating system processes.
+2. Mandatory heap traffic. Arguments, environment dictionaries, and output buffers allocate standard Swift arrays and strings on the global heap.
+3. No embedded support. The library depends on TaskGroup, AsyncSequence, and Foundation file paths. It cannot compile for bare metal or microcontroller targets.
+
+core-swift takes a different approach:
+
+1. All process operations flow through IO.Backend. Host systems use C++ shims for posix_spawnp and Linux pidfd syscalls. Tests use VirtualIO to simulate processes entirely in memory.
+2. Move-only and non-copyable types manage resource lifetimes. ChildProcess and Execution borrow descriptors with lifetime markers to prevent double close and race conditions.
+3. Procedural allocators and span types avoid heap allocations. Argument vectors and environment blocks pack into caller-provided memory.
+4. Synchronous fallbacks support embedded targets. Process.runSync executes with zero async runtime dependencies.
+
+---
+
+## Status scorecard
+
+| Domain | swift-subprocess 1.0 | core-swift status | Notes |
+| :--- | :--- | :--- | :--- |
+| Core namespace | `enum Subprocess` | Implemented | `Process` with `typealias Subprocess = Process` |
+| Spawning API | `Subprocess.run` | Implemented | Async closures and configs in API.swift |
+| Synchronous execution | Not supported | Implemented | `Process.runSync` in Process+Sync.swift |
+| Move-only handles | `CreatedPipe`, `SpawnResult` | Implemented | `ChildProcess` with non-copyable borrow semantics |
+| Output collection | `OutputProtocol` | Implemented | Captures into zero-copy ByteSpan |
+| Credentials and groups | UID, GID, groups, PGID | Implemented | Posix spawn attributes and pre-fork fallback |
+| Darwin QoS | `qualityOfService` | Implemented | Sets Darwin qos class via posix_spawnattr |
+| Darwin configurator | `preSpawnProcessConfigurator` | Implemented | C hook passes attr and file actions |
+| Teardown and cancel | `[TeardownStep]` | Implemented | Races signal steps against child termination |
+| Signal dispatch | Signals, pidfd on Linux | Implemented | Race-free pidfd_send_signal and process group kills |
+| Exit peek | `peekIfExited` | Implemented | `waitid` with WNOWAIT in IO.Backend and VirtualIO |
+| Virtualized I/O | Not supported | Implemented | VirtualIO table handles simulated child processes |
+| Executable path lookup | `resolveExecutablePath` | Implemented | Resolves binary path against PATH environment |
+| Raw byte arguments | `[[UInt8]]` args | Implemented | Supports `Arguments([[UInt8]])` and argv[0] override |
+| Raw byte environment | `[[UInt8]]` env | Implemented | Supports `Environment.custom([[UInt8]])` and raw updates |
+| Custom line separator | `.lines(using:separator:)` | Pending | Custom scalar sequence line splitting |
+
+---
+
+## Public API parity checklist
+
+This checklist covers public API symbols from the Unix implementation of swift-subprocess 1.0.
+
+### Executable resolution
+
+- [x] Path separator rejection in `Executable.name(_:)`. Throws `SubprocessError.spawnFailed` if the executable name contains `/`.
+- [x] Add `Executable.resolveExecutablePath(in:)`. Searches directories listed in the PATH environment variable.
+- [x] Add PathSpan overload `Executable.path(_:)`. Accepts custom zero-cost path spans.
+
+### Arguments
+
+- [x] Add `Arguments([[UInt8]])`. Supports raw byte command-line argument lists.
+- [x] Add `Arguments(executablePathOverride: [UInt8]?, remainingValues: [[UInt8]])`. Supports overriding argv[0] with raw byte slices.
+- [ ] Add `Arguments([ByteSpan])`. Allows callers to pass borrowed argument slices without string conversions.
+
+### Environment
+
+- [x] Add `Environment.custom([[UInt8]])`. Parses and packs raw `KEY=VALUE` byte sequences.
+- [x] Add protocol conformances to `Environment.Key`. Implements `Comparable`, `Codable`, `LosslessStringConvertible`, and `ExpressibleByStringLiteral`.
+- [x] Verify case sensitivity rules. Darwin and Linux treat environment keys as case-sensitive byte sequences.
+
+### Termination status and signals
+
+- [x] Implement `TerminationStatus.isSuccess`.
+- [x] Implement `TerminationStatus.exitCode`.
+- [x] Implement `TerminationStatus.signalCode`.
+- [x] Implement standard POSIX signal constants on `Signal`.
+- [x] Support targeting negative process IDs for process group signaling.
+
+### Execution and streaming
+
+- [x] Implement `Execution.processIdentifier`.
+- [x] Implement `Execution.standardInputWriter`.
+- [x] Implement `Execution.standardOutput`.
+- [x] Implement `Execution.standardError`.
+- [x] Implement `Execution.send(signal:toProcessGroup:)`.
+- [x] Implement `Execution.teardown(using:)`.
+- [x] Add `StandardInputWriter.write(_ span: ByteSpan)`. Writes bytes directly from a borrowed span without copying into an array.
+- [x] Add `StandardInputWriter.write(_ span: StringSpan)`. Writes UTF-8 slices without allocating intermediate String instances.
+- [x] Add `SubprocessOutputSequence.Buffer.withByteSpan`. Exposes non-owning spans from incoming output chunks.
+- [ ] Add `SubprocessOutputSequence.lines(using:separator:)`. Supports custom line separators, including Unicode scalar sequences and raw delimiters.
+
+### Errors
+
+- [ ] Audit `SubprocessError` enum cases against swift-subprocess.
+- [ ] Verify `failedToChangeWorkingDirectory(String?, underlyingError: IO.Error)`.
+- [ ] Verify `spawnFailed(underlyingError: IO.Error)`.
+- [ ] Verify `executableNotFound(String)`.
+
+---
+
+## Core system integration checklist
+
+This checklist covers deep integration with core-swift design rules.
+
+### Custom procedural allocators
+
+Argument vectors and environment blocks need C string arrays terminated by null pointers. Right now `Process+Platform.swift` uses `Allocator.system`.
+
+- [ ] Add an `allocator` parameter to `Configuration`. Default to `Allocator.system`.
+- [ ] Thread the allocator into argument and environment packing. Use stack buffers or arena allocators for short argument lists to avoid libc malloc.
+- [ ] Add an allocator parameter to `Process.run` and `Process.runSync`.
+- [ ] Add an allocator parameter to `OutputProtocol.captureOutput`. Let caller specify where to allocate read buffers.
+
+### Zero-cost span types
+
+The process engine should work with non-owning views throughout.
+
+- [ ] Update `Configuration.workingDirectory` to accept `PathSpan?`.
+- [ ] Update `Executable.named` to take `StringSpan`.
+- [ ] Update `Executable.at` to take `PathSpan`.
+- [ ] Ensure `OutputProtocol.output(from:)` continues using `ByteSpan` without copying into `[UInt8]`.
+- [ ] Let `StringOutput` decode directly from `ByteSpan` without creating intermediary arrays.
+
+### Abstracted and virtualized I/O
+
+Every system interaction in `Process` must route through `IO.Backend`. No file or socket call may bypass the backend interface.
+
+- [x] Route process spawning through `backend.processSpawn`.
+- [x] Route process waiting through `backend.processWaitpid`.
+- [x] Route process signaling through `backend.processKill`.
+- [x] Route exit checking through `backend.processPeekExited`.
+- [x] Route descriptor creation through `backend.pipe2`.
+- [x] Route descriptor closing through `backend.close`.
+- [x] Route pipe reads and writes through `backend.read` and `backend.write`.
+- [ ] Expand `VirtualIO` process table. Allow tests to configure processes that exit after a delay, write specific output sequences, or respond to signals.
+- [ ] Add VirtualIO unit tests that exercise `Process.run` without launching real host processes. Verify cancellation, teardown timeouts, and output redirection purely in memory.
+
+### Embedded and synchronous support
+
+Microcontroller and embedded systems require process control without Concurrency runtimes or heap allocations.
+
+- [x] Provide `Process.runSync` in `Process+Sync.swift`.
+- [ ] Isolate all async APIs behind `#if !Embedded`. Ensure the synchronous code paths compile cleanly under `-embedded`.
+- [ ] Add inline buffer capture for synchronous execution. Support capturing stdout and stderr into fixed stack buffers (`InlineByteBuffer`) with hard upper limits.
+- [ ] Implement synchronous teardown timeouts. Use `Clock.sleep` and monotonic ticks instead of `Task.sleep` when running without Concurrency.
+- [ ] Verify zero allocations during synchronous execution when callers supply an arena or stack allocator.
+
+---
+
+## Implementation phases
+
+### Phase 1: Public API polish
+
+1. Add separator check to `Executable.name(_:)`.
+2. Implement `Executable.resolveExecutablePath(in:)`.
+3. Add raw byte overloads for `Arguments` and `Environment`.
+4. Implement custom line separators on `SubprocessOutputSequence`.
+
+### Phase 2: Span and allocator ergonomics
+
+1. Add `ByteSpan` and `StringSpan` write methods to `StandardInputWriter`.
+2. Expose `Buffer.bytes: ByteSpan` on `SubprocessOutputSequence`.
+3. Add `allocator` parameter across `Configuration` and `Process.run`.
+4. Replace internal string allocations in `Process+Platform.swift` with procedural arena packing.
+
+### Phase 3: Virtualized I/O and embedded hardening
+
+1. Extend `VirtualIO` to support delayed exit and signal trapping.
+2. Write unit tests running `Process.run` completely inside `VirtualIO`.
+3. Verify `#if !Embedded` boundaries on all async files.
+4. Write test for `Process.runSync` with fixed stack buffers and zero heap allocations.

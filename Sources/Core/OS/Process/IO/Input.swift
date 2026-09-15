@@ -147,8 +147,8 @@ public enum Redirection: ~Copyable {
             }
         }
 
-        /// Writes an array of bytes to the subprocess's standard input.
-        public func write(_ bytes: [UInt8]) async throws(SubprocessError) -> Int {
+        /// Writes a zero-copy ByteSpan to the subprocess's standard input.
+        public func write(_ span: ByteSpan) async throws(SubprocessError) -> Int {
             guard !isFinished.load(ordering: .acquiring), rawFd >= 0 else {
                 throw SubprocessError(
                     code: .failedToWriteToSubprocess,
@@ -157,13 +157,12 @@ public enum Redirection: ~Copyable {
                 )
             }
             var written = 0
-            while written < bytes.count {
-                let slice = Array(bytes[written...])
+            while written < span.count {
                 var attemptCount: Int = -1
                 var attemptErr: IO.Error?
-                slice.withUnsafeBytes { rawBuf in
+                span.withUnsafeBufferPointer { rawBuf in
                     guard let base = rawBuf.baseAddress else { return }
-                    let n = backend.write(rawFd, base, rawBuf.count)
+                    let n = backend.write(rawFd, base + written, rawBuf.count - written)
                     if n >= 0 {
                         attemptCount = n
                     } else {
@@ -200,10 +199,23 @@ public enum Redirection: ~Copyable {
             return written
         }
 
+        /// Writes a zero-copy StringSpan to the subprocess's standard input.
+        public func write(_ span: StringSpan) async throws(SubprocessError) -> Int {
+            try await write(span.asByteSpan())
+        }
+
+        /// Writes an array of bytes to the subprocess's standard input.
+        @_disfavoredOverload
+        public func write(_ bytes: [UInt8]) async throws(SubprocessError) -> Int {
+            guard !bytes.isEmpty else { return 0 }
+            return try await write(bytes.asByteSpan())
+        }
+
         /// Writes a UTF-8 string to the subprocess's standard input.
+        @_disfavoredOverload
         public func write(_ string: String) async throws(SubprocessError) -> Int {
-            let bytes = Array(string.utf8)
-            return try await write(bytes)
+            guard !string.isEmpty else { return 0 }
+            return try await write(Array(string.utf8).asByteSpan())
         }
 
         /// Closes standard input so the subprocess sees EOF.

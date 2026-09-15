@@ -188,4 +188,105 @@ struct ProcessTests {
         let output = String(decoding: result.standardOutput, as: UTF8.self)
         #expect(output.trimmingCharacters(in: .whitespacesAndNewlines) == "custom_tool_output")
     }
+
+    // MARK: - Configuration & Parity Tests
+
+    @Test("Environment.Key supports comparison, encoding, and decoding")
+    func testEnvironmentKeyParity() throws {
+        let keyA: Environment.Key = "ALPHA"
+        let keyB: Environment.Key = "BETA"
+        #expect(keyA < keyB)
+        #expect(keyA == Environment.Key("ALPHA"))
+        #expect(keyA.description == "ALPHA")
+
+        let lossless = Environment.Key(keyA.description)
+        #expect(lossless == keyA)
+
+        let encoder = JSONEncoder()
+        let data = try encoder.encode(keyA)
+        let decoder = JSONDecoder()
+        let decoded = try decoder.decode(Environment.Key.self, from: data)
+        #expect(decoded == keyA)
+    }
+
+    @Test("Arguments handles raw byte arrays and executable overrides")
+    func testArgumentsRawBytesAndOverrides() throws {
+        let rawArgs: [[UInt8]] = [
+            Array("arg1".utf8),
+            Array("arg2".utf8),
+        ]
+        let args = Arguments(rawArgs)
+        #expect(args.count == 2)
+        #expect(args.storage == ["arg1", "arg2"])
+
+        let overrideBytes = Array("custom_name".utf8)
+        let customArgs = Arguments(executablePathOverride: overrideBytes, remainingValues: rawArgs)
+        #expect(customArgs.count == 2)
+        #expect(customArgs.executablePathOverride == .rawBytes(overrideBytes))
+
+        // Execute /bin/echo using Arguments with raw bytes
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: args
+        )
+        #expect(result.status.isSuccess)
+        let out = String(decoding: result.standardOutput, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(out == "arg1 arg2")
+    }
+
+    @Test("Environment raw bytes configuration, updating, and PATH lookup")
+    func testEnvironmentRawBytes() throws {
+        let rawEnv: [[UInt8]] = [
+            Array("TEST_A=value_a".utf8),
+            Array("TEST_B=value_b\0".utf8),
+            Array("PATH=/custom/bin:/usr/bin".utf8),
+        ]
+        let env = Environment.custom(rawEnv)
+        #expect(env.pathValue() == "/custom/bin:/usr/bin")
+
+        let updated = env.updating(["TEST_A": "new_a", "TEST_C": "value_c"])
+        if case .rawBytes(let entries) = updated.config {
+            let strEntries = entries.map { String(decoding: $0, as: UTF8.self) }
+            #expect(strEntries.contains("TEST_A=new_a"))
+            #expect(strEntries.contains("TEST_C=value_c"))
+            #expect(!strEntries.contains("TEST_A=value_a"))
+        } else {
+            Issue.record("Expected rawBytes environment configuration")
+        }
+
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/sh"),
+            arguments: ["-c", "echo $TEST_VAR"],
+            environment: .custom([Array("TEST_VAR=raw_hello".utf8)])
+        )
+        #expect(result.status.isSuccess)
+        let out = String(decoding: result.standardOutput, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(out == "raw_hello")
+    }
+
+    @Test("Executable.name rejects path separators with spawnFailed")
+    func testExecutableNameValidation() {
+        let invalid = Executable.name("usr/bin/echo")
+        #expect(throws: SubprocessError.self) {
+            try invalid.resolveExecutablePath(withPathValue: nil)
+        }
+
+        do {
+            _ = try invalid.resolveExecutablePath(withPathValue: nil)
+        } catch {
+            #expect(error.code == .spawnFailed)
+        }
+    }
+
+    @Test("Executable resolves path via PathSpan and Environment")
+    func testExecutablePathSpanAndResolve() throws {
+        let path: StaticString = "/bin/echo"
+        let exec = Executable.path(PathSpan(path.asStringSpan()))
+        let resolved = try exec.resolveExecutablePath(in: .inherit)
+        #expect(resolved == "/bin/echo")
+
+        let nameExec = Executable.name("echo")
+        let resolvedFromPath = try nameExec.resolveExecutablePath(in: .inherit)
+        #expect(resolvedFromPath.hasSuffix("/echo"))
+    }
 }

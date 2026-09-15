@@ -66,6 +66,26 @@ extension StaticString {
         let span = Span(_unsafeElements: buf)
         return try body(StringSpan(span))
     }
+
+    /// Zero-copy projection of static string bytes to StringSpan.
+    @_unsafeNonescapableResult
+    @inlinable
+    @_lifetime(borrow self)
+    public func asStringSpan() -> StringSpan {
+        if self.utf8CodeUnitCount == 0 {
+            return StringSpan()
+        }
+        let buf = UnsafeBufferPointer(start: self.utf8Start, count: self.utf8CodeUnitCount)
+        return StringSpan(Span(_unsafeElements: buf))
+    }
+
+    /// Zero-copy projection of static string bytes to ByteSpan.
+    @_unsafeNonescapableResult
+    @inlinable
+    @_lifetime(borrow self)
+    public func asByteSpan() -> ByteSpan {
+        asStringSpan().asByteSpan()
+    }
 }
 
 extension StringSpan {

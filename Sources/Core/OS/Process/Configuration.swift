@@ -115,18 +115,41 @@ public struct Executable: Sendable, Hashable {
     }
 
     /// Locates the executable by name via system `PATH`.
+    public static func name(_ executableName: StringSpan) -> Self {
+        .init(_config: .executable(executableName.toString()))
+    }
+
+    /// Locates the executable by name via system `PATH`.
+    @_disfavoredOverload
     public static func name(_ executableName: String) -> Self {
         .init(_config: .executable(executableName))
     }
 
+    /// Locates the executable by PathSpan.
+    public static func path(_ pathSpan: PathSpan) -> Self {
+        .init(_config: .path(pathSpan.toString()))
+    }
+
     /// Locates the executable by full or relative file path.
+    @_disfavoredOverload
     public static func path(_ filePath: String) -> Self {
         .init(_config: .path(filePath))
     }
 
+    /// Convenience alias for `.path(pathSpan)`.
+    public static func at(_ pathSpan: PathSpan) -> Self {
+        .path(pathSpan)
+    }
+
     /// Convenience alias for `.path(filePath)`.
+    @_disfavoredOverload
     public static func at(_ filePath: String) -> Self {
         .path(filePath)
+    }
+
+    /// Resolves the full executable path using the environment provided.
+    public func resolveExecutablePath(in environment: Environment) throws(SubprocessError) -> String {
+        try resolveExecutablePath(withPathValue: environment.pathValue())
     }
 
     /// Resolves the executable path against the given environment `PATH`.
@@ -134,21 +157,71 @@ public struct Executable: Sendable, Hashable {
         switch storage {
         case .executable(let executableName):
             if executableName.contains("/") {
-                return executableName
+                throw SubprocessError(
+                    code: .spawnFailed,
+                    underlyingError: nil,
+                    reason: "Executable name '\(executableName)' must not contain path separators"
+                )
             }
-            let searchDirs: [String]
-            if let pathValue, !pathValue.isEmpty {
-                searchDirs = pathValue.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
-            } else {
-                searchDirs = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/opt/homebrew/bin"]
+            var pathBuf = PathBuffer<1_024>()
+            let defaultDirs: [StaticString] = [
+                "/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/opt/homebrew/bin",
+            ]
+
+            func checkCandidate(dirBytes: UnsafeBufferPointer<UInt8>) -> String? {
+                pathBuf.removeAll()
+                guard pathBuf.tryAppendSpan(StringSpan(Span(_unsafeElements: dirBytes))) else { return nil }
+                if pathBuf.byteCount > 0,
+                    pathBuf.toPathSpan().asStringSpan()[pathBuf.byteCount - 1] != UInt8(ascii: "/") {
+                    _ = pathBuf.tryAppendByte(UInt8(ascii: "/"))
+                }
+                var exec = executableName
+                let ok = exec.withUTF8 { execBytes in
+                    pathBuf.tryAppendSpan(StringSpan(Span(_unsafeElements: execBytes)))
+                }
+                guard ok else { return nil }
+
+                if pathBuf.withCString({ access($0, X_OK) == 0 }) {
+                    return pathBuf.toString()
+                }
+                return nil
             }
 
-            for dir in searchDirs {
-                let candidate = "\(dir)/\(executableName)"
-                if candidate.withCString({ access($0, X_OK) == 0 }) {
-                    return candidate
+            if let pathValue, !pathValue.isEmpty {
+                var str = pathValue
+                let found = str.withUTF8 { utf8Buf -> String? in
+                    guard let base = utf8Buf.baseAddress else { return nil }
+                    let total = utf8Buf.count
+                    var i = 0
+                    while i < total {
+                        while i < total, base[i] == UInt8(ascii: ":") {
+                            i += 1
+                        }
+                        if i == total { break }
+                        let start = i
+                        while i < total, base[i] != UInt8(ascii: ":") {
+                            i += 1
+                        }
+                        let len = i - start
+                        if len > 0, base[start] == UInt8(ascii: "/") {
+                            let dirPtr = UnsafeBufferPointer(start: base + start, count: len)
+                            if let matched = checkCandidate(dirBytes: dirPtr) {
+                                return matched
+                            }
+                        }
+                    }
+                    return nil
+                }
+                if let found { return found }
+            } else {
+                for dir in defaultDirs {
+                    let buf = UnsafeBufferPointer(start: dir.utf8Start, count: dir.utf8CodeUnitCount)
+                    if let matched = checkCandidate(dirBytes: buf) {
+                        return matched
+                    }
                 }
             }
+
             throw SubprocessError(
                 code: .executableNotFound,
                 underlyingError: nil,
@@ -175,26 +248,71 @@ extension Executable: CustomStringConvertible {
 public struct Arguments: Sendable, ExpressibleByArrayLiteral, Hashable {
     public typealias ArrayLiteralElement = String
 
-    public var storage: [String]
-    public var executablePathOverride: String?
+    public enum Element: Sendable, Hashable {
+        case string(String)
+        case rawBytes([UInt8])
+
+        public var count: Int {
+            switch self {
+            case .string(let s): return s.utf8.count
+            case .rawBytes(let b): return b.count
+            }
+        }
+
+        public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+            switch self {
+            case .string(let s):
+                if let result = try s.utf8.withContiguousStorageIfAvailable({ raw in
+                    try body(UnsafeRawBufferPointer(raw))
+                }) {
+                    return result
+                }
+                return try Array(s.utf8).withUnsafeBytes(body)
+            case .rawBytes(let b):
+                return try b.withUnsafeBytes(body)
+            }
+        }
+    }
+
+    public var elements: [Element]
+    public var executablePathOverride: Element?
 
     public init(arrayLiteral elements: String...) {
-        self.storage = elements
+        self.elements = elements.map { .string($0) }
         self.executablePathOverride = nil
     }
 
     public init(_ array: [String]) {
-        self.storage = array
+        self.elements = array.map { .string($0) }
         self.executablePathOverride = nil
     }
 
     public init(executablePathOverride: String?, remainingValues: [String]) {
-        self.storage = remainingValues
-        self.executablePathOverride = executablePathOverride
+        self.elements = remainingValues.map { .string($0) }
+        self.executablePathOverride = executablePathOverride.map { .string($0) }
     }
 
-    public var count: Int { storage.count }
-    public var isEmpty: Bool { storage.isEmpty }
+    public init(_ array: [[UInt8]]) {
+        self.elements = array.map { .rawBytes($0) }
+        self.executablePathOverride = nil
+    }
+
+    public init(executablePathOverride: [UInt8]?, remainingValues: [[UInt8]]) {
+        self.elements = remainingValues.map { .rawBytes($0) }
+        self.executablePathOverride = executablePathOverride.map { .rawBytes($0) }
+    }
+
+    public var storage: [String] {
+        elements.map {
+            switch $0 {
+            case .string(let s): return s
+            case .rawBytes(let b): return String(decoding: b, as: UTF8.self)
+            }
+        }
+    }
+
+    public var count: Int { elements.count }
+    public var isEmpty: Bool { elements.isEmpty }
 }
 
 extension Arguments: CustomStringConvertible {
@@ -207,7 +325,8 @@ extension Arguments: CustomStringConvertible {
 
 /// A set of environment variables to use when running the subprocess.
 public struct Environment: Sendable, Hashable {
-    public struct Key: Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
+    public struct Key: Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible, Comparable, Codable,
+        LosslessStringConvertible {
         public let rawValue: String
 
         public init(_ rawValue: String) {
@@ -218,7 +337,15 @@ public struct Environment: Sendable, Hashable {
             self.rawValue = value
         }
 
+        public init?(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
         public var description: String { rawValue }
+
+        public static func < (lhs: Self, rhs: Self) -> Bool {
+            lhs.rawValue < rhs.rawValue
+        }
 
         public static let path: Self = "PATH"
     }
@@ -226,6 +353,7 @@ public struct Environment: Sendable, Hashable {
     public enum Config: Sendable, Hashable {
         case inherit([Key: String?])
         case custom([Key: String])
+        case rawBytes([[UInt8]])
     }
 
     public let config: Config
@@ -272,6 +400,11 @@ public struct Environment: Sendable, Hashable {
         return .init(config: .custom(dict))
     }
 
+    /// Creates an environment with custom variables as raw bytes.
+    public static func custom(_ rawValues: [[UInt8]]) -> Self {
+        .init(config: .rawBytes(rawValues))
+    }
+
     /// Returns an updated environment with the given overrides applied.
     public func updating(_ newValue: [Key: String?]) -> Self {
         switch config {
@@ -283,6 +416,19 @@ public struct Environment: Sendable, Hashable {
                 if let v { env[k] = v } else { env.removeValue(forKey: k) }
             }
             return .init(config: .custom(env))
+        case .rawBytes(var rawBytesArray):
+            let overriddenKeys = newValue.keys.map { Array("\($0.rawValue)=".utf8) }
+            rawBytesArray.removeAll { entry in
+                overriddenKeys.contains { prefix in
+                    entry.starts(with: prefix)
+                }
+            }
+            for (key, value) in newValue {
+                if let value {
+                    rawBytesArray.append(Array("\(key.rawValue)=\(value)".utf8))
+                }
+            }
+            return .init(config: .rawBytes(rawBytesArray))
         }
     }
 
@@ -290,13 +436,29 @@ public struct Environment: Sendable, Hashable {
     public func pathValue() -> String? {
         switch config {
         case .inherit(let overrides):
-            if let overridden = overrides[.path] {
+            if let overridden = overrides[.path], let overridden {
                 return overridden
             }
             guard let cPath = getenv("PATH") else { return nil }
             return String(cString: cPath)
         case .custom(let customEnv):
-            return customEnv[.path]
+            if let val = customEnv[.path] {
+                return val
+            }
+            guard let cPath = getenv("PATH") else { return nil }
+            return String(cString: cPath)
+        case .rawBytes(let rawBytesArray):
+            let needle: [UInt8] = Array("PATH=".utf8)
+            for row in rawBytesArray {
+                guard row.starts(with: needle) else { continue }
+                var pathSlice = row.dropFirst(needle.count)
+                if pathSlice.last == 0 {
+                    pathSlice = pathSlice.dropLast()
+                }
+                return String(decoding: pathSlice, as: UTF8.self)
+            }
+            guard let cPath = getenv("PATH") else { return nil }
+            return String(cString: cPath)
         }
     }
 }
