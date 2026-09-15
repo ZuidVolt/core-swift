@@ -33,6 +33,32 @@ extension Subprocess {
             backend: backend
         )
 
+        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes)
+    }
+
+    /// Drains a spawned child to completion: piped stdout, piped stderr, wait,
+    /// result construction. Shared tail of every `runSync` overload.
+    static func runSyncDraining(
+        _ child: inout ChildProcess,
+        backend: IO.Backend,
+        maxOutputBytes: Int
+    ) throws(IO.Error) -> SyncExecutionResult {
+        let (outBytes, errBytes) = try Self.drainChildSync(&child, backend: backend, maxOutputBytes: maxOutputBytes)
+        let status = try child.wait()
+        return SyncExecutionResult(
+            processIdentifier: child.pid,
+            terminationStatus: status,
+            standardOutput: outBytes,
+            standardError: errBytes
+        )
+    }
+
+    /// Drains piped stdout then stderr from a spawned child.
+    static func drainChildSync(
+        _ child: inout ChildProcess,
+        backend: IO.Backend,
+        maxOutputBytes: Int
+    ) throws(IO.Error) -> ([UInt8], [UInt8]) {
         var outBytes: [UInt8] = []
         var errBytes: [UInt8] = []
 
@@ -80,13 +106,7 @@ extension Subprocess {
             }
         }
 
-        let status = try child.wait()
-        return SyncExecutionResult(
-            processIdentifier: child.pid,
-            terminationStatus: status,
-            standardOutput: outBytes,
-            standardError: errBytes
-        )
+        return (outBytes, errBytes)
     }
 
     /// Runs a process synchronously with explicit parameters.
@@ -151,5 +171,41 @@ extension Subprocess {
             allocator: allocator,
             backend: backend
         )
+    }
+
+    /// Runs a process synchronously from allocator-backed vectors, borrowing them.
+    ///
+    /// The vectors stay caller-owned (reusable across spawns); argv/envp are packed
+    /// into a single `allocator` block with no heap `String`/`Array` traffic beyond
+    /// the vectors themselves.
+    public static func runSync(
+        executable: Executable,
+        arguments args: borrowing ArgVector,
+        environment env: borrowing EnvVector,
+        argv0Override: [UInt8]? = nil,
+        workingDirectory: String? = nil,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .null,
+        stdout: consuming Redirection = .pipe,
+        stderr: consuming Redirection = .pipe,
+        maxOutputBytes: Int = 128 * 1_024,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> SyncExecutionResult {
+        var child = try Self.spawn(
+            executable,
+            arguments: args,
+            environment: env,
+            argv0Override: argv0Override,
+            workingDirectory: workingDirectory,
+            platformOptions: platformOptions,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            allocator: allocator,
+            backend: backend
+        )
+
+        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes)
     }
 }

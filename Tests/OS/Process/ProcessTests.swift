@@ -289,4 +289,126 @@ struct ProcessTests {
         let resolvedFromPath = try nameExec.resolveExecutablePath(in: .inherit)
         #expect(resolvedFromPath.hasSuffix("/echo"))
     }
+
+    @Test("Arguments span appends copy into owned rawBytes")
+    func testArgumentsSpanAppends() throws {
+        var args = Arguments(reservingCapacity: 4)
+        #expect(args.isEmpty)
+
+        let raw: [UInt8] = Array("span_arg".utf8)
+        raw.withUnsafeBufferPointer { buf in
+            args.append(Span(_unsafeElements: buf))
+        }
+        "second".withStringSpan { span in
+            args.append(span)
+        }
+        let bytes: [UInt8] = Array("third".utf8)
+        bytes.withByteSpan { span in
+            args.append(span)
+        }
+        #expect(args.count == 3)
+        #expect(args.storage == ["span_arg", "second", "third"])
+
+        let single = raw.withUnsafeBufferPointer { buf in
+            Arguments(copying: Span(_unsafeElements: buf))
+        }
+        #expect(single.storage == ["span_arg"])
+
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: args
+        )
+        #expect(result.status.isSuccess)
+        let out = String(decoding: result.standardOutput, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(out == "span_arg second third")
+    }
+
+    @Test("ArgVector arena-backed runSync on VirtualIO reuses vectors")
+    func testArgVectorArenaRunSyncVirtualIO() throws {
+        var arena = Arena(capacity: 64 * 1_024)
+        var args = ArgVector(in: &arena)
+        "hello".withStringSpan { args.append($0) }
+        "vectors".withStringSpan { args.append($0) }
+        let argCount = args.count
+        #expect(argCount == 2)
+        let env = EnvVector(in: &arena)
+        let envEmpty = env.isEmpty
+        #expect(envEmpty)
+
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        let arenaAlloc: Allocator = {
+            var a: Allocator = .system
+            arena.withAllocator { a = $0 }
+            return a
+        }()
+
+        let first = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: args,
+            environment: env,
+            allocator: arenaAlloc,
+            backend: backend
+        )
+        #expect(first.status.isSuccess)
+        let out1 = String(decoding: first.standardOutput, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(out1 == "hello vectors")
+
+        // Borrowed vectors are reusable for a second spawn.
+        let second = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: args,
+            environment: env,
+            allocator: arenaAlloc,
+            backend: backend
+        )
+        let out2 = String(decoding: second.standardOutput, as: UTF8.self).trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        #expect(out2 == "hello vectors")
+    }
+
+    @Test("EnvVector key/value reaches VirtualIO env builtin")
+    func testEnvVectorKeyValueVirtualIO() throws {
+        var arena = Arena(capacity: 64 * 1_024)
+        let args = ArgVector(in: &arena)
+        var env = EnvVector(in: &arena)
+        let key: [UInt8] = Array("VECTOR_VAR".utf8)
+        let value: [UInt8] = Array("vector_hello".utf8)
+        key.withUnsafeBufferPointer { kb in
+            value.withUnsafeBufferPointer { vb in
+                env.append(key: Span(_unsafeElements: kb), value: Span(_unsafeElements: vb))
+            }
+        }
+        let envCount = env.count
+        #expect(envCount == 1)
+
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        let result = try Subprocess.runSync(
+            executable: .at("/usr/bin/env"),
+            arguments: args,
+            environment: env,
+            backend: backend
+        )
+        #expect(result.status.isSuccess)
+        let out = String(decoding: result.standardOutput, as: UTF8.self)
+        #expect(out.contains("VECTOR_VAR=vector_hello"))
+    }
+
+    @Test("ArgVector tryAppend rolls back on arena exhaustion")
+    func testArgVectorTryAppendExhaustion() throws {
+        var arena = Arena(capacity: 4_096)
+        var vec = ArgVector(in: &arena)
+        "small".withStringSpan { _ = vec.tryAppend($0) }
+        let smallCount = vec.count
+        #expect(smallCount == 1)
+
+        let big = [UInt8](repeating: UInt8(ascii: "x"), count: 8_192)
+        let ok = big.withUnsafeBufferPointer { buf in
+            vec.tryAppend(Span(_unsafeElements: buf))
+        }
+        #expect(!ok)
+        let finalCount = vec.count
+        #expect(finalCount == 1)
+    }
 }

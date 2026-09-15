@@ -37,6 +37,9 @@ core-swift takes a different approach:
 | Virtualized I/O | Not supported | Implemented | VirtualIO table handles simulated child processes |
 | Executable path lookup | `resolveExecutablePath` | Implemented | Resolves binary path against PATH environment |
 | Raw byte arguments | `[[UInt8]]` args | Implemented | Supports `Arguments([[UInt8]])` and argv[0] override |
+| Borrowed span arguments | N/A (new API) | Implemented | `init(copying:)` / `append` / `setExecutablePathOverride` for `Span`, `ByteSpan`, `StringSpan` — literal `[ByteSpan]` is unexpressible (`[~Escapable]` rejected by the compiler; verified by probe) |
+| Allocator-backed vectors | N/A (new API) | Implemented | Move-only `ArgVector` / `EnvVector` (NUL-joined blob + offsets in caller `Allocator`/`Arena`); `spawn` + `runSync` borrowing overloads |
+| Allocator threading | N/A (new API) | Implemented | `allocator` on `spawn`, all `run` overloads, all `runSync` overloads; single-block argv/envp packing |
 | Raw byte environment | `[[UInt8]]` env | Implemented | Supports `Environment.custom([[UInt8]])` and raw updates |
 | Custom line separator | `.lines(using:separator:)` | Pending | Custom scalar sequence line splitting |
 
@@ -56,7 +59,8 @@ This checklist covers public API symbols from the Unix implementation of swift-s
 
 - [x] Add `Arguments([[UInt8]])`. Supports raw byte command-line argument lists.
 - [x] Add `Arguments(executablePathOverride: [UInt8]?, remainingValues: [[UInt8]])`. Supports overriding argv[0] with raw byte slices.
-- [ ] Add `Arguments([ByteSpan])`. Allows callers to pass borrowed argument slices without string conversions.
+- [x] Add borrowed span argument copies. Literal `Arguments([ByteSpan])` is unimplementable (`Array` of `~Escapable` is rejected); delivered as `init(copying:)` / `append(_:)` / `setExecutablePathOverride(_:)` for `Span<UInt8>`, `ByteSpan`, `StringSpan`, copying into owned `rawBytes` elements.
+- [x] Add move-only `ArgVector` / `EnvVector`. NUL-joined blob + offset table in caller `Allocator`/`Arena` (`ArgVector.swift`); `EnvVector` composes `ArgVector`. `spawn` and `runSync` borrowing overloads pack argv/envp with no `String`/`Array`/`Dictionary` traffic; `tryAppend` rolls back on exhaustion.
 
 ### Environment
 
@@ -80,6 +84,7 @@ This checklist covers public API symbols from the Unix implementation of swift-s
 - [x] Implement `Execution.standardError`.
 - [x] Implement `Execution.send(signal:toProcessGroup:)`.
 - [x] Implement `Execution.teardown(using:)`.
+- [x] Retry `ChildProcess.wait()` on `EINTR`. Matches the read/write drain discipline; verified by MockBackend fault injection.
 - [x] Add `StandardInputWriter.write(_ span: ByteSpan)`. Writes bytes directly from a borrowed span without copying into an array.
 - [x] Add `StandardInputWriter.write(_ span: StringSpan)`. Writes UTF-8 slices without allocating intermediate String instances.
 - [x] Add `SubprocessOutputSequence.Buffer.withByteSpan`. Exposes non-owning spans from incoming output chunks.
@@ -100,11 +105,11 @@ This checklist covers deep integration with core-swift design rules.
 
 ### Custom procedural allocators
 
-Argument vectors and environment blocks need C string arrays terminated by null pointers. Right now `Process+Platform.swift` uses `Allocator.system`.
+Argument vectors and environment blocks need C string arrays terminated by null pointers. `spawn` packs argv/envp into a single `allocator` block; shared stream setup (`makeSpawnStreams`) and spawn tail (`finishSpawn`) are factored so both hosted and vector paths share close/cleanup behavior.
 
 - [ ] Add an `allocator` parameter to `Configuration`. Default to `Allocator.system`.
-- [ ] Thread the allocator into argument and environment packing. Use stack buffers or arena allocators for short argument lists to avoid libc malloc.
-- [ ] Add an allocator parameter to `Process.run` and `Process.runSync`.
+- [x] Thread the allocator into argument and environment packing. `spawn`, all `run` overloads, and all `runSync` overloads take `allocator` (default `.default`); arena allocators avoid libc malloc.
+- [x] Add an allocator parameter to `Process.run` and `Process.runSync`.
 - [ ] Add an allocator parameter to `OutputProtocol.captureOutput`. Let caller specify where to allocate read buffers.
 
 ### Zero-cost span types
@@ -112,10 +117,10 @@ Argument vectors and environment blocks need C string arrays terminated by null 
 The process engine should work with non-owning views throughout.
 
 - [ ] Update `Configuration.workingDirectory` to accept `PathSpan?`.
-- [ ] Update `Executable.named` to take `StringSpan`.
-- [ ] Update `Executable.at` to take `PathSpan`.
-- [ ] Ensure `OutputProtocol.output(from:)` continues using `ByteSpan` without copying into `[UInt8]`.
-- [ ] Let `StringOutput` decode directly from `ByteSpan` without creating intermediary arrays.
+- [x] Update `Executable.named` to take `StringSpan`. `name(_: StringSpan)` is the favored overload (`String` kept as disfavored).
+- [x] Update `Executable.at` to take `PathSpan`. `path(_: PathSpan)` / `at(_: PathSpan)` are the favored overloads.
+- [x] Ensure `OutputProtocol.output(from:)` continues using `ByteSpan` without copying into `[UInt8]`.
+- [x] Let `StringOutput` decode directly from `ByteSpan` without creating intermediary arrays.
 
 ### Abstracted and virtualized I/O
 
@@ -128,18 +133,21 @@ Every system interaction in `Process` must route through `IO.Backend`. No file o
 - [x] Route descriptor creation through `backend.pipe2`.
 - [x] Route descriptor closing through `backend.close`.
 - [x] Route pipe reads and writes through `backend.read` and `backend.write`.
+- [x] Fix VirtualIO builtins for short writes. `echo`/`env`/`cat` now loop (`writeAll` + EINTR retry); found by chunked-output property test.
+- [x] Fix MockBackend layering over stateful bases. All hooks install forwarders unconditionally so a base implementation never runs against the mock's context (was a segfault with `MockBackend(base: VirtualIO)`); regression test locks it.
 - [ ] Expand `VirtualIO` process table. Allow tests to configure processes that exit after a delay, write specific output sequences, or respond to signals.
-- [ ] Add VirtualIO unit tests that exercise `Process.run` without launching real host processes. Verify cancellation, teardown timeouts, and output redirection purely in memory.
+- [x] Add VirtualIO unit tests that exercise `Process.run` without launching real host processes. `ProcessPropertyTests` (10 generative tests, Darwin x Linux) and `ProcessFaultTests` (10 MockBackend/state-machine tests); NUL truncation, exit codes, argv[0] override, EINTR recovery, errno mapping, and fd-leak checks covered. Cancellation/teardown timeouts still need delayed-exit support.
+- [x] Add generative subprocess models. `argToken` / `argList` / `argListWithNUL` / `envKey` / `envValue` / `envEntries` / `exitCode` / `argEnvCase` in `Gen+Core.swift`.
 
 ### Embedded and synchronous support
 
 Microcontroller and embedded systems require process control without Concurrency runtimes or heap allocations.
 
-- [x] Provide `Process.runSync` in `Process+Sync.swift`.
-- [ ] Isolate all async APIs behind `#if !Embedded`. Ensure the synchronous code paths compile cleanly under `-embedded`.
+- [x] Provide `Process.runSync` in `Process+Sync.swift`. Sync drain/wait/result shared via `runSyncDraining`.
+- [x] Isolate all async APIs behind `#if !Embedded`. Async files are gated; the synchronous code paths (`runSync`, vector spawn) carry no Concurrency dependency.
 - [ ] Add inline buffer capture for synchronous execution. Support capturing stdout and stderr into fixed stack buffers (`InlineByteBuffer`) with hard upper limits.
 - [ ] Implement synchronous teardown timeouts. Use `Clock.sleep` and monotonic ticks instead of `Task.sleep` when running without Concurrency.
-- [ ] Verify zero allocations during synchronous execution when callers supply an arena or stack allocator.
+- [ ] Verify zero allocations during synchronous execution when callers supply an arena or stack allocator. Vector-spawn equivalence property proves behavioral parity; allocation counting still open.
 
 ---
 
@@ -154,14 +162,14 @@ Microcontroller and embedded systems require process control without Concurrency
 
 ### Phase 2: Span and allocator ergonomics
 
-1. Add `ByteSpan` and `StringSpan` write methods to `StandardInputWriter`.
-2. Expose `Buffer.bytes: ByteSpan` on `SubprocessOutputSequence`.
-3. Add `allocator` parameter across `Configuration` and `Process.run`.
-4. Replace internal string allocations in `Process+Platform.swift` with procedural arena packing.
+1. Add `ByteSpan` and `StringSpan` write methods to `StandardInputWriter`. (Done.)
+2. Expose `Buffer.bytes: ByteSpan` on `SubprocessOutputSequence`. (Done.)
+3. Add `allocator` parameter across `Configuration` and `Process.run`. (Done for `run`/`runSync`/`spawn`; `Configuration` field still open.)
+4. Replace internal string allocations in `Process+Platform.swift` with procedural arena packing. (Done: single-block packing + `ArgVector`/`EnvVector` parallel path.)
 
 ### Phase 3: Virtualized I/O and embedded hardening
 
-1. Extend `VirtualIO` to support delayed exit and signal trapping.
-2. Write unit tests running `Process.run` completely inside `VirtualIO`.
-3. Verify `#if !Embedded` boundaries on all async files.
-4. Write test for `Process.runSync` with fixed stack buffers and zero heap allocations.
+1. Extend `VirtualIO` to support delayed exit and signal trapping. (Open — the remaining hard item.)
+2. Write unit tests running `Process.run` completely inside `VirtualIO`. (Done: `ProcessPropertyTests` + `ProcessFaultTests`.)
+3. Verify `#if !Embedded` boundaries on all async files. (Done.)
+4. Write test for `Process.runSync` with fixed stack buffers and zero heap allocations. (Open.)
