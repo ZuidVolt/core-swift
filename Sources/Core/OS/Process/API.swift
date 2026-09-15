@@ -295,127 +295,78 @@ import CoreCxx
                 errorStream: stderrSeq
             )
 
-            // 4. Concurrently run body, input feeder, and stream collectors
             var resultBox: Result?
-            var stdoutBytes: [UInt8] = []
-            var stderrBytes: [UInt8] = []
+            var stdoutValue: Output.OutputType?
+            var stderrValue: Error.OutputType?
 
-            try await withThrowingTaskGroup(of: _TaskResult.self) { group in
-                // Feeder task
-                if let writer = stdinWriter {
-                    group.addTask {
-                        do {
-                            try await input.write(with: writer)
-                            try writer.finish()
-                        } catch {
-                            try? writer.finish()
+            do {
+                try await withAsyncTaskCleanupHandler {
+                    try await withThrowingTaskGroup(of: _TaskResult<Output.OutputType, Error.OutputType>.self) {
+                        group in
+                        // Feeder task
+                        if let writer = stdinWriter {
+                            group.addTask {
+                                do {
+                                    try await input.write(with: writer)
+                                    try writer.finish()
+                                } catch {
+                                    try? writer.finish()
+                                }
+                                return .inputDone
+                            }
                         }
-                        return .inputDone
-                    }
-                }
 
-                // Stdout collection task
-                if let outFd = stdoutFd {
-                    group.addTask {
-                        defer { _ = backend.close(outFd) }
-                        var collected: [UInt8] = []
-                        var chunk = [UInt8](repeating: 0, count: 4_096)
-                        while collected.count < output.maxSize {
-                            var n = -1
-                            var readErr: IO.Error?
-                            chunk.withUnsafeMutableBytes { rawBuf in
-                                guard let base = rawBuf.baseAddress else { return }
-                                let res = backend.read(outFd, base, rawBuf.count)
-                                if res >= 0 {
-                                    n = res
-                                } else {
-                                    readErr = IO.Error.fromErrno()
-                                }
+                        // Stdout collection task
+                        if let outFd = stdoutFd {
+                            group.addTask {
+                                defer { _ = backend.close(outFd) }
+                                let captured = try await output.captureOutput(fromFd: outFd, backend: backend)
+                                return .stdoutDone(captured)
                             }
-                            if n >= 0 {
-                                if n == 0 { break }
-                                let toTake = min(n, output.maxSize - collected.count)
-                                collected.append(contentsOf: chunk[0..<toTake])
-                                continue
+                        }
+
+                        // Stderr collection task
+                        if let errFd = stderrFd {
+                            group.addTask {
+                                defer { _ = backend.close(errFd) }
+                                let captured = try await error.captureOutput(fromFd: errFd, backend: backend)
+                                return .stderrDone(captured)
                             }
-                            if let err = readErr {
-                                if err == .interrupted { continue }
-                                if err == .wouldBlock {
-                                    let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
-                                    try await driver.waitForRead(fd: outFd)
-                                    continue
-                                }
+                        }
+
+                        // Execute body closure
+                        resultBox = try await body(execution)
+
+                        // Gather completed stream outputs
+                        for try await taskResult in group {
+                            switch taskResult {
+                            case .inputDone:
                                 break
+                            case .stdoutDone(let res):
+                                stdoutValue = res
+                            case .stderrDone(let res):
+                                stderrValue = res
                             }
                         }
-                        return .stdoutDone(collected)
                     }
+                } onCleanup: {
+                    await execution.teardown(using: configuration.platformOptions.teardownSequence)
                 }
-
-                // Stderr collection task
-                if let errFd = stderrFd {
-                    group.addTask {
-                        defer { _ = backend.close(errFd) }
-                        var collected: [UInt8] = []
-                        var chunk = [UInt8](repeating: 0, count: 4_096)
-                        while collected.count < error.maxSize {
-                            var n = -1
-                            var readErr: IO.Error?
-                            chunk.withUnsafeMutableBytes { rawBuf in
-                                guard let base = rawBuf.baseAddress else { return }
-                                let res = backend.read(errFd, base, rawBuf.count)
-                                if res >= 0 {
-                                    n = res
-                                } else {
-                                    readErr = IO.Error.fromErrno()
-                                }
-                            }
-                            if n >= 0 {
-                                if n == 0 { break }
-                                let toTake = min(n, error.maxSize - collected.count)
-                                collected.append(contentsOf: chunk[0..<toTake])
-                                continue
-                            }
-                            if let err = readErr {
-                                if err == .interrupted { continue }
-                                if err == .wouldBlock {
-                                    let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
-                                    try await driver.waitForRead(fd: errFd)
-                                    continue
-                                }
-                                break
-                            }
-                        }
-                        return .stderrDone(collected)
-                    }
-                }
-
-                // Execute body closure
-                resultBox = try await body(execution)
-
-                // Gather completed stream outputs
-                for try await taskResult in group {
-                    switch taskResult {
-                    case .inputDone:
-                        break
-                    case .stdoutDone(let bytes):
-                        stdoutBytes = bytes
-                    case .stderrDone(let bytes):
-                        stderrBytes = bytes
-                    }
-                }
+            } catch {
+                _ = try? child.wait()
+                throw error
             }
 
             // Wait for child to exit
             let status = try child.wait()
 
-            let outResult = try output.output(from: stdoutBytes)
-            let errResult = try error.output(from: stderrBytes)
-
             guard let closureVal = resultBox else {
                 throw SubprocessError(
                     code: .spawnFailed, underlyingError: nil, reason: "Process body closure did not complete")
             }
+
+            let outResult = try (stdoutValue ?? output.output(from: ByteSpan()))
+            let errResult = try (stderrValue ?? error.output(from: ByteSpan()))
 
             return ExecutionResult(
                 processIdentifier: child.pid,
@@ -427,10 +378,53 @@ import CoreCxx
         }
     }
 
-    private enum _TaskResult: Sendable {
+    internal func withAsyncTaskCleanupHandler(
+        _ body: () async throws -> Void,
+        onCleanup handler: @Sendable @escaping () async -> Void
+    ) async throws {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: Void.self)
+        try await withThrowingTaskGroup(
+            of: Void.self,
+            returning: Void.self
+        ) { group in
+            group.addTask {
+                do {
+                    while true {
+                        try await Task.sleep(nanoseconds: 1_000_000_000)
+                    }
+                } catch {}
+                continuation.finish(throwing: CancellationError())
+            }
+
+            group.addTask {
+                await withUncancelledTask {
+                    do {
+                        var iterator = stream.makeAsyncIterator()
+                        while (try await iterator.next()) != nil {}
+                    } catch {
+                        await handler()
+                    }
+                }
+            }
+
+            defer {
+                group.cancelAll()
+            }
+
+            do {
+                try await body()
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+                throw error
+            }
+        }
+    }
+
+    private enum _TaskResult<Stdout: Sendable, Stderr: Sendable>: Sendable {
         case inputDone
-        case stdoutDone([UInt8])
-        case stderrDone([UInt8])
+        case stdoutDone(Stdout)
+        case stderrDone(Stderr)
     }
 
 #endif

@@ -2,6 +2,12 @@
 
 import CoreCxx
 
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Glibc)
+    import Glibc
+#endif
+
 // MARK: - ChildProcess (Low-Level & Embedded ~Copyable Process Handle)
 
 /// A move-only (`~Copyable`) handle owning a spawned child process.
@@ -203,6 +209,135 @@ public struct ChildProcess: ~Copyable {
         public var standardError: SubprocessOutputSequence {
             errorStream!
         }
+    }
+
+    private enum TeardownGroupResult: Sendable {
+        case processMonitoringFinished
+        case teardownFinished
+    }
+
+    private enum TeardownStepCompletion: Sendable {
+        case processHasExited
+        case processStillAlive
+        case killedTheProcess
+    }
+
+    extension Execution {
+        /// Performs a sequence of teardown steps on the subprocess.
+        ///
+        /// The teardown sequence always ends with a `.kill` signal.
+        /// - Parameter sequence: The steps to perform.
+        public func teardown(using sequence: some Sequence<TeardownStep> & Sendable) async {
+            await withUncancelledTask {
+                await withTaskGroup(of: TeardownGroupResult.self) { group in
+                    group.addTask {
+                        while self.isPotentiallyStillAlive() {
+                            try? await Task.sleep(nanoseconds: 10_000_000)
+                        }
+                        return .processMonitoringFinished
+                    }
+
+                    group.addTask {
+                        await self.runTeardownSequence(sequence)
+                        return .teardownFinished
+                    }
+
+                    let firstFinishedTask = await group.next()!
+                    switch firstFinishedTask {
+                    case .processMonitoringFinished:
+                        group.cancelAll()
+                    case .teardownFinished:
+                        await group.waitForAll()
+                    }
+                }
+            }
+        }
+
+        private func gracefulShutDown(
+            toProcessGroup: Bool,
+            allowedDurationToNextStep duration: Swift.Duration
+        ) {
+            try? self.send(
+                signal: .terminate,
+                toProcessGroup: toProcessGroup
+            )
+        }
+
+        private func runTeardownSequence(
+            _ sequence: some Sequence<TeardownStep> & Sendable
+        ) async {
+            let steps = Array(sequence)
+            let killProcessGroup: Bool = {
+                guard let last = steps.last else { return false }
+                switch last.storage {
+                case .sendSignal(_, let toProcessGroup, _): return toProcessGroup
+                case .gracefulShutDown(let toProcessGroup, _): return toProcessGroup
+                case .kill: return false
+                }
+            }()
+            let finalSequence = steps + [TeardownStep.kill]
+            for step in finalSequence {
+                let stepCompletion: TeardownStepCompletion
+                guard self.isPotentiallyStillAlive() else {
+                    return
+                }
+
+                switch step.storage {
+                case .gracefulShutDown(let toProcessGroup, let allowedDuration):
+                    stepCompletion = await withTaskGroup(of: TeardownStepCompletion.self) { group in
+                        group.addTask {
+                            do {
+                                try await Task.sleep(for: allowedDuration)
+                                return .processStillAlive
+                            } catch {
+                                return .processHasExited
+                            }
+                        }
+                        self.gracefulShutDown(
+                            toProcessGroup: toProcessGroup,
+                            allowedDurationToNextStep: allowedDuration
+                        )
+                        return await group.next()!
+                    }
+                case .sendSignal(let signal, let toProcessGroup, let allowedDuration):
+                    stepCompletion = await withTaskGroup(of: TeardownStepCompletion.self) { group in
+                        group.addTask {
+                            do {
+                                try await Task.sleep(for: allowedDuration)
+                                return .processStillAlive
+                            } catch {
+                                return .processHasExited
+                            }
+                        }
+                        try? self.send(signal: signal, toProcessGroup: toProcessGroup)
+                        return await group.next()!
+                    }
+                case .kill:
+                    try? self.send(signal: .kill, toProcessGroup: killProcessGroup)
+                    stepCompletion = .killedTheProcess
+                }
+
+                switch stepCompletion {
+                case .killedTheProcess, .processHasExited:
+                    return
+                case .processStillAlive:
+                    break
+                }
+            }
+        }
+
+        private func isPotentiallyStillAlive() -> Bool {
+            !backend.processPeekExited(processIdentifier)
+        }
+    }
+
+    func withUncancelledTask<Result: Sendable>(
+        returning: Result.Type = Result.self,
+        _ body: @Sendable @escaping () async -> Result
+    ) async -> Result {
+        await Task {
+            await body()
+        }.value
     }
 
 #endif

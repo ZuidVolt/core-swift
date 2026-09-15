@@ -12,7 +12,7 @@ import CoreCxx
         associatedtype OutputType: Sendable
 
         /// Converts the collected output bytes into `OutputType`.
-        func output(from bytes: [UInt8]) throws -> OutputType
+        func output(from span: ByteSpan) throws -> OutputType
 
         /// The maximum number of bytes to collect.
         var maxSize: Int { get }
@@ -20,6 +20,60 @@ import CoreCxx
 
     extension OutputProtocol {
         public var maxSize: Int { 16 * 1_024 * 1_024 }  // 16 MB default
+
+        /// Backward compatibility helper for [UInt8].
+        public func output(from bytes: [UInt8]) throws -> OutputType {
+            try bytes.withByteSpan { try self.output(from: $0) }
+        }
+
+        /// Captures output from a descriptor using the swappable I/O backend and reactor driver.
+        public func captureOutput(
+            fromFd rawFd: Int32,
+            backend: IO.Backend = FS.File.backend
+        ) async throws -> OutputType {
+            var collected: [UInt8] = []
+            var chunk = [UInt8](repeating: 0, count: 4_096)
+            while collected.count < self.maxSize {
+                var n = -1
+                var readErr: IO.Error?
+                chunk.withUnsafeMutableBytes { rawBuf in
+                    guard let base = rawBuf.baseAddress else { return }
+                    let res = backend.read(rawFd, base, rawBuf.count)
+                    if res >= 0 {
+                        n = res
+                    } else {
+                        readErr = IO.Error.fromErrno()
+                    }
+                }
+                if n >= 0 {
+                    if n == 0 { break }
+                    let toTake = min(n, self.maxSize - collected.count)
+                    collected.append(contentsOf: chunk[0..<toTake])
+                    continue
+                }
+                if let err = readErr {
+                    if err == .interrupted { continue }
+                    if err == .wouldBlock {
+                        let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                        try await driver.waitForRead(fd: rawFd)
+                        continue
+                    }
+                    break
+                }
+            }
+            return try collected.withByteSpan { try self.output(from: $0) }
+        }
+    }
+
+    extension OutputProtocol where OutputType == Void {
+        public func output(from span: ByteSpan) {}
+
+        public func captureOutput(
+            fromFd rawFd: Int32,
+            backend: IO.Backend = FS.File.backend
+        ) {
+            // Void output does not collect bytes
+        }
     }
 
     /// A type that serves as the standard error target for an asynchronous subprocess.
@@ -32,8 +86,6 @@ import CoreCxx
         public typealias OutputType = Void
 
         public init() {}
-
-        public func output(from bytes: [UInt8]) { () }
     }
 
     /// An output type that writes child process output directly to a file descriptor.
@@ -47,8 +99,6 @@ import CoreCxx
             self.rawFd = rawFd
             self.closeWhenDone = closeWhenDone
         }
-
-        public func output(from bytes: [UInt8]) { () }
     }
 
     /// An output type that collects child process output as an array of bytes.
@@ -61,8 +111,8 @@ import CoreCxx
             self.maxSize = limit
         }
 
-        public func output(from bytes: [UInt8]) -> [UInt8] {
-            bytes
+        public func output(from span: ByteSpan) -> [UInt8] {
+            span.withUnsafeBufferPointer { Array($0) }
         }
     }
 
@@ -78,12 +128,11 @@ import CoreCxx
             self.maxSize = limit
         }
 
-        public func output(from bytes: [UInt8]) -> String {
-            bytes.withUnsafeBytes { raw in
-                String(
-                    decoding: raw.bindMemory(to: Encoding.CodeUnit.self).lazy.map(\.self),
-                    as: Encoding.self
-                )
+        public func output(from span: ByteSpan) -> String {
+            span.withUnsafeBufferPointer { ptr in
+                UnsafeRawBufferPointer(ptr).withMemoryRebound(to: Encoding.CodeUnit.self) { rebound in
+                    String(decoding: rebound, as: Encoding.self)
+                }
             }
         }
     }
@@ -95,8 +144,6 @@ import CoreCxx
         public typealias OutputType = Void
 
         public init() {}
-
-        public func output(from bytes: [UInt8]) { () }
     }
 
     /// An error output type that redirects standard error into standard output.
@@ -104,8 +151,6 @@ import CoreCxx
         public typealias OutputType = Void
 
         public init() {}
-
-        public func output(from bytes: [UInt8]) { () }
     }
 
     // MARK: - Ergonomic Static Helpers

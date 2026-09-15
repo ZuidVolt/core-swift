@@ -142,6 +142,16 @@ typedef struct {
     i32 stderr_fd;                     // fd in parent to become child stderr (-1 to inherit)
     const char* _Nullable working_dir; // working directory (nullptr to inherit)
     i32 create_session;                // 1 to create new process session (setsid), 0 otherwise
+    i32 process_group_id;         // -1 to inherit, 0 to set to child pid, > 0 for explicit pgid
+    i32 has_credentials;          // 1 if uid/gid/groups provided, 0 otherwise
+    u32 user_id;                  // target UID
+    u32 group_id;                 // target GID
+    i32 sgroups_count;            // number of supplementary groups
+    const u32* _Nullable sgroups; // supplementary group IDs array
+    i32 qos_class;                // Darwin QoS class (-1 for default, or QOS_CLASS_*)
+    i32 (*_Nullable configurator)(void* _Nullable ctx, void* _Nonnull spawn_attrs,
+                                  void* _Nonnull file_actions) noexcept;
+    void* _Nullable configurator_ctx; // Context pointer passed to configurator
 } core_spawn_file_actions_t;
 
 /// Spawns a process with file descriptor redirection and optional working directory.
@@ -159,6 +169,10 @@ CR_NODISCARD i32 core_waitpid(i32 pid, i32 pidfd, i32* _Nonnull out_status, i32 
 /// Sends a signal to a child process (pidfd_send_signal on Linux, kill on Darwin).
 /// Returns 0 on success, or -1 on failure.
 CR_NODISCARD i32 core_kill(i32 pid, i32 pidfd, i32 signal, i32 to_process_group) noexcept;
+
+/// Peeks non-blockingly and non-reapingly whether a process has exited.
+/// Returns 1 if exited, 0 if still running, or -1 on error.
+CR_NODISCARD i32 core_process_peek_exited(i32 pid) noexcept;
 
 /// Returns the host process environment variable list (environ or _NSGetEnviron()).
 CR_NODISCARD const char* _Nullable const* _Nullable core_get_environ(void) noexcept;

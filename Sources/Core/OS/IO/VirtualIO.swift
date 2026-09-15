@@ -1342,6 +1342,13 @@
                 lastErrno = 3  // ESRCH
                 return -1
             }
+            if sig == 0 {
+                if entry.isExited {
+                    lastErrno = 3  // ESRCH
+                    return -1
+                }
+                return 0
+            }
             entry.terminationSignal = sig
             entry.isExited = true
             processes[pid] = entry
@@ -1391,6 +1398,7 @@
                 processSpawn: vProcessSpawn,
                 processWaitPid: vProcessWaitPid,
                 processKill: vProcessKill,
+                processPeekExited: vProcessPeekExited,
                 platform: platform == .darwin ? .darwin : .linux,
                 context: ctx
             )
@@ -1627,6 +1635,13 @@
         vSelf(ctx).processKill(pid: pid, pidfd: pidfd, sig: sig, flags: flags)
     }
 
+    private func vProcessPeekExited(
+        ctx: UnsafeMutableRawPointer?,
+        pid: Int32
+    ) -> Int32 {
+        vSelf(ctx).processKill(pid: pid, pidfd: -1, sig: 0, flags: 0) != 0 ? 1 : 0
+    }
+
     // MARK: - Composable MockBackend
 
     /// A lightweight, composable mock backend enabling single-hook or multi-hook overrides with Swift closures.
@@ -1691,6 +1706,7 @@
             )?
         public var onProcessWaitPid: ((Int32, Int32, UnsafeMutablePointer<Int32>?, Int32) -> Int32)?
         public var onProcessKill: ((Int32, Int32, Int32, Int32) -> Int32)?
+        public var onProcessPeekExited: ((Int32) -> Bool)?
 
         public init(base: IO.Backend = .host, fallbackMode: FallbackMode = .delegateToBase) {
             self.base = base
@@ -1743,6 +1759,7 @@
                 processSpawn: (onProcessSpawn != nil || interceptAll) ? mbProcessSpawn : nil,
                 processWaitPid: (onProcessWaitPid != nil || interceptAll) ? mbProcessWaitPid : nil,
                 processKill: (onProcessKill != nil || interceptAll) ? mbProcessKill : nil,
+                processPeekExited: (onProcessPeekExited != nil || interceptAll) ? mbProcessPeekExited : nil,
                 context: ctx
             )
         }
@@ -2244,5 +2261,19 @@
             panic("MockBackend: invoked unsupported I/O hook 'processKill' in strict mode")
         }
         return mb.base.processKill(pid, pidfd, sig, flags)
+    }
+
+    private func mbProcessPeekExited(
+        ctx: UnsafeMutableRawPointer?,
+        pid: Int32
+    ) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onPeek = mb.onProcessPeekExited {
+            return onPeek(pid) ? 1 : 0
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'processPeekExited' in strict mode")
+        }
+        return mb.base.processPeekExited(pid) ? 1 : 0
     }
 #endif
