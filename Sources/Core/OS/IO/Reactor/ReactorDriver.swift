@@ -17,17 +17,17 @@
         internal final class WorkerContext: TaskExecutor, Sendable {
             internal struct State: ~Copyable {
                 var jobQueue: [UnownedJob] = []
-                var registeredFds: [CInt: IO.Reactor.Interest] = [:]
-                var readWakers: [CInt: UnsafeContinuation<Void, any Swift.Error>] = [:]
-                var writeWakers: [CInt: UnsafeContinuation<Void, any Swift.Error>] = [:]
+                var registeredFds: [Int32: IO.Reactor.Interest] = [:]
+                var readWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
+                var writeWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
             }
 
             internal let state: Mutex<State>
             internal let isRunning: Atomic<Bool>
             internal let backend: IO.Backend
-            internal let reactorFd: CInt
-            internal let wakeReadFd: CInt
-            internal let wakeWriteFd: CInt
+            internal let reactorFd: Int32
+            internal let wakeReadFd: Int32
+            internal let wakeWriteFd: Int32
             internal static let wakeToken: UInt64 = 0xFFFF_FFFF_FFFF_FFFF
 
             init(backend: IO.Backend) throws(IO.Error) {
@@ -38,9 +38,9 @@
                 }
                 self.reactorFd = rFd
 
-                var pipes: (CInt, CInt) = (-1, -1)
+                var pipes: (Int32, Int32) = (-1, -1)
                 var pipeErr: IO.Error?
-                withUnsafeTemporaryAllocation(of: CInt.self, capacity: 2) { fds in
+                withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2) { fds in
                     if backend.pipe(fds.baseAddress, 1 | 2) != 0 {
                         pipeErr = backend.lastError()
                         return
@@ -144,7 +144,7 @@
                     drainJobs(on: unownedExecutor)
 
                     let count = events.withUnsafeMutableBufferPointer { buf in
-                        backend.reactorPoll(reactorFd, buf.baseAddress, CInt(buf.count), 50_000_000)  // 50ms
+                        backend.reactorPoll(reactorFd, buf.baseAddress, Int32(buf.count), 50_000_000)  // 50ms
                     }
 
                     if count < 0 {
@@ -179,7 +179,7 @@
                                 continue
                             }
 
-                            let fd = CInt(ev.token)
+                            let fd = Int32(ev.token)
                             let isHangupOrError = ev.flags.contains(.hangup) || ev.flags.contains(.error)
 
                             if ev.flags.contains(.readable) || isHangupOrError {
@@ -222,11 +222,11 @@
 
             // MARK: - Waker Registration & Cancellation
 
-            func waitForRead(fd: CInt) async throws(IO.Error) {
+            func waitForRead(fd: Int32) async throws(IO.Error) {
                 do {
                     try await withTaskCancellationHandler {
                         try await withUnsafeThrowingContinuation { (cont: UnsafeContinuation<Void, any Swift.Error>) in
-                            let ctlRes = state.withLock { s -> CInt in
+                            let ctlRes = state.withLock { s -> Int32 in
                                 s.readWakers[fd] = cont
                                 let isRegistered = s.registeredFds[fd] != nil
                                 var desired: IO.Reactor.Interest = [.read]
@@ -234,7 +234,7 @@
                                     desired.formUnion(.write)
                                 }
                                 s.registeredFds[fd] = desired
-                                let op: CInt = isRegistered ? 2 /* MOD */ : 1 /* ADD */
+                                let op: Int32 = isRegistered ? 2 /* MOD */ : 1 /* ADD */
                                 return backend.reactorCtl(
                                     reactorFd,
                                     op,
@@ -280,11 +280,11 @@
                 }
             }
 
-            func waitForWrite(fd: CInt) async throws(IO.Error) {
+            func waitForWrite(fd: Int32) async throws(IO.Error) {
                 do {
                     try await withTaskCancellationHandler {
                         try await withUnsafeThrowingContinuation { (cont: UnsafeContinuation<Void, any Swift.Error>) in
-                            let ctlRes = state.withLock { s -> CInt in
+                            let ctlRes = state.withLock { s -> Int32 in
                                 s.writeWakers[fd] = cont
                                 let isRegistered = s.registeredFds[fd] != nil
                                 var desired: IO.Reactor.Interest = [.write]
@@ -292,7 +292,7 @@
                                     desired.formUnion(.read)
                                 }
                                 s.registeredFds[fd] = desired
-                                let op: CInt = isRegistered ? 2 /* MOD */ : 1 /* ADD */
+                                let op: Int32 = isRegistered ? 2 /* MOD */ : 1 /* ADD */
                                 return backend.reactorCtl(
                                     reactorFd,
                                     op,
@@ -410,11 +410,11 @@
 
             // MARK: - Waker Registration & Cancellation
 
-            public func waitForRead(fd: CInt) async throws(IO.Error) {
+            public func waitForRead(fd: Int32) async throws(IO.Error) {
                 try await context.waitForRead(fd: fd)
             }
 
-            public func waitForWrite(fd: CInt) async throws(IO.Error) {
+            public func waitForWrite(fd: Int32) async throws(IO.Error) {
                 try await context.waitForWrite(fd: fd)
             }
 

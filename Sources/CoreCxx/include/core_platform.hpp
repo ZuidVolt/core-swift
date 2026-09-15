@@ -131,6 +131,38 @@ CR_NODISCARD i32 core_reactor_ctl(i32 reactor_fd, i32 op, i32 target_fd, u32 int
 CR_NODISCARD i32 core_reactor_poll(i32 reactor_fd, core_reactor_event_t* _Nonnull events,
                                    i32 max_events, i64 timeout_nanos) noexcept;
 
+// ============================================================================
+// Platform Process Operations (zero-allocation spawning, reaping, signaling)
+// ============================================================================
+
+/// Action descriptors for stdin, stdout, and stderr remapping during process spawn.
+typedef struct {
+    i32 stdin_fd;                      // fd in parent to become child stdin (-1 to inherit)
+    i32 stdout_fd;                     // fd in parent to become child stdout (-1 to inherit)
+    i32 stderr_fd;                     // fd in parent to become child stderr (-1 to inherit)
+    const char* _Nullable working_dir; // working directory (nullptr to inherit)
+    i32 create_session;                // 1 to create new process session (setsid), 0 otherwise
+} core_spawn_file_actions_t;
+
+/// Spawns a process with file descriptor redirection and optional working directory.
+/// Darwin uses posix_spawnp with file actions; Linux uses clone3(CLONE_PIDFD) or fork_exec.
+/// Returns 0 on success, or POSIX errno on failure.
+CR_NODISCARD i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd,
+                            const char* _Nonnull path, const char* _Nullable const* _Nonnull argv,
+                            const char* _Nullable const* _Nullable envp,
+                            const core_spawn_file_actions_t* _Nullable actions) noexcept;
+
+/// Waits for child process state changes (waitpid).
+/// Returns reaped PID on success, 0 if WNOHANG and not ready, or -1 on failure.
+CR_NODISCARD i32 core_waitpid(i32 pid, i32 pidfd, i32* _Nonnull out_status, i32 options) noexcept;
+
+/// Sends a signal to a child process (pidfd_send_signal on Linux, kill on Darwin).
+/// Returns 0 on success, or -1 on failure.
+CR_NODISCARD i32 core_kill(i32 pid, i32 pidfd, i32 signal, i32 to_process_group) noexcept;
+
+/// Returns the host process environment variable list (environ or _NSGetEnviron()).
+CR_NODISCARD const char* _Nullable const* _Nullable core_get_environ(void) noexcept;
+
 #ifdef __cplusplus
 }
 #endif

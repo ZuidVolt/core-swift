@@ -10,12 +10,12 @@
 
         @usableFromInline
         final class DescriptorState: @unchecked Sendable {
-            let rawFd: CInt
+            let rawFd: Int32
             let maxLineLength: Int
             let backend: IO.Backend
             private let isIterating = Atomic<Bool>(false)
 
-            init(rawFd: CInt, maxLineLength: Int, backend: IO.Backend) {
+            init(rawFd: Int32, maxLineLength: Int, backend: IO.Backend) {
                 self.rawFd = rawFd
                 self.maxLineLength = maxLineLength
                 self.backend = backend
@@ -38,7 +38,7 @@
 
         private let state: DescriptorState
 
-        public init(owningFd: CInt, maxLineLength: Int = 65_536, backend: IO.Backend = FS.File.backend) {
+        public init(owningFd: Int32, maxLineLength: Int = 65_536, backend: IO.Backend = FS.File.backend) {
             self.state = DescriptorState(rawFd: owningFd, maxLineLength: maxLineLength, backend: backend)
         }
 

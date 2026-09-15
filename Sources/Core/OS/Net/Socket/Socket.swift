@@ -16,7 +16,7 @@ extension Net {
         case ipv6
 
         @inlinable
-        public func rawValue(for platform: IO.Platform = .current) -> CInt {
+        public func rawValue(for platform: IO.Platform = .current) -> Int32 {
             switch self {
             case .unix: return 1
             case .ipv4: return 2
@@ -26,14 +26,14 @@ extension Net {
     }
 
     @frozen
-    public enum Kind: CInt, Sendable, BitwiseCopyable, Equatable {
+    public enum Kind: Int32, Sendable, BitwiseCopyable, Equatable {
         case stream = 1  // SOCK_STREAM
         case datagram = 2  // SOCK_DGRAM
         case raw = 3  // SOCK_RAW
     }
 
     @frozen
-    public enum ShutdownMode: CInt, Sendable, BitwiseCopyable, Equatable {
+    public enum ShutdownMode: Int32, Sendable, BitwiseCopyable, Equatable {
         case read = 0  // SHUT_RD
         case write = 1  // SHUT_WR
         case both = 2  // SHUT_RDWR
@@ -46,7 +46,7 @@ extension Net {
     /// descriptor in `deinit` upon scope exit unless ownership is explicitly relinquished.
     @frozen
     public struct Socket: ~Copyable {
-        public internal(set) var rawFd: CInt
+        public internal(set) var rawFd: Int32
 
         /// A connected pair of sockets returned by `Socket.makePair`.
         @frozen
@@ -74,7 +74,7 @@ extension Net {
 
         // MARK: - Lifecycle
 
-        public init(raw: CInt) {
+        public init(raw: Int32) {
             self.rawFd = raw
         }
 
@@ -102,7 +102,7 @@ extension Net {
             }
         }
 
-        public mutating func release() -> CInt {
+        public mutating func release() -> Int32 {
             let fd = rawFd
             rawFd = -1
             return fd
@@ -114,7 +114,7 @@ extension Net {
         public static func make(
             domain: Domain,
             type: Kind = .stream,
-            protocolNumber: CInt = 0,
+            protocolNumber: Int32 = 0,
             nonBlocking: Bool = true
         ) throws(IO.Error) -> Self {
             let backend = FS.File.backend
@@ -136,13 +136,13 @@ extension Net {
         public static func makePair(
             domain: Domain = .unix,
             type: Kind = .stream,
-            protocolNumber: CInt = 0,
+            protocolNumber: Int32 = 0,
             nonBlocking: Bool = true
         ) throws(IO.Error) -> Pair {
             let backend = FS.File.backend
             let domVal = domain.rawValue(for: backend.platform)
-            var fdsOut: (CInt, CInt) = (-1, -1)
-            let err: IO.Error? = withUnsafeTemporaryAllocation(of: CInt.self, capacity: 2) { fds in
+            var fdsOut: (Int32, Int32) = (-1, -1)
+            let err: IO.Error? = withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2) { fds in
                 let ret = backend.socketpair(
                     domVal,
                     type.rawValue,
@@ -175,7 +175,7 @@ extension Net {
         }
 
         /// Marks this socket as a passive listener for incoming connections.
-        public func listen(backlog: CInt = 128) throws(IO.Error) {
+        public func listen(backlog: Int32 = 128) throws(IO.Error) {
             let backend = FS.File.backend
             if backend.listen(rawFd, backlog) != 0 {
                 throw backend.lastError()
@@ -253,20 +253,20 @@ extension Net {
 
         /// Internal platform-resolved constants for socket options.
         @inlinable
-        internal static func solSocket(for platform: IO.Platform) -> CInt {
+        internal static func solSocket(for platform: IO.Platform) -> Int32 {
             platform == .darwin ? 0xFFFF : 1
         }
 
         @inlinable
-        internal static func soError(for platform: IO.Platform) -> CInt {
+        internal static func soError(for platform: IO.Platform) -> Int32 {
             platform == .darwin ? 0x1007 : 4
         }
 
         /// Verifies whether an in-flight asynchronous connection completed successfully via `SO_ERROR`.
         public func checkConnectResult() throws(IO.Error) -> Bool {
             let backend = FS.File.backend
-            var err: CInt = 0
-            var len = UInt32(MemoryLayout<CInt>.size)
+            var err: Int32 = 0
+            var len = UInt32(MemoryLayout<Int32>.size)
             let level = Self.solSocket(for: backend.platform)
             let optname = Self.soError(for: backend.platform)
             let res = backend.getsockopt(rawFd, level, optname, &err, &len)
@@ -288,10 +288,10 @@ extension Net {
         /// Configures `SO_REUSEADDR` to allow rapid restart of listeners during TCP `TIME_WAIT`.
         public func setReuseAddress(_ enable: Bool) throws(IO.Error) {
             let backend = FS.File.backend
-            var val: CInt = enable ? 1 : 0
+            var val: Int32 = enable ? 1 : 0
             let level = Self.solSocket(for: backend.platform)
-            let optname: CInt = backend.platform == .darwin ? 0x0004 : 2
-            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<CInt>.size))
+            let optname: Int32 = backend.platform == .darwin ? 0x0004 : 2
+            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
             if ret != 0 {
                 throw backend.lastError()
             }
@@ -300,10 +300,10 @@ extension Net {
         /// Configures `TCP_NODELAY` to disable Nagle's algorithm for low-latency streaming.
         public func setTcpNoDelay(_ enable: Bool) throws(IO.Error) {
             let backend = FS.File.backend
-            var val: CInt = enable ? 1 : 0
-            let level: CInt = 6  // IPPROTO_TCP
-            let optname: CInt = 1  // TCP_NODELAY
-            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<CInt>.size))
+            var val: Int32 = enable ? 1 : 0
+            let level: Int32 = 6  // IPPROTO_TCP
+            let optname: Int32 = 1  // TCP_NODELAY
+            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
             if ret != 0 {
                 throw backend.lastError()
             }
@@ -362,7 +362,7 @@ extension Net {
         @inline(always)
         @inlinable
         internal func getSockAddress(
-            using syscall: (CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt
+            using syscall: (Int32, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> Int32
         ) throws(IO.Error) -> Address {
             let backend = FS.File.backend
             var result: Address?

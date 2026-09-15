@@ -27,60 +27,91 @@ extension IO {
     }
 }
 
-public typealias OpenHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, CInt, UInt32) -> CInt
+public typealias OpenHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, Int32, UInt32) -> Int32
 public typealias OpenAtHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafePointer<CChar>?, CInt, UInt32) -> CInt
-public typealias CloseHook = @convention(c) (UnsafeMutableRawPointer?, CInt) -> CInt
-public typealias ReadHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, Int) -> Int
-public typealias WriteHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, Int) -> Int
+    @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafePointer<CChar>?, Int32, UInt32) -> Int32
+public typealias CloseHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
+public typealias ReadHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int) -> Int
+public typealias WriteHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int) -> Int
 public typealias PReadHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, Int, Int64) -> Int
-public typealias PWriteHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, Int, Int64) -> Int
-public typealias SeekHook = @convention(c) (UnsafeMutableRawPointer?, CInt, Int64, CInt) -> Int64
-public typealias SyncHook = @convention(c) (UnsafeMutableRawPointer?, CInt) -> CInt
-public typealias PipeHook = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<CInt>?, CInt) -> CInt
-public typealias LockHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt) -> CInt
+    @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int, Int64) -> Int
+public typealias PWriteHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int, Int64) -> Int
+public typealias SeekHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int64, Int32) -> Int64
+public typealias SyncHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
+public typealias PipeHook = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<Int32>?, Int32) -> Int32
+public typealias LockHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32) -> Int32
 public typealias StatHook =
     @convention(c) (
         UnsafeMutableRawPointer?,
-        CInt,
+        Int32,
         UnsafeMutablePointer<UInt64>?,
         UnsafeMutablePointer<UInt32>?,
         UnsafeMutablePointer<Int64>?
-    ) -> CInt
-public typealias TruncateHook = @convention(c) (UnsafeMutableRawPointer?, CInt, Int64) -> CInt
-public typealias DuplicateHook = @convention(c) (UnsafeMutableRawPointer?, CInt) -> CInt
-public typealias IsNonBlockingHook = @convention(c) (UnsafeMutableRawPointer?, CInt) -> CInt
-public typealias SetNonBlockingHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt) -> CInt
-public typealias WritevHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, CInt) -> Int
-public typealias ReadvHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, CInt) -> Int
-public typealias UnlinkHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> CInt
+    ) -> Int32
+public typealias TruncateHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int64) -> Int32
+public typealias DuplicateHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
+public typealias IsNonBlockingHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
+public typealias SetNonBlockingHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32) -> Int32
+public typealias WritevHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int32) -> Int
+public typealias ReadvHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int32) -> Int
+public typealias UnlinkHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Int32
 public typealias RenameHook =
-    @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> CInt
+    @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
 public typealias GetErrnoHook = @convention(c) (UnsafeMutableRawPointer?) -> Int32
-public typealias SocketHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, CInt, CInt) -> CInt
+public typealias SocketHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, Int32, Int32, Int32) -> Int32
 public typealias SocketPairHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, CInt, CInt, UnsafeMutablePointer<CInt>?) -> CInt
-public typealias BindHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, UInt32) -> CInt
-public typealias ListenHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt) -> CInt
+    @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, Int32, Int32, Int32, UnsafeMutablePointer<Int32>?) -> Int32
+public typealias BindHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, UInt32) -> Int32
+public typealias ListenHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32) -> Int32
 public typealias AcceptHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?, CInt, CInt)
-    -> CInt
-public typealias ConnectHook = @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeRawPointer?, UInt32) -> CInt
-public typealias ShutdownHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt) -> CInt
+    @convention(c) (
+        UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?, Int32, Int32
+    )
+    -> Int32
+public typealias ConnectHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, UInt32) -> Int32
+public typealias ShutdownHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32) -> Int32
 public typealias GetSockNameHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt
+    @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> Int32
 public typealias GetPeerNameHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> CInt
+    @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> Int32
 public typealias SetSockOptHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, UnsafeRawPointer?, UInt32) -> CInt
+    @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, Int32, UnsafeRawPointer?, UInt32) -> Int32
 public typealias GetSockOptHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?)
-    -> CInt
-public typealias ReactorCreateHook = @convention(c) (UnsafeMutableRawPointer?, CInt) -> CInt
-public typealias ReactorCtlHook = @convention(c) (UnsafeMutableRawPointer?, CInt, CInt, CInt, UInt32, UInt64) -> CInt
+    @convention(c) (
+        UnsafeMutableRawPointer?, Int32, Int32, Int32, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?
+    )
+    -> Int32
+public typealias ReactorCreateHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
+public typealias ReactorCtlHook =
+    @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, Int32, UInt32, UInt64) -> Int32
 public typealias ReactorPollHook =
-    @convention(c) (UnsafeMutableRawPointer?, CInt, UnsafeMutableRawPointer?, CInt, Int64) -> CInt
+    @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int32, Int64) -> Int32
+public typealias ProcessSpawnHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafeMutablePointer<Int32>?,
+        UnsafeMutablePointer<Int32>?,
+        UnsafePointer<CChar>,
+        UnsafePointer<UnsafePointer<CChar>?>,
+        UnsafePointer<UnsafePointer<CChar>?>?,
+        UnsafeRawPointer?
+    ) -> Int32
+public typealias ProcessWaitPidHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        Int32,
+        Int32,
+        UnsafeMutablePointer<Int32>?,
+        Int32
+    ) -> Int32
+public typealias ProcessKillHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        Int32,
+        Int32,
+        Int32,
+        Int32
+    ) -> Int32
 
 /// Portable vector descriptor matching POSIX `struct iovec` memory layout (16 bytes on 64-bit platforms).
 @usableFromInline
@@ -139,6 +170,9 @@ extension IO {
         public var reactorCreateHook: ReactorCreateHook
         public var reactorCtlHook: ReactorCtlHook
         public var reactorPollHook: ReactorPollHook
+        public var processSpawnHook: ProcessSpawnHook
+        public var processWaitPidHook: ProcessWaitPidHook
+        public var processKillHook: ProcessKillHook
         public var platform: Platform
         public var context: UnsafeMutableRawPointer?
 
@@ -185,6 +219,9 @@ extension IO {
             reactorCreate: ReactorCreateHook? = nil,
             reactorCtl: ReactorCtlHook? = nil,
             reactorPoll: ReactorPollHook? = nil,
+            processSpawn: ProcessSpawnHook? = nil,
+            processWaitPid: ProcessWaitPidHook? = nil,
+            processKill: ProcessKillHook? = nil,
             platform: Platform = .current,
             context: UnsafeMutableRawPointer? = nil
         ) {
@@ -224,6 +261,9 @@ extension IO {
                 self.reactorCreateHook = reactorCreate ?? hostReactorCreate
                 self.reactorCtlHook = reactorCtl ?? hostReactorCtl
                 self.reactorPollHook = reactorPoll ?? hostReactorPoll
+                self.processSpawnHook = processSpawn ?? hostProcessSpawn
+                self.processWaitPidHook = processWaitPid ?? hostProcessWaitPid
+                self.processKillHook = processKill ?? hostProcessKill
             #else
                 self.openatHook = openat ?? unconfiguredOpenAt
                 self.unlinkHook = unlink ?? unconfiguredUnlink
@@ -243,6 +283,9 @@ extension IO {
                 self.reactorCreateHook = reactorCreate ?? unconfiguredReactorCreate
                 self.reactorCtlHook = reactorCtl ?? unconfiguredReactorCtl
                 self.reactorPollHook = reactorPoll ?? unconfiguredReactorPoll
+                self.processSpawnHook = processSpawn ?? unconfiguredProcessSpawn
+                self.processWaitPidHook = processWaitPid ?? unconfiguredProcessWaitPid
+                self.processKillHook = processKill ?? unconfiguredProcessKill
             #endif
             self.platform = platform
             self.context = context
@@ -285,6 +328,9 @@ extension IO {
             reactorCreate: ReactorCreateHook? = nil,
             reactorCtl: ReactorCtlHook? = nil,
             reactorPoll: ReactorPollHook? = nil,
+            processSpawn: ProcessSpawnHook? = nil,
+            processWaitPid: ProcessWaitPidHook? = nil,
+            processKill: ProcessKillHook? = nil,
             platform: Platform? = nil,
             context: UnsafeMutableRawPointer? = nil
         ) -> Self {
@@ -324,6 +370,9 @@ extension IO {
             if let reactorCreate { copy.reactorCreateHook = reactorCreate }
             if let reactorCtl { copy.reactorCtlHook = reactorCtl }
             if let reactorPoll { copy.reactorPollHook = reactorPoll }
+            if let processSpawn { copy.processSpawnHook = processSpawn }
+            if let processWaitPid { copy.processWaitPidHook = processWaitPid }
+            if let processKill { copy.processKillHook = processKill }
             if let platform { copy.platform = platform }
             if let context { copy.context = context }
             return copy
@@ -332,107 +381,107 @@ extension IO {
         // MARK: - Inlinable Forwarding Helpers
 
         @inlinable
-        public func open(_ path: UnsafePointer<CChar>?, _ flags: CInt, _ mode: UInt32) -> CInt {
+        public func open(_ path: UnsafePointer<CChar>?, _ flags: Int32, _ mode: UInt32) -> Int32 {
             openHook(context, path, flags, mode)
         }
 
         @inlinable
-        public func openat(_ dirfd: CInt, _ path: UnsafePointer<CChar>?, _ flags: CInt, _ mode: UInt32) -> CInt {
+        public func openat(_ dirfd: Int32, _ path: UnsafePointer<CChar>?, _ flags: Int32, _ mode: UInt32) -> Int32 {
             openatHook(context, dirfd, path, flags, mode)
         }
 
         @inlinable
-        public func close(_ fd: CInt) -> CInt {
+        public func close(_ fd: Int32) -> Int32 {
             closeHook(context, fd)
         }
 
         @inlinable
-        public func read(_ fd: CInt, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int {
+        public func read(_ fd: Int32, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int {
             readHook(context, fd, buf, count)
         }
 
         @inlinable
-        public func write(_ fd: CInt, _ buf: UnsafeRawPointer?, _ count: Int) -> Int {
+        public func write(_ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int) -> Int {
             writeHook(context, fd, buf, count)
         }
 
         @inlinable
-        public func pread(_ fd: CInt, _ buf: UnsafeMutableRawPointer?, _ count: Int, _ offset: Int64) -> Int {
+        public func pread(_ fd: Int32, _ buf: UnsafeMutableRawPointer?, _ count: Int, _ offset: Int64) -> Int {
             preadHook(context, fd, buf, count, offset)
         }
 
         @inlinable
-        public func pwrite(_ fd: CInt, _ buf: UnsafeRawPointer?, _ count: Int, _ offset: Int64) -> Int {
+        public func pwrite(_ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int, _ offset: Int64) -> Int {
             pwriteHook(context, fd, buf, count, offset)
         }
 
         @inlinable
-        public func seek(_ fd: CInt, _ offset: Int64, _ whence: CInt) -> Int64 {
+        public func seek(_ fd: Int32, _ offset: Int64, _ whence: Int32) -> Int64 {
             seekHook(context, fd, offset, whence)
         }
 
         @inlinable
-        public func sync(_ fd: CInt) -> CInt {
+        public func sync(_ fd: Int32) -> Int32 {
             syncHook(context, fd)
         }
 
         @inlinable
-        public func pipe(_ fds: UnsafeMutablePointer<CInt>?, _ flags: CInt) -> CInt {
+        public func pipe(_ fds: UnsafeMutablePointer<Int32>?, _ flags: Int32) -> Int32 {
             pipeHook(context, fds, flags)
         }
 
         @inlinable
-        public func flock(_ fd: CInt, _ operation: CInt) -> CInt {
+        public func flock(_ fd: Int32, _ operation: Int32) -> Int32 {
             flockHook(context, fd, operation)
         }
 
         @inlinable
         public func stat(
-            _ fd: CInt,
+            _ fd: Int32,
             _ size: UnsafeMutablePointer<UInt64>?,
             _ mode: UnsafeMutablePointer<UInt32>?,
             _ mtime: UnsafeMutablePointer<Int64>?
-        ) -> CInt {
+        ) -> Int32 {
             statHook(context, fd, size, mode, mtime)
         }
 
         @inlinable
-        public func truncate(_ fd: CInt, _ length: Int64) -> CInt {
+        public func truncate(_ fd: Int32, _ length: Int64) -> Int32 {
             truncateHook(context, fd, length)
         }
 
         @inlinable
-        public func duplicate(_ fd: CInt) -> CInt {
+        public func duplicate(_ fd: Int32) -> Int32 {
             duplicateHook(context, fd)
         }
 
         @inlinable
-        public func isNonBlocking(_ fd: CInt) -> CInt {
+        public func isNonBlocking(_ fd: Int32) -> Int32 {
             isNonBlockingHook(context, fd)
         }
 
         @inlinable
-        public func setNonBlocking(_ fd: CInt, _ enable: CInt) -> CInt {
+        public func setNonBlocking(_ fd: Int32, _ enable: Int32) -> Int32 {
             setNonBlockingHook(context, fd, enable)
         }
 
         @inlinable
-        public func writev(_ fd: CInt, _ iov: UnsafeRawPointer?, _ count: CInt) -> Int {
+        public func writev(_ fd: Int32, _ iov: UnsafeRawPointer?, _ count: Int32) -> Int {
             writevHook(context, fd, iov, count)
         }
 
         @inlinable
-        public func readv(_ fd: CInt, _ iov: UnsafeMutableRawPointer?, _ count: CInt) -> Int {
+        public func readv(_ fd: Int32, _ iov: UnsafeMutableRawPointer?, _ count: Int32) -> Int {
             readvHook(context, fd, iov, count)
         }
 
         @inlinable
-        public func unlink(_ path: UnsafePointer<CChar>?) -> CInt {
+        public func unlink(_ path: UnsafePointer<CChar>?) -> Int32 {
             unlinkHook(context, path)
         }
 
         @inlinable
-        public func rename(_ oldPath: UnsafePointer<CChar>?, _ newPath: UnsafePointer<CChar>?) -> CInt {
+        public func rename(_ oldPath: UnsafePointer<CChar>?, _ newPath: UnsafePointer<CChar>?) -> Int32 {
             renameHook(context, oldPath, newPath)
         }
 
@@ -442,89 +491,117 @@ extension IO {
         }
 
         @inlinable
-        public func socket(_ domain: CInt, _ type: CInt, _ protocol: CInt, _ nonblocking: CInt, _ cloexec: CInt) -> CInt {
+        public func socket(_ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32)
+            -> Int32 {
             socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
         }
 
         @inlinable
         public func socketpair(
-            _ domain: CInt, _ type: CInt, _ protocol: CInt, _ nonblocking: CInt, _ cloexec: CInt,
-            _ fds: UnsafeMutablePointer<CInt>?
-        ) -> CInt {
+            _ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32,
+            _ fds: UnsafeMutablePointer<Int32>?
+        ) -> Int32 {
             socketPairHook(context, domain, type, `protocol`, nonblocking, cloexec, fds)
         }
 
         @inlinable
-        public func bind(_ fd: CInt, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> CInt {
+        public func bind(_ fd: Int32, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> Int32 {
             bindHook(context, fd, addr, addrlen)
         }
 
         @inlinable
-        public func listen(_ fd: CInt, _ backlog: CInt) -> CInt {
+        public func listen(_ fd: Int32, _ backlog: Int32) -> Int32 {
             listenHook(context, fd, backlog)
         }
 
         @inlinable
         public func accept(
-            _ fd: CInt, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?, _ nonblocking: CInt,
-            _ cloexec: CInt
-        ) -> CInt {
+            _ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?,
+            _ nonblocking: Int32,
+            _ cloexec: Int32
+        ) -> Int32 {
             acceptHook(context, fd, addr, addrlen, nonblocking, cloexec)
         }
 
         @inlinable
-        public func connect(_ fd: CInt, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> CInt {
+        public func connect(_ fd: Int32, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> Int32 {
             connectHook(context, fd, addr, addrlen)
         }
 
         @inlinable
-        public func shutdown(_ fd: CInt, _ how: CInt) -> CInt {
+        public func shutdown(_ fd: Int32, _ how: Int32) -> Int32 {
             shutdownHook(context, fd, how)
         }
 
         @inlinable
-        public func getsockname(_ fd: CInt, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> CInt {
+        public func getsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
+            -> Int32 {
             getSockNameHook(context, fd, addr, addrlen)
         }
 
         @inlinable
-        public func getpeername(_ fd: CInt, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> CInt {
+        public func getpeername(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
+            -> Int32 {
             getPeerNameHook(context, fd, addr, addrlen)
         }
 
         @inlinable
         public func setsockopt(
-            _ fd: CInt, _ level: CInt, _ optname: CInt, _ optval: UnsafeRawPointer?, _ optlen: UInt32
-        ) -> CInt {
+            _ fd: Int32, _ level: Int32, _ optname: Int32, _ optval: UnsafeRawPointer?, _ optlen: UInt32
+        ) -> Int32 {
             setSockOptHook(context, fd, level, optname, optval, optlen)
         }
 
         @inlinable
         public func getsockopt(
-            _ fd: CInt, _ level: CInt, _ optname: CInt, _ optval: UnsafeMutableRawPointer?,
+            _ fd: Int32, _ level: Int32, _ optname: Int32, _ optval: UnsafeMutableRawPointer?,
             _ optlen: UnsafeMutablePointer<UInt32>?
-        ) -> CInt {
+        ) -> Int32 {
             getSockOptHook(context, fd, level, optname, optval, optlen)
         }
 
         @inlinable
-        public func reactorCreate(_ cloexec: CInt) -> CInt {
+        public func reactorCreate(_ cloexec: Int32) -> Int32 {
             reactorCreateHook(context, cloexec)
         }
 
         @inlinable
-        public func reactorCtl(_ reactorFd: CInt, _ op: CInt, _ targetFd: CInt, _ interests: UInt32, _ token: UInt64)
-            -> CInt {
+        public func reactorCtl(_ reactorFd: Int32, _ op: Int32, _ targetFd: Int32, _ interests: UInt32, _ token: UInt64)
+            -> Int32 {
             reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
         }
 
         @inlinable
         public func reactorPoll(
-            _ reactorFd: CInt, _ events: UnsafeMutableRawPointer?, _ maxEvents: CInt, _ timeoutNanos: Int64
-        ) -> CInt {
+            _ reactorFd: Int32, _ events: UnsafeMutableRawPointer?, _ maxEvents: Int32, _ timeoutNanos: Int64
+        ) -> Int32 {
             reactorPollHook(context, reactorFd, events, maxEvents, timeoutNanos)
+        }
+
+        @inlinable
+        public func processSpawn(
+            outPid: UnsafeMutablePointer<Int32>?,
+            outPidFd: UnsafeMutablePointer<Int32>?,
+            path: UnsafePointer<CChar>,
+            argv: UnsafePointer<UnsafePointer<CChar>?>,
+            envp: UnsafePointer<UnsafePointer<CChar>?>?,
+            actions: UnsafeRawPointer?
+        ) -> Int32 {
+            processSpawnHook(context, outPid, outPidFd, path, argv, envp, actions)
+        }
+
+        @inlinable
+        public func processWaitPid(
+            _ pid: Int32, _ pidfd: Int32, _ outStatus: UnsafeMutablePointer<Int32>?, _ options: Int32
+        ) -> Int32 {
+            processWaitPidHook(context, pid, pidfd, outStatus, options)
+        }
+
+        @inlinable
+        public func processKill(
+            _ pid: Int32, _ pidfd: Int32, _ signal: Int32, _ toProcessGroup: Int32
+        ) -> Int32 {
+            processKillHook(context, pid, pidfd, signal, toProcessGroup)
         }
 
         @inlinable
@@ -540,9 +617,9 @@ extension IO {
     internal func hostOpen(
         _ context: UnsafeMutableRawPointer?,
         path: UnsafePointer<CChar>?,
-        flags: CInt,
+        flags: Int32,
         mode: UInt32
-    ) -> CInt {
+    ) -> Int32 {
         guard let path else { return -1 }
         #if canImport(Darwin)
             return Darwin.open(path, flags, mode_t(mode))
@@ -554,17 +631,17 @@ extension IO {
     @usableFromInline
     internal func hostOpenAt(
         _ context: UnsafeMutableRawPointer?,
-        dirfd: CInt,
+        dirfd: Int32,
         path: UnsafePointer<CChar>?,
-        flags: CInt,
+        flags: Int32,
         mode: UInt32
-    ) -> CInt {
+    ) -> Int32 {
         guard let path else { return -1 }
         return core_openat(dirfd, path, flags, mode)
     }
 
     @usableFromInline
-    internal func hostClose(_ context: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+    internal func hostClose(_ context: UnsafeMutableRawPointer?, fd: Int32) -> Int32 {
         #if canImport(Darwin)
             return Darwin.close(fd)
         #elseif canImport(Glibc)
@@ -573,7 +650,7 @@ extension IO {
     }
 
     @usableFromInline
-    internal func hostRead(_ context: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeMutableRawPointer?, count: Int)
+    internal func hostRead(_ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeMutableRawPointer?, count: Int)
         -> Int {
         guard let buf else { return -1 }
         #if canImport(Darwin)
@@ -584,7 +661,7 @@ extension IO {
     }
 
     @usableFromInline
-    internal func hostWrite(_ context: UnsafeMutableRawPointer?, fd: CInt, buf: UnsafeRawPointer?, count: Int) -> Int {
+    internal func hostWrite(_ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeRawPointer?, count: Int) -> Int {
         guard let buf else { return -1 }
         #if canImport(Darwin)
             return Darwin.write(fd, buf, count)
@@ -596,7 +673,7 @@ extension IO {
     @usableFromInline
     internal func hostPRead(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         buf: UnsafeMutableRawPointer?,
         count: Int,
         offset: Int64
@@ -612,7 +689,7 @@ extension IO {
     @usableFromInline
     internal func hostPWrite(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         buf: UnsafeRawPointer?,
         count: Int,
         offset: Int64
@@ -626,7 +703,7 @@ extension IO {
     }
 
     @usableFromInline
-    internal func hostSeek(_ context: UnsafeMutableRawPointer?, fd: CInt, offset: Int64, whence: CInt) -> Int64 {
+    internal func hostSeek(_ context: UnsafeMutableRawPointer?, fd: Int32, offset: Int64, whence: Int32) -> Int64 {
         #if canImport(Darwin)
             return Int64(Darwin.lseek(fd, off_t(offset), whence))
         #elseif canImport(Glibc)
@@ -635,29 +712,30 @@ extension IO {
     }
 
     @usableFromInline
-    internal func hostSync(_ context: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+    internal func hostSync(_ context: UnsafeMutableRawPointer?, fd: Int32) -> Int32 {
         return core_fdatasync(fd)
     }
 
     @usableFromInline
-    internal func hostPipe(_ context: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<CInt>?, flags: CInt) -> CInt {
+    internal func hostPipe(_ context: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<Int32>?, flags: Int32)
+        -> Int32 {
         guard let fds else { return -1 }
         return core_pipe2(fds, flags)
     }
 
     @usableFromInline
-    internal func hostLock(_ context: UnsafeMutableRawPointer?, fd: CInt, operation: CInt) -> CInt {
+    internal func hostLock(_ context: UnsafeMutableRawPointer?, fd: Int32, operation: Int32) -> Int32 {
         return core_flock(fd, operation)
     }
 
     @usableFromInline
     internal func hostStat(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         outSize: UnsafeMutablePointer<UInt64>?,
         outMode: UnsafeMutablePointer<UInt32>?,
         outMTimeNanos: UnsafeMutablePointer<Int64>?
-    ) -> CInt {
+    ) -> Int32 {
         #if canImport(Darwin)
             var st = Darwin.stat()
             if Darwin.fstat(fd, &st) != 0 { return -1 }
@@ -678,32 +756,35 @@ extension IO {
     }
 
     @usableFromInline
-    internal func hostTruncate(_ context: UnsafeMutableRawPointer?, fd: CInt, length: Int64) -> CInt {
+    internal func hostTruncate(_ context: UnsafeMutableRawPointer?, fd: Int32, length: Int64) -> Int32 {
         core_ftruncate(fd, length)
     }
 
     @usableFromInline
-    internal func hostDuplicate(_ context: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+    internal func hostDuplicate(_ context: UnsafeMutableRawPointer?, fd: Int32) -> Int32 {
         core_duplicate(fd)
     }
 
     @usableFromInline
-    internal func hostIsNonBlocking(_ context: UnsafeMutableRawPointer?, fd: CInt) -> CInt {
+    internal func hostIsNonBlocking(_ context: UnsafeMutableRawPointer?, fd: Int32) -> Int32 {
         core_is_nonblocking(fd)
     }
 
     @usableFromInline
-    internal func hostSetNonBlocking(_ context: UnsafeMutableRawPointer?, fd: CInt, enable: CInt) -> CInt {
+    internal func hostSetNonBlocking(_ context: UnsafeMutableRawPointer?, fd: Int32, enable: Int32) -> Int32 {
         core_set_nonblocking(fd, enable)
     }
 
     @usableFromInline
-    internal func hostWritev(_ context: UnsafeMutableRawPointer?, fd: CInt, iovs: UnsafeRawPointer?, count: CInt) -> Int {
+    internal func hostWritev(_ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeRawPointer?, count: Int32)
+        -> Int {
         Int(core_writev(fd, iovs, count))
     }
 
     @usableFromInline
-    internal func hostReadv(_ context: UnsafeMutableRawPointer?, fd: CInt, iovs: UnsafeMutableRawPointer?, count: CInt)
+    internal func hostReadv(
+        _ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32
+    )
         -> Int {
         Int(core_readv(fd, iovs, count))
     }
@@ -720,7 +801,7 @@ extension IO {
     }
 
     @usableFromInline
-    internal func hostUnlink(_ context: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> CInt {
+    internal func hostUnlink(_ context: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> Int32 {
         guard let path else { return -1 }
         #if canImport(Darwin)
             return Darwin.unlink(path)
@@ -736,7 +817,7 @@ extension IO {
         _ context: UnsafeMutableRawPointer?,
         oldPath: UnsafePointer<CChar>?,
         newPath: UnsafePointer<CChar>?
-    ) -> CInt {
+    ) -> Int32 {
         guard let oldPath, let newPath else { return -1 }
         #if canImport(Darwin)
             return Darwin.rename(oldPath, newPath)
@@ -750,25 +831,25 @@ extension IO {
     @usableFromInline
     internal func hostSocket(
         _ context: UnsafeMutableRawPointer?,
-        domain: CInt,
-        type: CInt,
-        protocol: CInt,
-        nonblocking: CInt,
-        cloexec: CInt
-    ) -> CInt {
+        domain: Int32,
+        type: Int32,
+        protocol: Int32,
+        nonblocking: Int32,
+        cloexec: Int32
+    ) -> Int32 {
         core_socket(domain, type, `protocol`, nonblocking, cloexec)
     }
 
     @usableFromInline
     internal func hostSocketPair(
         _ context: UnsafeMutableRawPointer?,
-        domain: CInt,
-        type: CInt,
-        protocol: CInt,
-        nonblocking: CInt,
-        cloexec: CInt,
-        fds: UnsafeMutablePointer<CInt>?
-    ) -> CInt {
+        domain: Int32,
+        type: Int32,
+        protocol: Int32,
+        nonblocking: Int32,
+        cloexec: Int32,
+        fds: UnsafeMutablePointer<Int32>?
+    ) -> Int32 {
         guard let fds else { return -1 }
         return core_socketpair(domain, type, `protocol`, nonblocking, cloexec, fds)
     }
@@ -776,54 +857,54 @@ extension IO {
     @usableFromInline
     internal func hostBind(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         addr: UnsafeRawPointer?,
         addrlen: UInt32
-    ) -> CInt {
+    ) -> Int32 {
         guard let addr else { return -1 }
         return core_bind(fd, addr, addrlen)
     }
 
     @usableFromInline
-    internal func hostListen(_ context: UnsafeMutableRawPointer?, fd: CInt, backlog: CInt) -> CInt {
+    internal func hostListen(_ context: UnsafeMutableRawPointer?, fd: Int32, backlog: Int32) -> Int32 {
         core_listen(fd, backlog)
     }
 
     @usableFromInline
     internal func hostAccept(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         addr: UnsafeMutableRawPointer?,
         addrlen: UnsafeMutablePointer<UInt32>?,
-        nonblocking: CInt,
-        cloexec: CInt
-    ) -> CInt {
+        nonblocking: Int32,
+        cloexec: Int32
+    ) -> Int32 {
         core_accept(fd, addr, addrlen, nonblocking, cloexec)
     }
 
     @usableFromInline
     internal func hostConnect(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         addr: UnsafeRawPointer?,
         addrlen: UInt32
-    ) -> CInt {
+    ) -> Int32 {
         guard let addr else { return -1 }
         return core_connect(fd, addr, addrlen)
     }
 
     @usableFromInline
-    internal func hostShutdown(_ context: UnsafeMutableRawPointer?, fd: CInt, how: CInt) -> CInt {
+    internal func hostShutdown(_ context: UnsafeMutableRawPointer?, fd: Int32, how: Int32) -> Int32 {
         core_shutdown(fd, how)
     }
 
     @usableFromInline
     internal func hostGetSockName(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         addr: UnsafeMutableRawPointer?,
         addrlen: UnsafeMutablePointer<UInt32>?
-    ) -> CInt {
+    ) -> Int32 {
         guard let addr, let addrlen else { return -1 }
         return core_getsockname(fd, addr, addrlen)
     }
@@ -831,10 +912,10 @@ extension IO {
     @usableFromInline
     internal func hostGetPeerName(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
+        fd: Int32,
         addr: UnsafeMutableRawPointer?,
         addrlen: UnsafeMutablePointer<UInt32>?
-    ) -> CInt {
+    ) -> Int32 {
         guard let addr, let addrlen else { return -1 }
         return core_getpeername(fd, addr, addrlen)
     }
@@ -842,55 +923,100 @@ extension IO {
     @usableFromInline
     internal func hostSetSockOpt(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
-        level: CInt,
-        optname: CInt,
+        fd: Int32,
+        level: Int32,
+        optname: Int32,
         optval: UnsafeRawPointer?,
         optlen: UInt32
-    ) -> CInt {
+    ) -> Int32 {
         core_setsockopt(fd, level, optname, optval, optlen)
     }
 
     @usableFromInline
     internal func hostGetSockOpt(
         _ context: UnsafeMutableRawPointer?,
-        fd: CInt,
-        level: CInt,
-        optname: CInt,
+        fd: Int32,
+        level: Int32,
+        optname: Int32,
         optval: UnsafeMutableRawPointer?,
         optlen: UnsafeMutablePointer<UInt32>?
-    ) -> CInt {
+    ) -> Int32 {
         core_getsockopt(fd, level, optname, optval, optlen)
     }
 
     @usableFromInline
-    internal func hostReactorCreate(_ context: UnsafeMutableRawPointer?, cloexec: CInt) -> CInt {
+    internal func hostReactorCreate(_ context: UnsafeMutableRawPointer?, cloexec: Int32) -> Int32 {
         core_reactor_create(cloexec)
     }
 
     @usableFromInline
     internal func hostReactorCtl(
         _ context: UnsafeMutableRawPointer?,
-        reactorFd: CInt,
-        op: CInt,
-        targetFd: CInt,
+        reactorFd: Int32,
+        op: Int32,
+        targetFd: Int32,
         interests: UInt32,
         token: UInt64
-    ) -> CInt {
+    ) -> Int32 {
         core_reactor_ctl(reactorFd, op, targetFd, interests, token)
     }
 
     @usableFromInline
     internal func hostReactorPoll(
         _ context: UnsafeMutableRawPointer?,
-        reactorFd: CInt,
+        reactorFd: Int32,
         events: UnsafeMutableRawPointer?,
-        maxEvents: CInt,
+        maxEvents: Int32,
         timeoutNanos: Int64
-    ) -> CInt {
+    ) -> Int32 {
         guard let events else { return -1 }
         return core_reactor_poll(
             reactorFd, events.assumingMemoryBound(to: core_reactor_event_t.self), maxEvents, timeoutNanos)
+    }
+
+    @usableFromInline
+    internal func hostProcessSpawn(
+        _ context: UnsafeMutableRawPointer?,
+        outPid: UnsafeMutablePointer<Int32>?,
+        outPidFd: UnsafeMutablePointer<Int32>?,
+        path: UnsafePointer<CChar>,
+        argv: UnsafePointer<UnsafePointer<CChar>?>,
+        envp: UnsafePointer<UnsafePointer<CChar>?>?,
+        actions: UnsafeRawPointer?
+    ) -> Int32 {
+        guard let outPid, let outPidFd else { return 22 }
+        let actionsPtr = actions?.assumingMemoryBound(to: core_spawn_file_actions_t.self)
+        return core_spawn(
+            outPid,
+            outPidFd,
+            path,
+            argv,
+            envp,
+            actionsPtr
+        )
+    }
+
+    @usableFromInline
+    internal func hostProcessWaitPid(
+        _ context: UnsafeMutableRawPointer?,
+        pid: Int32,
+        pidfd: Int32,
+        outStatus: UnsafeMutablePointer<Int32>?,
+        options: Int32
+    ) -> Int32 {
+        guard let outStatus else { return -1 }
+        return core_waitpid(pid, pidfd, outStatus, options)
+    }
+
+    @usableFromInline
+    internal func hostProcessKill(
+        _ context: UnsafeMutableRawPointer?,
+        pid: Int32,
+        pidfd: Int32,
+        signal: Int32,
+        toProcessGroup: Int32
+    ) -> Int32 {
+        core_kill(pid, pidfd, signal, toProcessGroup)
     }
 
 #else
@@ -1100,6 +1226,38 @@ extension IO {
     @usableFromInline
     internal func unconfiguredReactorPoll(
         _: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, _: CInt, _: Int64
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredProcessSpawn(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafeMutablePointer<CInt>?,
+        _: UnsafeMutablePointer<CInt>?,
+        _: UnsafePointer<CChar>,
+        _: UnsafePointer<UnsafePointer<CChar>?>,
+        _: UnsafePointer<UnsafePointer<CChar>?>?,
+        _: UnsafeRawPointer?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredProcessWaitPid(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: CInt,
+        _: UnsafeMutablePointer<CInt>?,
+        _: CInt
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredProcessKill(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: CInt,
+        _: CInt,
+        _: CInt
     ) -> CInt {
         panic("IO.Backend unconfigured")
     }

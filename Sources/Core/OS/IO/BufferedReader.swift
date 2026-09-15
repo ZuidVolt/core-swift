@@ -14,7 +14,7 @@ extension IO {
     /// that the buffered reader cannot outlive the underlying file descriptor.
     public struct BufferedReader<let BufferSize: Int>: ~Copyable, ~Escapable {
         @usableFromInline
-        internal var rawFd: CInt
+        internal var rawFd: Int32
 
         @usableFromInline
         internal var storage: InlineArray<BufferSize, UInt8>
@@ -64,7 +64,7 @@ extension IO {
         }
 
         @usableFromInline
-        internal static func readFromFd(rawFd: CInt, _ ptr: UnsafeMutableRawPointer?, _ count: Int) throws(IO.Error)
+        internal static func readFromFd(rawFd: Int32, _ ptr: UnsafeMutableRawPointer?, _ count: Int) throws(IO.Error)
             -> Int {
             while true {
                 let bytesRead = FS.File.backend.read(rawFd, ptr, count)

@@ -155,8 +155,7 @@ extension Net {
             var tailCount = 0
 
             @inline(__always)
-            func parseGroups(from start: Int, to end: Int, out: inout InlineArray<8, UInt16>, count: inout Int) -> Bool
-            {
+            func parseGroups(from start: Int, to end: Int, out: inout InlineArray<8, UInt16>, count: inout Int) -> Bool {
                 var segStart = start
                 var j = start
                 while j <= end {

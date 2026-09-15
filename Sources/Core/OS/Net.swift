@@ -49,7 +49,7 @@ public enum Net {
     @inlinable
     public static func listen(
         on address: borrowing Address,
-        backlog: CInt = 128,
+        backlog: Int32 = 128,
         reuseAddress: Bool = true
     ) throws(IO.Error) -> TcpListener {
         try TcpListener.bind(to: address, backlog: backlog, reuseAddress: reuseAddress)
@@ -59,7 +59,7 @@ public enum Net {
     @inlinable
     public static func listenUnix(
         on address: borrowing Address,
-        backlog: CInt = 128
+        backlog: Int32 = 128
     ) throws(IO.Error) -> UnixListener {
         try UnixListener.bind(to: address, backlog: backlog)
     }

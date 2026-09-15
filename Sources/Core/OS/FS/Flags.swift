@@ -80,8 +80,8 @@ extension FS {
         public static let directory = Self(rawValue: 1 << 10)
 
         /// Translates these flags into the platform POSIX `open(2)` flags integer.
-        public var posixFlags: CInt {
-            var flags: CInt = 0
+        public var posixFlags: Int32 {
+            var flags: Int32 = 0
 
             if contains(.readWrite) {
                 flags |= O_RDWR
@@ -283,7 +283,7 @@ extension FS {
         /// Seek relative to the end of the file.
         case end
 
-        public var posixWhence: CInt {
+        public var posixWhence: Int32 {
             switch self {
             case .start: return SEEK_SET
             case .current: return SEEK_CUR
@@ -294,10 +294,10 @@ extension FS {
 
     /// Advisory file locking operations (POSIX `flock(2)` / OFD locks).
     public struct LockOperation: OptionSet, Sendable, Hashable {
-        public let rawValue: CInt
+        public let rawValue: Int32
 
         @inlinable
-        public init(rawValue: CInt) {
+        public init(rawValue: Int32) {
             self.rawValue = rawValue
         }
 

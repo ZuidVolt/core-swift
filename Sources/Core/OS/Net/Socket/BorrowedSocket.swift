@@ -6,7 +6,7 @@ extension Net {
     /// Conforms to `~Escapable`, ensuring at compile-time that this borrow cannot outlive
     /// the owning `Net.Socket`.
     public struct BorrowedSocket: ~Escapable, Copyable, BitwiseCopyable, Sendable {
-        public let rawFd: CInt
+        public let rawFd: Int32
 
         /// Borrows the socket descriptor from an owning `Net.Socket`.
         @inlinable
@@ -18,7 +18,7 @@ extension Net {
         /// Creates an immortal borrowed socket descriptor.
         @inlinable
         @_lifetime(immortal)
-        public init(immortalRaw: CInt) {
+        public init(immortalRaw: Int32) {
             self.rawFd = immortalRaw
         }
 

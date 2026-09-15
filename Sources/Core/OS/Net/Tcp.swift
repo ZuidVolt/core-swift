@@ -36,7 +36,7 @@ extension Net {
         /// Binds and marks a non-blocking TCP socket as listening on the specified address.
         public static func bind(
             to address: borrowing Address,
-            backlog: CInt = 128,
+            backlog: Int32 = 128,
             reuseAddress: Bool = true,
             nonBlocking: Bool = true
         ) throws(IO.Error) -> Self {
@@ -109,7 +109,7 @@ extension Net {
                 var incoming: Net.IncomingSockets
 
                 @inlinable
-                public init(rawFd: CInt) {
+                public init(rawFd: Int32) {
                     self.incoming = Net.IncomingSockets(rawFd: rawFd)
                 }
 

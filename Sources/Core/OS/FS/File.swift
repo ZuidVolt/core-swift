@@ -21,7 +21,7 @@ extension FS {
     @frozen
     public struct File: ~Copyable {
         public typealias Borrowed = FS.BorrowedFile
-        public internal(set) var rawFd: CInt
+        public internal(set) var rawFd: Int32
 
         #if !Embedded && canImport(Synchronization)
             /// Mutex guarding process-wide default backend on hosted platforms.
@@ -178,7 +178,7 @@ extension FS {
         // MARK: - Initializers
 
         /// Adopts an existing raw file descriptor with ownership.
-        public init(raw: CInt) {
+        public init(raw: Int32) {
             self.rawFd = raw
         }
 
@@ -246,7 +246,7 @@ extension FS {
             flags: Flags = .readOnly,
             permissions: Permissions = .defaultFile
         ) throws(IO.Error) -> Self {
-            var rawFd: CInt = -1
+            var rawFd: Int32 = -1
             let err: IO.Error? = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: path.utf8CodeUnitCount + 1) {
                 buf in
                 path.withUTF8Buffer { src in
@@ -578,7 +578,7 @@ extension FS {
 
         /// Relinquishes ownership of the descriptor without closing it.
         @inlinable
-        public consuming func release() -> CInt {
+        public consuming func release() -> Int32 {
             let fd = rawFd
             discard self
             return fd

@@ -8,11 +8,11 @@ extension IO {
     /// and deterministic RAII cleanup upon exiting scope.
     @frozen
     public struct Reactor: ~Copyable {
-        public internal(set) var rawFd: CInt
+        public internal(set) var rawFd: Int32
 
         // MARK: - Lifecycle
 
-        public init(raw: CInt) {
+        public init(raw: Int32) {
             self.rawFd = raw
         }
 
@@ -22,7 +22,7 @@ extension IO {
             }
         }
 
-        public mutating func release() -> CInt {
+        public mutating func release() -> Int32 {
             let fd = rawFd
             rawFd = -1
             return fd
@@ -42,7 +42,7 @@ extension IO {
 
         /// Registers interest in events on the target file descriptor.
         public func register(
-            fd: CInt,
+            fd: Int32,
             interests: Interest = .defaultRead,
             token: UInt64
         ) throws(IO.Error) {
@@ -55,7 +55,7 @@ extension IO {
 
         /// Modifies previously registered interest on the target file descriptor.
         public func modify(
-            fd: CInt,
+            fd: Int32,
             interests: Interest,
             token: UInt64
         ) throws(IO.Error) {
@@ -67,7 +67,7 @@ extension IO {
         }
 
         /// Unregisters interest in events on the target file descriptor.
-        public func unregister(fd: CInt) throws(IO.Error) {
+        public func unregister(fd: Int32) throws(IO.Error) {
             let backend = FS.File.backend
             let ret = backend.reactorCtl(rawFd, 3, fd, 0, 0)  // DEL
             if ret != 0 {
@@ -128,7 +128,7 @@ extension IO {
             let backend = FS.File.backend
             let timeoutNanos: Int64 = timeout.map { max(0, $0.nanoseconds) } ?? -1
             let rawPtr = UnsafeMutableRawPointer(buffer.baseAddress!)
-            let count = backend.reactorPoll(rawFd, rawPtr, CInt(buffer.count), timeoutNanos)
+            let count = backend.reactorPoll(rawFd, rawPtr, Int32(buffer.count), timeoutNanos)
             if count >= 0 {
                 return Int(count)
             }

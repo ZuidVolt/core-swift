@@ -16,7 +16,7 @@ extension FS {
     public struct Lock: ~Copyable, ~Escapable {
         public typealias Operation = FS.LockOperation
         @usableFromInline
-        internal var fd: CInt
+        internal var fd: Int32
 
         @inlinable
         @_lifetime(borrow owner)
@@ -41,7 +41,7 @@ extension FS {
             guard fd >= 0 else { return }
             let currentFd = fd
             fd = -1
-            let unlockOp: CInt = FS.LockOperation.unlock.rawValue
+            let unlockOp: Int32 = FS.LockOperation.unlock.rawValue
             if FS.File.backend.flock(currentFd, unlockOp) != 0 {
                 throw IO.Error.fromErrno()
             }
@@ -49,7 +49,7 @@ extension FS {
 
         deinit {
             if fd >= 0 {
-                let unlockOp: CInt = FS.LockOperation.unlock.rawValue
+                let unlockOp: Int32 = FS.LockOperation.unlock.rawValue
                 _ = FS.File.backend.flock(fd, unlockOp)
             }
         }

@@ -19,11 +19,12 @@ extension IO {
         ///
         /// Always configures both ends with `O_CLOEXEC` to prevent descriptor leaks across child process spawns.
         /// If `nonBlocking` is true, also applies `O_NONBLOCK` for event loop / reactor integration.
-        public static func make(nonBlocking: Bool = false) throws(IO.Error) -> Self {
-            let flags: CInt = 1 | (nonBlocking ? 2 : 0)
-            var fdsOut: (CInt, CInt) = (-1, -1)
-            let err: IO.Error? = withUnsafeTemporaryAllocation(of: CInt.self, capacity: 2) { fds in
-                if FS.File.backend.pipe(fds.baseAddress, flags) != 0 {
+        public static func make(nonBlocking: Bool = false, backend: IO.Backend = FS.File.backend) throws(IO.Error)
+            -> Self {
+            let flags: Int32 = 1 | (nonBlocking ? 2 : 0)
+            var fdsOut: (Int32, Int32) = (-1, -1)
+            let err: IO.Error? = withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2) { fds in
+                if backend.pipe(fds.baseAddress, flags) != 0 {
                     return IO.Error.fromErrno()
                 }
                 fdsOut = (fds[0], fds[1])

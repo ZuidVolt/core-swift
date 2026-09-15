@@ -9,9 +9,9 @@ extension FS {
     /// Provides directory-relative operations via `openat(2)` to eliminate TOCTOU
     /// race conditions and directory traversal vulnerabilities.
     public struct Dir: ~Copyable {
-        public private(set) var rawFd: CInt
+        public private(set) var rawFd: Int32
 
-        public init(raw: CInt) {
+        public init(raw: Int32) {
             self.rawFd = raw
         }
 
@@ -183,7 +183,7 @@ extension FS {
         }
 
         /// Releases ownership of the raw descriptor without closing it.
-        public consuming func release() -> CInt {
+        public consuming func release() -> Int32 {
             let fd = rawFd
             rawFd = -1
             return fd

@@ -13,7 +13,7 @@ extension FS {
     /// the owning `FS.File`. Standard handles (`stdin`, `stdout`, `stderr`) are exposed
     /// as immortal `FS.BorrowedFile` instances and can never be closed.
     public struct BorrowedFile: ~Escapable, Copyable, BitwiseCopyable, Sendable {
-        public let rawFd: CInt
+        public let rawFd: Int32
 
         /// Borrows the file descriptor from an owning `File`.
         @inlinable
@@ -25,7 +25,7 @@ extension FS {
         /// Creates an immortal borrowed descriptor (used for standard streams 0, 1, 2).
         @inlinable
         @_lifetime(immortal)
-        public init(immortalRaw: CInt) {
+        public init(immortalRaw: Int32) {
             self.rawFd = immortalRaw
         }
 
@@ -693,7 +693,7 @@ extension FS {
         @usableFromInline
         internal func _writev(_ iovecs: UnsafeBufferPointer<IOVec>) throws(IO.Error) -> Int {
             while true {
-                let n = File.backend.writev(rawFd, iovecs.baseAddress, CInt(iovecs.count))
+                let n = File.backend.writev(rawFd, iovecs.baseAddress, Int32(iovecs.count))
                 if n >= 0 {
                     return n
                 }
@@ -706,7 +706,7 @@ extension FS {
         @usableFromInline
         internal func _readv(_ iovecs: UnsafeMutableBufferPointer<IOVec>) throws(IO.Error) -> Int {
             while true {
-                let n = File.backend.readv(rawFd, iovecs.baseAddress, CInt(iovecs.count))
+                let n = File.backend.readv(rawFd, iovecs.baseAddress, Int32(iovecs.count))
                 if n >= 0 {
                     return n
                 }
