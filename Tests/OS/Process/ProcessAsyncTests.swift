@@ -23,7 +23,7 @@
 
         @Test("Process.run collects stdout and stderr as String")
         func testAsyncRunCollectString() async throws {
-            let result = try await Process.run(
+            let result = try await Subprocess.run(
                 executable: .at("/bin/echo"),
                 arguments: ["swift", "subprocess", "rocks"],
                 output: .string(limit: 1024),
@@ -38,7 +38,7 @@
 
         @Test("Process.run sends String input to subprocess stdin")
         func testAsyncRunStringInput() async throws {
-            let result = try await Process.run(
+            let result = try await Subprocess.run(
                 executable: .at("/bin/cat"),
                 arguments: [],
                 input: .string("piped_input_data\n"),
@@ -53,7 +53,7 @@
 
         @Test("Process.run with execution closure yields custom return value")
         func testAsyncRunExecutionClosure() async throws {
-            let executionResult = try await Process.run(
+            let executionResult = try await Subprocess.run(
                 executable: .at("/bin/echo"),
                 arguments: ["closure_yield_test"],
                 output: .string(limit: 1024),
@@ -71,7 +71,7 @@
 
         @Test("Process.run captures exit failure codes")
         func testAsyncRunExitFailure() async throws {
-            let result = try await Process.run(
+            let result = try await Subprocess.run(
                 executable: .at("/bin/sh"),
                 arguments: ["-c", "exit 17"],
                 output: .discarded,
@@ -88,7 +88,7 @@
             let vIO = VirtualIO()
             let backend = vIO.makeBackend()
 
-            let result = try await Process.run(
+            let result = try await Subprocess.run(
                 executable: .at("/bin/echo"),
                 arguments: ["virtual", "async"],
                 output: .string(limit: 1024),
