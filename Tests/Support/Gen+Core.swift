@@ -1020,3 +1020,149 @@ extension Gen where Value == [SplitStreamOp] {
         }
     }
 }
+
+// MARK: - Subprocess Generative Models (VirtualIO-only)
+//
+// All values avoid NUL bytes (C argv/envp truncation boundary) and newlines
+// (env builtin is line-delimited). Handlers echo back through pipes so
+// properties assert exact roundtrips without launching host processes.
+
+/// One generated argv + env case for subprocess roundtrip properties.
+struct SubprocessArgEnvCase: Sendable, Equatable {
+    /// Arguments excluding argv[0] (the resolved executable path).
+    let args: [String]
+    /// Pre-formed `KEY=VALUE` entries with unique keys.
+    let envEntries: [String]
+}
+
+extension Gen where Value == String {
+    /// Generates a single argv token: no spaces, NUL, newlines, or unit separators.
+    static func argToken(
+        length: ClosedRange<Int> = 0...32
+    ) -> Generator<String, Shrink.None<String>> {
+        Generator { rng in
+            let n = Int.random(in: length, using: &rng)
+            let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.=/+:@%")
+            var result = ""
+            result.reserveCapacity(n)
+            for _ in 0..<n {
+                result.append(alphabet[Int.random(in: 0..<alphabet.count, using: &rng)])
+            }
+            return result
+        }
+    }
+
+    /// Generates an environment key: `[A-Z_][A-Z0-9_]*`.
+    static func envKey(
+        length: ClosedRange<Int> = 1...16
+    ) -> Generator<String, Shrink.None<String>> {
+        Generator { rng in
+            let n = Int.random(in: length, using: &rng)
+            let first = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ_")
+            let rest = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+            var result = String(first[Int.random(in: 0..<first.count, using: &rng)])
+            for _ in 1..<n {
+                result.append(rest[Int.random(in: 0..<rest.count, using: &rng)])
+            }
+            return result
+        }
+    }
+
+    /// Generates an environment value: visible ASCII plus spaces, no NUL/newline.
+    static func envValue(
+        length: ClosedRange<Int> = 0...64
+    ) -> Generator<String, Shrink.None<String>> {
+        Generator { rng in
+            let n = Int.random(in: length, using: &rng)
+            var result = ""
+            result.reserveCapacity(n)
+            for _ in 0..<n {
+                let scalar = UnicodeScalar(Int.random(in: 32...126, using: &rng))!
+                result.append(Character(scalar))
+            }
+            return result
+        }
+    }
+
+    /// Generates a pre-formed `KEY=VALUE` environment entry.
+    static func envEntry() -> Generator<String, Shrink.None<String>> {
+        Generator { rng in
+            let k = Gen<String>.envKey().run(using: &rng)
+            let v = Gen<String>.envValue().run(using: &rng)
+            return "\(k)=\(v)"
+        }
+    }
+}
+
+extension Gen where Value == [String] {
+    /// Generates argv lists (excluding argv[0]).
+    static func argList(
+        count: ClosedRange<Int> = 0...8
+    ) -> Generator<[String], Shrink.None<[String]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let tokenGen = Gen<String>.argToken()
+            return (0..<n).map { _ in tokenGen.run(using: &rng) }
+        }
+    }
+
+    /// Generates argv lists where each token carries one interior-or-leading NUL
+    /// byte, exercising C-string truncation at the argv packing boundary.
+    static func argListWithNUL(
+        count: ClosedRange<Int> = 0...6
+    ) -> Generator<[String], Shrink.None<[String]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            let tokenGen = Gen<String>.argToken(length: 1...24)
+            return (0..<n).map { _ in
+                var token = tokenGen.run(using: &rng)
+                let at = Int.random(in: 0...token.count, using: &rng)
+                let idx = token.index(token.startIndex, offsetBy: at)
+                token.insert("\0", at: idx)
+                return token
+            }
+        }
+    }
+
+    /// Generates `KEY=VALUE` environment entries with unique keys.
+    static func envEntries(
+        count: ClosedRange<Int> = 0...8
+    ) -> Generator<[String], Shrink.None<[String]>> {
+        Generator { rng in
+            let n = Int.random(in: count, using: &rng)
+            var entries: [String] = []
+            var seenKeys: Set<String> = []
+            while entries.count < n {
+                let k = Gen<String>.envKey().run(using: &rng)
+                guard !seenKeys.contains(k) else { continue }
+                seenKeys.insert(k)
+                let v = Gen<String>.envValue().run(using: &rng)
+                entries.append("\(k)=\(v)")
+            }
+            return entries
+        }
+    }
+}
+
+extension Gen where Value == Int {
+    /// Generates process exit codes in the 8-bit wait-status range.
+    static func exitCode() -> Generator<Int, Shrink.None<Int>> {
+        Generator { rng in
+            Int.random(in: 0...255, using: &rng)
+        }
+    }
+}
+
+extension Gen where Value == SubprocessArgEnvCase {
+    /// Generates a combined argv + env workload case.
+    static func argEnvCase(
+        argCount: ClosedRange<Int> = 0...8,
+        envCount: ClosedRange<Int> = 0...8
+    ) -> Generator<SubprocessArgEnvCase, Shrink.None<SubprocessArgEnvCase>> {
+        Generator { rng in
+            let args = Gen<[String]>.argList(count: argCount).run(using: &rng)
+            let envEntries = Gen<[String]>.envEntries(count: envCount).run(using: &rng)
+            return SubprocessArgEnvCase(args: args, envEntries: envEntries)
+        }
+    }
+}

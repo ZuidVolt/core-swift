@@ -17,9 +17,12 @@ import CoreCxx
             input: Input = .none,
             output: Output,
             error: Error = .discarded,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend
         ) async throws -> ExecutionResult<Void, Output, Error> {
-            try await run(configuration, input: input, output: output, error: error, backend: backend) { _ in
+            try await run(
+                configuration, input: input, output: output, error: error, allocator: allocator, backend: backend
+            ) { _ in
                 ()
             }
         }
@@ -38,6 +41,7 @@ import CoreCxx
             input: Input = .none,
             output: Output,
             error: Error = .discarded,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend
         ) async throws -> ExecutionResult<Void, Output, Error> {
             let config = Configuration(
@@ -47,7 +51,8 @@ import CoreCxx
                 workingDirectory: workingDirectory,
                 platformOptions: platformOptions
             )
-            return try await run(config, input: input, output: output, error: error, backend: backend)
+            return try await run(
+                config, input: input, output: output, error: error, allocator: allocator, backend: backend)
         }
 
         /// Runs an executable asynchronously with the given arguments and collects its output.
@@ -64,6 +69,7 @@ import CoreCxx
             input: Input = .none,
             output: Output,
             error: Error = .discarded,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend
         ) async throws -> ExecutionResult<Void, Output, Error> {
             try await run(
@@ -75,6 +81,7 @@ import CoreCxx
                 input: input,
                 output: output,
                 error: error,
+                allocator: allocator,
                 backend: backend
             )
         }
@@ -94,6 +101,7 @@ import CoreCxx
             input: Input,
             output: Output,
             error: Error,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend,
             body: (Execution<Input, Output, Error>) async throws -> Result
         ) async throws -> ExecutionResult<Result, Output, Error> {
@@ -109,6 +117,7 @@ import CoreCxx
                 input: input,
                 output: output,
                 error: error,
+                allocator: allocator,
                 backend: backend,
                 body: body
             )
@@ -127,6 +136,7 @@ import CoreCxx
             platformOptions: PlatformOptions = PlatformOptions(),
             output: Output,
             error: Error,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend,
             body: (Execution<NoInput, Output, Error>) async throws -> Result
         ) async throws -> ExecutionResult<Result, Output, Error> {
@@ -139,6 +149,7 @@ import CoreCxx
                 input: .none,
                 output: output,
                 error: error,
+                allocator: allocator,
                 backend: backend,
                 body: body
             )
@@ -159,6 +170,7 @@ import CoreCxx
             input: Input,
             output: Output,
             error: Error,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend,
             body: (Execution<Input, Output, Error>) async throws -> Result
         ) async throws -> ExecutionResult<Result, Output, Error> {
@@ -171,6 +183,7 @@ import CoreCxx
                 input: input,
                 output: output,
                 error: error,
+                allocator: allocator,
                 backend: backend,
                 body: body
             )
@@ -189,6 +202,7 @@ import CoreCxx
             platformOptions: PlatformOptions = PlatformOptions(),
             output: Output,
             error: Error,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend,
             body: (Execution<NoInput, Output, Error>) async throws -> Result
         ) async throws -> ExecutionResult<Result, Output, Error> {
@@ -201,6 +215,7 @@ import CoreCxx
                 input: .none,
                 output: output,
                 error: error,
+                allocator: allocator,
                 backend: backend,
                 body: body
             )
@@ -217,6 +232,7 @@ import CoreCxx
             input: Input,
             output: Output,
             error: Error,
+            allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend,
             body: (Execution<Input, Output, Error>) async throws -> Result
         ) async throws -> ExecutionResult<Result, Output, Error> {
@@ -259,6 +275,7 @@ import CoreCxx
                 stdin: stdinRedir,
                 stdout: stdoutRedir,
                 stderr: stderrRedir,
+                allocator: allocator,
                 backend: backend
             )
 

@@ -302,6 +302,65 @@ public struct Arguments: Sendable, ExpressibleByArrayLiteral, Hashable {
         self.executablePathOverride = executablePathOverride.map { .rawBytes($0) }
     }
 
+    public init(reservingCapacity capacity: Int) {
+        self.elements = []
+        self.elements.reserveCapacity(capacity)
+        self.executablePathOverride = nil
+    }
+
+    public init(copying span: borrowing Span<UInt8>) {
+        self.init(reservingCapacity: 1)
+        append(span)
+    }
+
+    public init(copying span: borrowing ByteSpan) {
+        self.init(reservingCapacity: 1)
+        append(span)
+    }
+
+    public init(copying span: borrowing StringSpan) {
+        self.init(reservingCapacity: 1)
+        append(span)
+    }
+
+    public mutating func reserveCapacity(_ minimumCapacity: Int) {
+        elements.reserveCapacity(minimumCapacity)
+    }
+
+    public mutating func append(_ span: borrowing Span<UInt8>) {
+        span.withUnsafeBufferPointer { buf in
+            var bytes = [UInt8]()
+            bytes.reserveCapacity(buf.count)
+            bytes.append(contentsOf: buf)
+            elements.append(.rawBytes(bytes))
+        }
+    }
+
+    public mutating func append(_ span: borrowing ByteSpan) {
+        append(span.asSpan())
+    }
+
+    public mutating func append(_ span: borrowing StringSpan) {
+        append(span.asSpan())
+    }
+
+    public mutating func setExecutablePathOverride(_ span: borrowing Span<UInt8>) {
+        span.withUnsafeBufferPointer { buf in
+            var bytes = [UInt8]()
+            bytes.reserveCapacity(buf.count)
+            bytes.append(contentsOf: buf)
+            executablePathOverride = .rawBytes(bytes)
+        }
+    }
+
+    public mutating func setExecutablePathOverride(_ span: borrowing ByteSpan) {
+        setExecutablePathOverride(span.asSpan())
+    }
+
+    public mutating func setExecutablePathOverride(_ span: borrowing StringSpan) {
+        setExecutablePathOverride(span.asSpan())
+    }
+
     public var storage: [String] {
         elements.map {
             switch $0 {

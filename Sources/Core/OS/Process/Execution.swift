@@ -118,14 +118,22 @@ public struct ChildProcess: ~Copyable {
     }
 
     /// Waits synchronously for the child process to exit and returns its termination status.
+    ///
+    /// Transparent retry on `EINTR`, matching the read/write drain discipline:
+    /// a signal arriving mid-wait must not surface as a spurious failure.
     public mutating func wait() throws(IO.Error) -> TerminationStatus {
         if hasBeenReaped {
             return .exited(0)
         }
         var rawStatus: Int32 = 0
-        let reaped = backend.processWaitPid(pid, pidfd, &rawStatus, 0)
-        if reaped < 0 {
-            throw IO.Error.fromErrno()
+        while true {
+            let reaped = backend.processWaitPid(pid, pidfd, &rawStatus, 0)
+            if reaped < 0 {
+                let err = IO.Error.fromErrno()
+                if err == .interrupted { continue }
+                throw err
+            }
+            break
         }
         hasBeenReaped = true
 

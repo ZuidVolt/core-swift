@@ -1239,17 +1239,29 @@
             let basename = path.split(separator: "/").last.map(String.init) ?? path
             var exitCode: Int32 = 0
 
+            // Builtins must loop on short writes: `maxChunkSize` fault injection
+            // (and pipe backpressure) can return fewer bytes than requested.
+            func writeAll(fd: Int32, bytes: [UInt8]) {
+                bytes.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    var done = 0
+                    while done < raw.count {
+                        let n = self.write(fd: fd, buf: base.advanced(by: done), count: raw.count - done)
+                        if n <= 0 {
+                            if n < 0, lastErrno == 4 { continue }  // EINTR retry
+                            break
+                        }
+                        done += Int(n)
+                    }
+                }
+            }
+
             if let handler = processHandlers[path] ?? processHandlers[basename] {
                 exitCode = handler(self, args, env, stdinFd, stdoutFd, stderrFd)
             } else if basename == "echo" {
                 let text = args.dropFirst().joined(separator: " ") + "\n"
                 if stdoutFd >= 0 {
-                    let utf8 = Array(text.utf8)
-                    utf8.withUnsafeBytes { raw in
-                        if let base = raw.baseAddress {
-                            _ = self.write(fd: stdoutFd, buf: base, count: raw.count)
-                        }
-                    }
+                    writeAll(fd: stdoutFd, bytes: Array(text.utf8))
                 }
                 exitCode = 0
             } else if basename == "true" {
@@ -1262,12 +1274,7 @@
                     output += "\(k)=\(v)\n"
                 }
                 if stdoutFd >= 0 {
-                    let utf8 = Array(output.utf8)
-                    utf8.withUnsafeBytes { raw in
-                        if let base = raw.baseAddress {
-                            _ = self.write(fd: stdoutFd, buf: base, count: raw.count)
-                        }
-                    }
+                    writeAll(fd: stdoutFd, bytes: Array(output.utf8))
                 }
                 exitCode = 0
             } else if basename == "cat" {
@@ -1278,9 +1285,8 @@
                             self.read(fd: stdinFd, buf: raw.baseAddress!, count: raw.count)
                         }
                         if readBytes <= 0 { break }
-                        buf.withUnsafeBytes { raw in
-                            _ = self.write(fd: stdoutFd, buf: raw.baseAddress!, count: readBytes)
-                        }
+                        let chunk = Array(buf[0..<readBytes])
+                        writeAll(fd: stdoutFd, bytes: chunk)
                     }
                 }
                 exitCode = 0
@@ -1719,47 +1725,53 @@
 
         public func makeBackend() -> IO.Backend {
             let ctx = Unmanaged.passUnretained(self).toOpaque()
-            let interceptAll = fallbackMode == .strictPanic
+            // Every hook is installed unconditionally so the shared context always
+            // addresses this MockBackend. Selectively inheriting base hooks would
+            // pair a stateful base implementation (e.g. VirtualIO's vPipe, which
+            // casts context to VirtualIO*) with this mock's context — a soundness
+            // hole that segfaults (see ProcessFaultTests.testMockOverVirtualIODispatch).
+            // Unset hooks fall back to `base` (or panic in strict mode) inside the
+            // forwarders themselves.
             return base.overriding(
-                open: (onOpen != nil || interceptAll) ? mbOpen : nil,
-                close: (onClose != nil || interceptAll) ? mbClose : nil,
-                read: (onRead != nil || interceptAll) ? mbRead : nil,
-                write: (onWrite != nil || interceptAll) ? mbWrite : nil,
-                pread: (onPread != nil || interceptAll) ? mbPread : nil,
-                pwrite: (onPwrite != nil || interceptAll) ? mbPwrite : nil,
-                seek: (onSeek != nil || interceptAll) ? mbSeek : nil,
-                sync: (onSync != nil || interceptAll) ? mbSync : nil,
-                pipe: (onPipe != nil || interceptAll) ? mbPipe : nil,
-                flock: (onFlock != nil || interceptAll) ? mbFlock : nil,
-                stat: (onStat != nil || interceptAll) ? mbStat : nil,
-                truncate: (onTruncate != nil || interceptAll) ? mbTruncate : nil,
-                duplicate: (onDuplicate != nil || interceptAll) ? mbDuplicate : nil,
-                isNonBlocking: (onIsNonBlocking != nil || interceptAll) ? mbIsNonBlocking : nil,
-                setNonBlocking: (onSetNonBlocking != nil || interceptAll) ? mbSetNonBlocking : nil,
-                writev: (onWritev != nil || interceptAll) ? mbWritev : nil,
-                readv: (onReadv != nil || interceptAll) ? mbReadv : nil,
-                openat: (onOpenat != nil || interceptAll) ? mbOpenat : nil,
-                unlink: (onUnlink != nil || interceptAll) ? mbUnlink : nil,
-                rename: (onRename != nil || interceptAll) ? mbRename : nil,
+                open: mbOpen,
+                close: mbClose,
+                read: mbRead,
+                write: mbWrite,
+                pread: mbPread,
+                pwrite: mbPwrite,
+                seek: mbSeek,
+                sync: mbSync,
+                pipe: mbPipe,
+                flock: mbFlock,
+                stat: mbStat,
+                truncate: mbTruncate,
+                duplicate: mbDuplicate,
+                isNonBlocking: mbIsNonBlocking,
+                setNonBlocking: mbSetNonBlocking,
+                writev: mbWritev,
+                readv: mbReadv,
+                openat: mbOpenat,
+                unlink: mbUnlink,
+                rename: mbRename,
                 getErrno: mbGetErrno,
-                socket: (onSocket != nil || interceptAll) ? mbSocket : nil,
-                socketpair: (onSocketpair != nil || interceptAll) ? mbSocketpair : nil,
-                bind: (onBind != nil || interceptAll) ? mbBind : nil,
-                listen: (onListen != nil || interceptAll) ? mbListen : nil,
-                accept: (onAccept != nil || interceptAll) ? mbAccept : nil,
-                connect: (onConnect != nil || interceptAll) ? mbConnect : nil,
-                shutdown: (onShutdown != nil || interceptAll) ? mbShutdown : nil,
-                getsockname: (onGetsockname != nil || interceptAll) ? mbGetsockname : nil,
-                getpeername: (onGetpeername != nil || interceptAll) ? mbGetpeername : nil,
-                setsockopt: (onSetsockopt != nil || interceptAll) ? mbSetsockopt : nil,
-                getsockopt: (onGetsockopt != nil || interceptAll) ? mbGetSockOpt : nil,
-                reactorCreate: (onReactorCreate != nil || interceptAll) ? mbReactorCreate : nil,
-                reactorCtl: (onReactorCtl != nil || interceptAll) ? mbReactorCtl : nil,
-                reactorPoll: (onReactorPoll != nil || interceptAll) ? mbReactorPoll : nil,
-                processSpawn: (onProcessSpawn != nil || interceptAll) ? mbProcessSpawn : nil,
-                processWaitPid: (onProcessWaitPid != nil || interceptAll) ? mbProcessWaitPid : nil,
-                processKill: (onProcessKill != nil || interceptAll) ? mbProcessKill : nil,
-                processPeekExited: (onProcessPeekExited != nil || interceptAll) ? mbProcessPeekExited : nil,
+                socket: mbSocket,
+                socketpair: mbSocketpair,
+                bind: mbBind,
+                listen: mbListen,
+                accept: mbAccept,
+                connect: mbConnect,
+                shutdown: mbShutdown,
+                getsockname: mbGetsockname,
+                getpeername: mbGetpeername,
+                setsockopt: mbSetsockopt,
+                getsockopt: mbGetSockOpt,
+                reactorCreate: mbReactorCreate,
+                reactorCtl: mbReactorCtl,
+                reactorPoll: mbReactorPoll,
+                processSpawn: mbProcessSpawn,
+                processWaitPid: mbProcessWaitPid,
+                processKill: mbProcessKill,
+                processPeekExited: mbProcessPeekExited,
                 context: ctx
             )
         }

@@ -41,74 +41,8 @@ extension Subprocess {
         }
 
         // 2. Setup standard stream pipes and file descriptors
-        var stdinParent: FS.File?
-        var stdoutParent: FS.File?
-        var stderrParent: FS.File?
-
-        var stdinChildFd: Int32 = -1
-        var stdoutChildFd: Int32 = -1
-        var stderrChildFd: Int32 = -1
-
-        var stdinChildFile: FS.File?
-        var stdoutChildFile: FS.File?
-        var stderrChildFile: FS.File?
-
-        // Stdin setup
-        switch consume stdin {
-        case .inherit:
-            stdinChildFd = -1
-        case .null:
-            let nullFd = backend.open("/dev/null", 0, 0)
-            if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
-            stdinChildFd = nullFd
-            stdinChildFile = .some(FS.File(raw: nullFd))
-        case .pipe:
-            let pipe = try IO.Pipe.make(nonBlocking: false, backend: backend)
-            stdinChildFd = pipe.readEnd.rawFd
-            stdinChildFile = .some(consume pipe.readEnd)
-            stdinParent = .some(consume pipe.writeEnd)
-        case .file(let file):
-            stdinChildFd = file.rawFd
-            stdinChildFile = .some(consume file)
-        }
-
-        // Stdout setup
-        switch consume stdout {
-        case .inherit:
-            stdoutChildFd = -1
-        case .null:
-            let nullFd = backend.open("/dev/null", 1, 0)
-            if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
-            stdoutChildFd = nullFd
-            stdoutChildFile = .some(FS.File(raw: nullFd))
-        case .pipe:
-            let pipe = try IO.Pipe.make(nonBlocking: false, backend: backend)
-            stdoutChildFd = pipe.writeEnd.rawFd
-            stdoutChildFile = .some(consume pipe.writeEnd)
-            stdoutParent = .some(consume pipe.readEnd)
-        case .file(let file):
-            stdoutChildFd = file.rawFd
-            stdoutChildFile = .some(consume file)
-        }
-
-        // Stderr setup
-        switch consume stderr {
-        case .inherit:
-            stderrChildFd = -1
-        case .null:
-            let nullFd = backend.open("/dev/null", 1, 0)
-            if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
-            stderrChildFd = nullFd
-            stderrChildFile = .some(FS.File(raw: nullFd))
-        case .pipe:
-            let pipe = try IO.Pipe.make(nonBlocking: false, backend: backend)
-            stderrChildFd = pipe.writeEnd.rawFd
-            stderrChildFile = .some(consume pipe.writeEnd)
-            stderrParent = .some(consume pipe.readEnd)
-        case .file(let file):
-            stderrChildFd = file.rawFd
-            stderrChildFile = .some(consume file)
-        }
+        let streams = try Self.makeSpawnStreams(
+            stdin: consume stdin, stdout: consume stdout, stderr: consume stderr, backend: backend)
 
         // 3. Prepare C argv array using single contiguous block from procedural allocator
         let argCount = 1 + configuration.arguments.storage.count
@@ -377,11 +311,274 @@ extension Subprocess {
             }
         }
 
-        // 5. Invoke backend spawn hook
+        let opts = configuration.platformOptions
+        let workingDirectory = configuration.workingDirectory
+
+        // 5. Invoke backend spawn hook via the shared tail.
+        let argvBase = UnsafePointer(cArgv)
+        return try Self.finishSpawn(
+            resolvedPath: resolvedPath,
+            argv: argvBase,
+            envp: cEnvpBase,
+            streams: consume streams,
+            workingDirectory: workingDirectory,
+            platformOptions: opts,
+            backend: backend
+        )
+    }
+}
+
+extension Subprocess {
+    /// Spawns a child process from allocator-backed vectors, borrowing them.
+    ///
+    /// The caller owns `arguments`/`environment` (typically in an `Arena`);
+    /// `argv`/`envp` are packed into a single `allocator` block with no heap
+    /// `String`/`Array`/`Dictionary` traffic. Vectors must outlive the call but
+    /// may be reused afterwards.
+    public static func spawn(
+        _ executable: Executable,
+        arguments args: borrowing ArgVector,
+        environment env: borrowing EnvVector,
+        argv0Override: [UInt8]? = nil,
+        workingDirectory: String? = nil,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .inherit,
+        stdout: consuming Redirection = .inherit,
+        stderr: consuming Redirection = .inherit,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> ChildProcess {
+        // 1. Resolve executable path from vector PATH (fallback: host getenv, then defaults)
+        let pathKey: StaticString = "PATH"
+        let pathValue: String? = pathKey.withStringSpan { key in
+            env.firstValue(forKey: key.asSpan())
+        } ?? getenv("PATH").map { String(cString: $0) }
+        let resolvedPath: String
+        do {
+            resolvedPath = try executable.resolveExecutablePath(withPathValue: pathValue)
+        } catch {
+            throw IO.Error.notFound
+        }
+
+        // 2. Setup standard stream pipes and file descriptors
+        let streams = try Self.makeSpawnStreams(
+            stdin: consume stdin, stdout: consume stdout, stderr: consume stderr, backend: backend)
+
+        // 3. Pack argv from the vector blob (argv[0] = override ?? resolved path).
+        let ptrAlign = MemoryLayout<UnsafePointer<CChar>?>.alignment
+        let ptrStride = MemoryLayout<UnsafePointer<CChar>?>.stride
+        let argCount = 1 + args.count
+        let argvPtrBytes = (argCount + 1) * ptrStride
+        let resolvedFirstArgLen = (argv0Override?.count ?? resolvedPath.utf8.count) + 1
+        var totalArgvStrBytes = resolvedFirstArgLen
+        args.withSpans { blob, offsets in
+            for i in 0..<offsets.count {
+                let start = offsets[i]
+                let next = (i + 1 < offsets.count) ? offsets[i + 1] : blob.count
+                totalArgvStrBytes += (next - start)
+            }
+        }
+        let argvHeaderAligned = (argvPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
+        guard let argvRaw = allocator.allocate(bytes: argvHeaderAligned + totalArgvStrBytes, alignment: ptrAlign) else {
+            throw IO.Error.fromErrno(12)  // ENOMEM
+        }
+        defer { allocator.deallocate(pointer: argvRaw) }
+        let cArgv = argvRaw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: argCount + 1)
+        var strWriteCursor = argvRaw.advanced(by: argvHeaderAligned).assumingMemoryBound(to: CChar.self)
+        if let argv0Override {
+            argv0Override.withUnsafeBytes { raw in
+                if let base = raw.baseAddress {
+                    let dst = strWriteCursor.withMemoryRebound(to: UInt8.self, capacity: argv0Override.count + 1) { $0 }
+                    dst.initialize(from: base.assumingMemoryBound(to: UInt8.self), count: argv0Override.count)
+                    dst[argv0Override.count] = 0
+                }
+            }
+        } else {
+            resolvedPath.withCString { src in
+                strWriteCursor.initialize(from: src, count: resolvedPath.utf8.count + 1)
+            }
+        }
+        cArgv[0] = UnsafePointer(strWriteCursor)
+        strWriteCursor = strWriteCursor.advanced(by: resolvedFirstArgLen)
+        args.withSpans { blob, offsets in
+            for i in 0..<offsets.count {
+                let start = offsets[i]
+                let next = (i + 1 < offsets.count) ? offsets[i + 1] : blob.count
+                let len = next - start
+                blob.withUnsafeBufferPointer { buf in
+                    if let base = buf.baseAddress {
+                        let dst = strWriteCursor.withMemoryRebound(to: UInt8.self, capacity: len) { $0 }
+                        dst.initialize(from: base + start, count: len)
+                    }
+                }
+                cArgv[i + 1] = UnsafePointer(strWriteCursor)
+                strWriteCursor = strWriteCursor.advanced(by: len)
+            }
+        }
+        cArgv[argCount] = nil
+
+        // 4. Pack envp from the vector blob (entries already NUL-terminated).
+        var cEnvpBase: UnsafePointer<UnsafePointer<CChar>?>?
+        var envpRaw: UnsafeMutableRawPointer?
+        defer {
+            if let envpRaw {
+                allocator.deallocate(pointer: envpRaw)
+            }
+        }
+        let envCount = env.count
+        if envCount > 0 {
+            let envpPtrBytes = (envCount + 1) * ptrStride
+            var envStrBytes = 0
+            env.withSpans { blob, offsets in
+                for i in 0..<offsets.count {
+                    let start = offsets[i]
+                    let next = (i + 1 < offsets.count) ? offsets[i + 1] : blob.count
+                    envStrBytes += (next - start)
+                }
+            }
+            let envHeaderAligned = (envpPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
+            guard let raw = allocator.allocate(bytes: envHeaderAligned + envStrBytes, alignment: ptrAlign) else {
+                throw IO.Error.fromErrno(12)  // ENOMEM
+            }
+            envpRaw = raw
+            let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
+            var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
+            env.withSpans { blob, offsets in
+                blob.withUnsafeBufferPointer { buf in
+                    guard let base = buf.baseAddress else { return }
+                    for idx in 0..<offsets.count {
+                        let start = offsets[idx]
+                        let next = (idx + 1 < offsets.count) ? offsets[idx + 1] : blob.count
+                        let len = next - start
+                        let dst = envCursor.withMemoryRebound(to: UInt8.self, capacity: len) { $0 }
+                        dst.initialize(from: base + start, count: len)
+                        cEnvp[idx] = UnsafePointer(envCursor)
+                        envCursor = envCursor.advanced(by: len)
+                    }
+                }
+            }
+            cEnvp[envCount] = nil
+            cEnvpBase = UnsafePointer(cEnvp)
+        }
+
+        let opts = platformOptions
+
+        // 5. Invoke backend spawn hook via the shared tail.
+        let argvBase = UnsafePointer(cArgv)
+        return try Self.finishSpawn(
+            resolvedPath: resolvedPath,
+            argv: argvBase,
+            envp: cEnvpBase,
+            streams: consume streams,
+            workingDirectory: workingDirectory,
+            platformOptions: opts,
+            backend: backend
+        )
+    }
+}
+
+// MARK: - Shared spawn plumbing
+
+/// Child-end fds plus both ends of every redirected stream for one spawn.
+private struct SpawnStreams: ~Copyable {
+    var stdinParent: FS.File?
+    var stdoutParent: FS.File?
+    var stderrParent: FS.File?
+    var stdinChildFd: Int32 = -1
+    var stdoutChildFd: Int32 = -1
+    var stderrChildFd: Int32 = -1
+    var stdinChildFile: FS.File?
+    var stdoutChildFile: FS.File?
+    var stderrChildFile: FS.File?
+}
+
+extension Subprocess {
+    /// Opens pipes/nulls and sorts parent/child ends. Shared by every spawn path.
+    /// On throw, the partially built streams deinit and close owned fds.
+    private static func makeSpawnStreams(
+        stdin: consuming Redirection,
+        stdout: consuming Redirection,
+        stderr: consuming Redirection,
+        backend: IO.Backend
+    ) throws(IO.Error) -> SpawnStreams {
+        var streams = SpawnStreams()
+
+        // Stdin setup
+        switch consume stdin {
+        case .inherit:
+            streams.stdinChildFd = -1
+        case .null:
+            let nullFd = backend.open("/dev/null", 0, 0)
+            if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
+            streams.stdinChildFd = nullFd
+            streams.stdinChildFile = .some(FS.File(raw: nullFd))
+        case .pipe:
+            let pipe = try IO.Pipe.make(nonBlocking: false, backend: backend)
+            streams.stdinChildFd = pipe.readEnd.rawFd
+            streams.stdinChildFile = .some(consume pipe.readEnd)
+            streams.stdinParent = .some(consume pipe.writeEnd)
+        case .file(let file):
+            streams.stdinChildFd = file.rawFd
+            streams.stdinChildFile = .some(consume file)
+        }
+
+        // Stdout setup
+        switch consume stdout {
+        case .inherit:
+            streams.stdoutChildFd = -1
+        case .null:
+            let nullFd = backend.open("/dev/null", 1, 0)
+            if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
+            streams.stdoutChildFd = nullFd
+            streams.stdoutChildFile = .some(FS.File(raw: nullFd))
+        case .pipe:
+            let pipe = try IO.Pipe.make(nonBlocking: false, backend: backend)
+            streams.stdoutChildFd = pipe.writeEnd.rawFd
+            streams.stdoutChildFile = .some(consume pipe.writeEnd)
+            streams.stdoutParent = .some(consume pipe.readEnd)
+        case .file(let file):
+            streams.stdoutChildFd = file.rawFd
+            streams.stdoutChildFile = .some(consume file)
+        }
+
+        // Stderr setup
+        switch consume stderr {
+        case .inherit:
+            streams.stderrChildFd = -1
+        case .null:
+            let nullFd = backend.open("/dev/null", 1, 0)
+            if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
+            streams.stderrChildFd = nullFd
+            streams.stderrChildFile = .some(FS.File(raw: nullFd))
+        case .pipe:
+            let pipe = try IO.Pipe.make(nonBlocking: false, backend: backend)
+            streams.stderrChildFd = pipe.writeEnd.rawFd
+            streams.stderrChildFile = .some(consume pipe.writeEnd)
+            streams.stderrParent = .some(consume pipe.readEnd)
+        case .file(let file):
+            streams.stderrChildFd = file.rawFd
+            streams.stderrChildFile = .some(consume file)
+        }
+
+        return streams
+    }
+
+    /// Shared spawn tail: file actions, backend hook, child-end close, handle.
+    ///
+    /// `argv`/`envp` point into caller-owned allocator memory that must outlive
+    /// this call (callers hold their `defer deallocate` across it).
+    private static func finishSpawn(
+        resolvedPath: String,
+        argv: UnsafePointer<UnsafePointer<CChar>?>,
+        envp: UnsafePointer<UnsafePointer<CChar>?>?,
+        streams: consuming SpawnStreams,
+        workingDirectory: String?,
+        platformOptions opts: PlatformOptions,
+        backend: IO.Backend
+    ) throws(IO.Error) -> ChildProcess {
         var childPid: Int32 = -1
         var childPidFd: Int32 = -1
 
-        let opts = configuration.platformOptions
         let hasCredentials =
             (opts.userID != nil || opts.groupID != nil
                 || (opts.supplementaryGroups != nil && !opts.supplementaryGroups!.isEmpty))
@@ -392,9 +589,9 @@ extension Subprocess {
         }
 
         var actions = core_spawn_file_actions_t(
-            stdin_fd: stdinChildFd,
-            stdout_fd: stdoutChildFd,
-            stderr_fd: stderrChildFd,
+            stdin_fd: streams.stdinChildFd,
+            stdout_fd: streams.stdoutChildFd,
+            stderr_fd: streams.stderrChildFd,
             working_dir: nil,
             create_session: opts.createSession ? 1 : 0,
             process_group_id: opts.processGroupID.map { Int32($0) } ?? -1,
@@ -428,16 +625,15 @@ extension Subprocess {
         #endif
 
         let spawnError: Int32 = resolvedPath.withCString { cPath in
-            let argvBase = UnsafePointer(cArgv)
-            return sgroupsArray.withUnsafeBufferPointer { sgroupsBuf in
+            sgroupsArray.withUnsafeBufferPointer { sgroupsBuf in
                 actions.sgroups = sgroupsBuf.baseAddress
                 let invokeSpawn = { (actionsPtr: UnsafePointer<core_spawn_file_actions_t>) -> Int32 in
                     backend.processSpawn(
                         outPid: &childPid,
                         outPidFd: &childPidFd,
                         path: cPath,
-                        argv: argvBase,
-                        envp: cEnvpBase,
+                        argv: argv,
+                        envp: envp,
                         actions: actionsPtr
                     )
                 }
@@ -452,7 +648,7 @@ extension Subprocess {
                     #endif
                     return withUnsafePointer(to: actions, invokeSpawn)
                 }
-                if let workingDirectory = configuration.workingDirectory {
+                if let workingDirectory {
                     return workingDirectory.withCString { cDir in
                         actions.working_dir = cDir
                         return runSpawn()
@@ -462,10 +658,10 @@ extension Subprocess {
             }
         }
 
-        // 6. Child ends of pipes must be closed in parent through backend
-        if let f = stdinChildFile { _ = backend.close(f.release()) }
-        if let f = stdoutChildFile { _ = backend.close(f.release()) }
-        if let f = stderrChildFile { _ = backend.close(f.release()) }
+        // Child ends of pipes must be closed in parent through backend
+        if let f = consume streams.stdinChildFile { _ = backend.close(f.release()) }
+        if let f = consume streams.stdoutChildFile { _ = backend.close(f.release()) }
+        if let f = consume streams.stderrChildFile { _ = backend.close(f.release()) }
 
         if spawnError != 0 {
             throw IO.Error.fromErrno(spawnError)
@@ -475,9 +671,9 @@ extension Subprocess {
             pid: childPid,
             pidfd: childPidFd,
             backend: backend,
-            stdin: consume stdinParent,
-            stdout: consume stdoutParent,
-            stderr: consume stderrParent
+            stdin: consume streams.stdinParent,
+            stdout: consume streams.stdoutParent,
+            stderr: consume streams.stderrParent
         )
     }
 }
