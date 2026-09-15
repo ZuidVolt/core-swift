@@ -4,7 +4,7 @@ import CoreCxx
 
 #if !Embedded
 
-    extension Process {
+    extension Subprocess {
         /// Runs a subprocess asynchronously and collects its output.
         ///
         /// Direct analog to `swift-subprocess`'s `Subprocess.run(...)`.

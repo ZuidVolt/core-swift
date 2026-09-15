@@ -23,7 +23,7 @@ struct ProcessTests {
 
     @Test("Process.runSync executes /bin/echo and captures stdout")
     func testRunSyncEcho() throws {
-        let result = try Process.runSync(
+        let result = try Subprocess.runSync(
             executable: .at("/bin/echo"),
             arguments: ["hello", "world"]
         )
@@ -38,7 +38,7 @@ struct ProcessTests {
     @Test("Process.runSync executes /bin/sh and verifies exit codes")
     func testRunSyncExitCodes() throws {
         // Exit code 0
-        let success = try Process.runSync(
+        let success = try Subprocess.runSync(
             executable: .at("/bin/sh"),
             arguments: ["-c", "exit 0"]
         )
@@ -46,7 +46,7 @@ struct ProcessTests {
         #expect(success.status.isSuccess)
 
         // Exit code 42
-        let failure = try Process.runSync(
+        let failure = try Subprocess.runSync(
             executable: .at("/bin/sh"),
             arguments: ["-c", "exit 42"]
         )
@@ -57,7 +57,7 @@ struct ProcessTests {
 
     @Test("Process.runSync captures standard error separately")
     func testRunSyncStderr() throws {
-        let result = try Process.runSync(
+        let result = try Subprocess.runSync(
             executable: .at("/bin/sh"),
             arguments: ["-c", "echo error_out >&2; echo normal_out"]
         )
@@ -71,7 +71,7 @@ struct ProcessTests {
 
     @Test("Process.runSync propagates custom environment variables")
     func testRunSyncEnvironment() throws {
-        let result = try Process.runSync(
+        let result = try Subprocess.runSync(
             executable: .at("/bin/sh"),
             arguments: ["-c", "echo $CUSTOM_CORE_VAR"],
             environment: .inherit(["CUSTOM_CORE_VAR": "HELLO_PROCESS"])
@@ -85,7 +85,7 @@ struct ProcessTests {
     @Test("Process.runSync throws notFound for nonexistent executable")
     func testRunSyncNotFound() {
         #expect(throws: IO.Error.self) {
-            try Process.runSync(
+            try Subprocess.runSync(
                 executable: .at("/usr/bin/nonexistent_core_executable_404"),
                 arguments: []
             )
@@ -96,7 +96,7 @@ struct ProcessTests {
 
     @Test("ChildProcess move-only handle borrows stdout and reaps explicitly")
     func testChildProcessBorrowing() throws {
-        var child = try Process.spawn(
+        var child = try Subprocess.spawn(
             Configuration(
                 executable: .at("/bin/echo"),
                 arguments: ["borrow_test"]
@@ -128,7 +128,7 @@ struct ProcessTests {
 
     @Test("ChildProcess sends signal to process")
     func testChildProcessSignal() throws {
-        var child = try Process.spawn(
+        var child = try Subprocess.spawn(
             Configuration(
                 executable: .at("/bin/sleep"),
                 arguments: ["10"]
@@ -150,7 +150,7 @@ struct ProcessTests {
         let vIO = VirtualIO()
         let backend = vIO.makeBackend()
 
-        let result = try Process.runSync(
+        let result = try Subprocess.runSync(
             executable: .at("/bin/echo"),
             arguments: ["virtual", "world"],
             backend: backend
@@ -176,7 +176,7 @@ struct ProcessTests {
         }
         let backend = vIO.makeBackend()
 
-        let result = try Process.runSync(
+        let result = try Subprocess.runSync(
             executable: .at("/bin/my_tool"),
             arguments: ["arg1", "arg2"],
             backend: backend

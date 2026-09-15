@@ -8,7 +8,7 @@ import CoreCxx
     import Glibc
 #endif
 
-extension Process {
+extension Subprocess {
     /// Spawns a child process according to the provided configuration and stream redirections.
     ///
     /// All file descriptor operations and process management hooks are dispatched through `backend`.

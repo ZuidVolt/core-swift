@@ -19,7 +19,7 @@
         import Glibc
     #endif
 
-    private typealias Process = Core.Process
+    private typealias Process = Core.Subprocess
 
     @Suite("Process PlatformOptions & Teardown Integration Tests")
     struct ProcessPlatformOptionsTests {
@@ -144,7 +144,8 @@
                 .send(signal: .terminate, allowedDurationToNextStep: .seconds(3)),
                 .send(signal: .kill, allowedDurationToNextStep: .seconds(5)),
             ])
-            #expect(elapsed < .seconds(3), "Process terminates on SIGTERM; teardown should not wait for allowed duration")
+            #expect(
+                elapsed < .seconds(3), "Process terminates on SIGTERM; teardown should not wait for allowed duration")
         }
 
         @Test("Manual Execution.teardown sequence delivers signals to running process")
@@ -192,7 +193,9 @@
                             }
                             outputs.append(trimmed)
                         }
-                        #expect(outputs.contains("saw SIGQUIT") || outputs.contains("saw SIGTERM") || outputs.contains("saw SIGINT"))
+                        #expect(
+                            outputs.contains("saw SIGQUIT") || outputs.contains("saw SIGTERM")
+                                || outputs.contains("saw SIGINT"))
                     }
 
                     try await group.waitForAll()

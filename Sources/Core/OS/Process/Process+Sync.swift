@@ -2,7 +2,7 @@
 
 import CoreCxx
 
-extension Process {
+extension Subprocess {
     /// Runs a process synchronously to completion, capturing standard output and standard error.
     ///
     /// This function is freestanding and fully Embedded Swift compliant, requiring no Swift
