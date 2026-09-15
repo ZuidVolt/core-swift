@@ -16,10 +16,10 @@
             @usableFromInline
             final class OwnedListener: @unchecked Sendable {
                 @usableFromInline
-                let rawFd: CInt
+                let rawFd: Int32
 
                 @usableFromInline
-                init(rawFd: CInt) {
+                init(rawFd: Int32) {
                     self.rawFd = rawFd
                 }
 
@@ -34,7 +34,7 @@
             let owned: OwnedListener
 
             @inlinable
-            public init(rawFd: CInt) {
+            public init(rawFd: Int32) {
                 self.owned = OwnedListener(rawFd: rawFd)
             }
 

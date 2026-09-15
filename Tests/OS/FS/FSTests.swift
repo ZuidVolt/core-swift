@@ -1424,52 +1424,53 @@ nonisolated(unsafe) var mockWritevCalled = false
 nonisolated(unsafe) var mockReadvCalled = false
 nonisolated(unsafe) var mockContextReceived: UnsafeMutableRawPointer? = nil
 
-private func mockContextOpen(ctx: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?, _: CInt, _: UInt32) -> CInt {
+private func mockContextOpen(ctx: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?, _: Int32, _: UInt32) -> Int32 {
     mockContextReceived = ctx
     return 88
 }
 
-private func mockOpen(_: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?, _: CInt, _: UInt32) -> CInt {
+private func mockOpen(_: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?, _: Int32, _: UInt32) -> Int32 {
     mockOpenCalled = true
     return 42
 }
-private func mockClose(_: UnsafeMutableRawPointer?, _: CInt) -> CInt { 0 }
-private func mockRead(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, _: Int) -> Int { 0 }
-private func mockWrite(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeRawPointer?, count: Int) -> Int {
+private func mockClose(_: UnsafeMutableRawPointer?, _: Int32) -> Int32 { 0 }
+private func mockRead(_: UnsafeMutableRawPointer?, _: Int32, _: UnsafeMutableRawPointer?, _: Int) -> Int { 0 }
+private func mockWrite(_: UnsafeMutableRawPointer?, _: Int32, _: UnsafeRawPointer?, count: Int) -> Int {
     mockWriteCalled = true
     mockBytesWritten = count
     return count
 }
-private func mockPRead(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, count: Int, _: Int64) -> Int {
+private func mockPRead(_: UnsafeMutableRawPointer?, _: Int32, _: UnsafeMutableRawPointer?, count: Int, _: Int64) -> Int
+{
     count
 }
-private func mockPWrite(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeRawPointer?, count: Int, _: Int64) -> Int {
+private func mockPWrite(_: UnsafeMutableRawPointer?, _: Int32, _: UnsafeRawPointer?, count: Int, _: Int64) -> Int {
     count
 }
-private func mockSeek(_: UnsafeMutableRawPointer?, _: CInt, off: Int64, _: CInt) -> Int64 { off }
-private func mockSync(_: UnsafeMutableRawPointer?, _: CInt) -> CInt { 0 }
-private func mockPipe(_: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<CInt>?, _: CInt) -> CInt {
+private func mockSeek(_: UnsafeMutableRawPointer?, _: Int32, off: Int64, _: Int32) -> Int64 { off }
+private func mockSync(_: UnsafeMutableRawPointer?, _: Int32) -> Int32 { 0 }
+private func mockPipe(_: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<Int32>?, _: Int32) -> Int32 {
     fds?[0] = 10
     fds?[1] = 11
     return 0
 }
-private func mockFlock(_: UnsafeMutableRawPointer?, _: CInt, _: CInt) -> CInt { 0 }
+private func mockFlock(_: UnsafeMutableRawPointer?, _: Int32, _: Int32) -> Int32 { 0 }
 private func mockStat(
     _: UnsafeMutableRawPointer?,
-    _: CInt,
+    _: Int32,
     _: UnsafeMutablePointer<UInt64>?,
     _: UnsafeMutablePointer<UInt32>?,
     _: UnsafeMutablePointer<Int64>?
-) -> CInt { 0 }
-private func mockTruncate(_: UnsafeMutableRawPointer?, _: CInt, _: Int64) -> CInt { 0 }
-private func mockDuplicate(_: UnsafeMutableRawPointer?, _: CInt) -> CInt { 43 }
-private func mockIsNonBlocking(_: UnsafeMutableRawPointer?, _: CInt) -> CInt { 0 }
-private func mockSetNonBlocking(_: UnsafeMutableRawPointer?, _: CInt, _: CInt) -> CInt { 0 }
-private func mockWritev(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeRawPointer?, count: CInt) -> Int {
+) -> Int32 { 0 }
+private func mockTruncate(_: UnsafeMutableRawPointer?, _: Int32, _: Int64) -> Int32 { 0 }
+private func mockDuplicate(_: UnsafeMutableRawPointer?, _: Int32) -> Int32 { 43 }
+private func mockIsNonBlocking(_: UnsafeMutableRawPointer?, _: Int32) -> Int32 { 0 }
+private func mockSetNonBlocking(_: UnsafeMutableRawPointer?, _: Int32, _: Int32) -> Int32 { 0 }
+private func mockWritev(_: UnsafeMutableRawPointer?, _: Int32, _: UnsafeRawPointer?, count: Int32) -> Int {
     mockWritevCalled = true
     return Int(count * 10)
 }
-private func mockReadv(_: UnsafeMutableRawPointer?, _: CInt, _: UnsafeMutableRawPointer?, count: CInt) -> Int {
+private func mockReadv(_: UnsafeMutableRawPointer?, _: Int32, _: UnsafeMutableRawPointer?, count: Int32) -> Int {
     mockReadvCalled = true
     return Int(count * 10)
 }

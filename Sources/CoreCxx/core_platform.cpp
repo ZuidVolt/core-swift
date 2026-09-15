@@ -79,6 +79,19 @@ struct cr_darwin_timespec {
 };
 i32 kevent(i32 kq, const cr_darwin_kevent* changelist, i32 nchanges, cr_darwin_kevent* eventlist,
            i32 nevents, const cr_darwin_timespec* timeout) noexcept;
+typedef void* cr_posix_spawn_file_actions_t;
+typedef void* cr_posix_spawnattr_t;
+i32 posix_spawnp(i32* pid, const char* path, const cr_posix_spawn_file_actions_t* file_actions,
+                 const cr_posix_spawnattr_t* attrp, char* const argv[],
+                 char* const envp[]) noexcept;
+i32 posix_spawn_file_actions_init(cr_posix_spawn_file_actions_t* file_actions) noexcept;
+i32 posix_spawn_file_actions_destroy(cr_posix_spawn_file_actions_t* file_actions) noexcept;
+i32 posix_spawn_file_actions_adddup2(cr_posix_spawn_file_actions_t* file_actions, i32 fd,
+                                     i32 newfd) noexcept;
+i32 posix_spawn_file_actions_addchdir_np(cr_posix_spawn_file_actions_t* file_actions,
+                                         const char* path) noexcept;
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
+char*** _NSGetEnviron(void) noexcept;
 #elifdef __linux__
 i32 pipe2(i32* fds, i32 flags) noexcept;
 i32 fdatasync(i32 fd) noexcept;
@@ -94,7 +107,27 @@ struct cr_linux_epoll_event {
 #endif
 i32 epoll_ctl(i32 epfd, i32 op, i32 fd, cr_linux_epoll_event* event) noexcept;
 i32 epoll_wait(i32 epfd, cr_linux_epoll_event* events, i32 maxevents, i32 timeout) noexcept;
+struct cr_posix_spawn_file_actions_t {
+    i32 __allocated;
+    i32 __used;
+    void* __actions;
+    i32 __pad[16];
+};
+typedef void* cr_posix_spawnattr_t;
+i32 posix_spawnp(i32* pid, const char* path, const cr_posix_spawn_file_actions_t* file_actions,
+                 const cr_posix_spawnattr_t* attrp, char* const argv[],
+                 char* const envp[]) noexcept;
+i32 posix_spawn_file_actions_init(cr_posix_spawn_file_actions_t* file_actions) noexcept;
+i32 posix_spawn_file_actions_destroy(cr_posix_spawn_file_actions_t* file_actions) noexcept;
+i32 posix_spawn_file_actions_adddup2(cr_posix_spawn_file_actions_t* file_actions, i32 fd,
+                                     i32 newfd) noexcept;
+i32 posix_spawn_file_actions_addchdir_np(cr_posix_spawn_file_actions_t* file_actions,
+                                         const char* path) noexcept;
+isize syscall(isize number, ...) noexcept;
+extern char** environ;
 #endif
+i32 waitpid(i32 pid, i32* status, i32 options) noexcept;
+i32 kill(i32 pid, i32 sig) noexcept;
 }
 
 i32 core_pipe2(i32* _Nonnull fds, i32 flags) noexcept {
@@ -534,6 +567,137 @@ i32 core_reactor_poll(i32 reactor_fd, core_reactor_event_t* _Nonnull events, i32
 #endif
 }
 
+// ============================================================================
+// Process Operations Implementation
+// ============================================================================
+
+i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonnull path,
+               const char* _Nullable const* _Nonnull argv,
+               const char* _Nullable const* _Nullable envp,
+               const core_spawn_file_actions_t* _Nullable actions) noexcept {
+    *out_pid = -1;
+    *out_pidfd = -1;
+
+#if defined(__APPLE__) || defined(__linux__)
+    cr_posix_spawn_file_actions_t fa;
+#ifdef __APPLE__
+    fa = nullptr;
+#endif
+    i32 rc = posix_spawn_file_actions_init(&fa);
+    if (rc != 0) {
+        return rc;
+    }
+
+    if (actions != nullptr) {
+        if (actions->stdin_fd >= 0) {
+            rc = posix_spawn_file_actions_adddup2(&fa, actions->stdin_fd, 0);
+            if (rc != 0) {
+                (void)posix_spawn_file_actions_destroy(&fa);
+                return rc;
+            }
+        }
+        if (actions->stdout_fd >= 0) {
+            rc = posix_spawn_file_actions_adddup2(&fa, actions->stdout_fd, 1);
+            if (rc != 0) {
+                (void)posix_spawn_file_actions_destroy(&fa);
+                return rc;
+            }
+        }
+        if (actions->stderr_fd >= 0) {
+            rc = posix_spawn_file_actions_adddup2(&fa, actions->stderr_fd, 2);
+            if (rc != 0) {
+                (void)posix_spawn_file_actions_destroy(&fa);
+                return rc;
+            }
+        }
+        if (actions->working_dir != nullptr) {
+            rc = posix_spawn_file_actions_addchdir_np(&fa, actions->working_dir);
+            if (rc != 0) {
+                (void)posix_spawn_file_actions_destroy(&fa);
+                return rc;
+            }
+        }
+    }
+
+    char* const* actual_env = nullptr;
+    if (envp != nullptr) {
+        actual_env =
+            reinterpret_cast<char* const*>(const_cast<void*>(reinterpret_cast<const void*>(envp)));
+    } else {
+#ifdef __APPLE__
+        actual_env = *_NSGetEnviron();
+#elifdef __linux__
+        actual_env = environ;
+#endif
+    }
+
+    char* const* actual_argv =
+        reinterpret_cast<char* const*>(const_cast<void*>(reinterpret_cast<const void*>(argv)));
+
+    i32 pid = 0;
+    rc = posix_spawnp(&pid, path, &fa, nullptr, actual_argv, actual_env);
+    (void)posix_spawn_file_actions_destroy(&fa);
+
+    if (rc != 0) {
+        return rc;
+    }
+
+    *out_pid = pid;
+
+#ifdef __linux__
+    // Try to obtain pidfd on Linux (kernel >= 5.3, __NR_pidfd_open = 434)
+    const isize pfd = syscall(434, static_cast<isize>(pid), 0);
+    if (pfd >= 0) {
+        *out_pidfd = static_cast<i32>(pfd);
+    }
+#endif
+
+    return 0;
+#else
+    return 38; // ENOSYS
+#endif
+}
+
+i32 core_waitpid(i32 pid, i32 /*pidfd*/, i32* _Nonnull out_status, i32 options) noexcept {
+#if defined(__APPLE__) || defined(__linux__)
+    return waitpid(pid, out_status, options);
+#else
+    return -1;
+#endif
+}
+
+i32 core_kill(i32 pid, i32 pidfd, i32 signal, i32 to_process_group) noexcept {
+#ifdef __linux__
+    if (to_process_group == 0 && pidfd >= 0) {
+        // __NR_pidfd_send_signal = 422
+        const isize res =
+            syscall(422, static_cast<isize>(pidfd), static_cast<isize>(signal), nullptr, 0);
+        if (res == 0) {
+            return 0;
+        }
+    }
+    const i32 target_pid = (to_process_group != 0) ? -pid : pid;
+    return kill(target_pid, signal);
+#elifdef __APPLE__
+    const i32 target_pid = (to_process_group != 0) ? -pid : pid;
+    return kill(target_pid, signal);
+#else
+    return -1;
+#endif
+}
+
+const char* _Nullable const* _Nullable core_get_environ(void) noexcept {
+#ifdef __APPLE__
+    char*** p = _NSGetEnviron();
+    return p != nullptr ? *p : nullptr;
+#elif defined(__linux__) || defined(__unix__)
+    extern char** environ;
+    return environ;
+#else
+    return nullptr;
+#endif
+}
+
 #else
 // Bare-metal / freestanding microcontroller stub
 void* _Nullable core_virtual_reserve(usize /*size*/) noexcept {
@@ -656,5 +820,26 @@ i32 core_reactor_ctl(i32 /*reactor_fd*/, i32 /*op*/, i32 /*target_fd*/, u32 /*in
 i32 core_reactor_poll(i32 /*reactor_fd*/, core_reactor_event_t* _Nonnull /*events*/,
                       i32 /*max_events*/, i64 /*timeout_nanos*/) noexcept {
     return -1;
+}
+
+i32 core_spawn(i32* _Nonnull /*out_pid*/, i32* _Nonnull /*out_pidfd*/,
+               const char* _Nonnull /*path*/, const char* _Nullable const* _Nonnull /*argv*/,
+               const char* _Nullable const* _Nullable /*envp*/,
+               const core_spawn_file_actions_t* _Nullable /*actions*/
+               ) noexcept {
+    return 38; // ENOSYS
+}
+
+i32 core_waitpid(i32 /*pid*/, i32 /*pidfd*/, i32* _Nonnull /*out_status*/,
+                 i32 /*options*/) noexcept {
+    return -1;
+}
+
+i32 core_kill(i32 /*pid*/, i32 /*pidfd*/, i32 /*signal*/, i32 /*to_process_group*/) noexcept {
+    return -1;
+}
+
+const char* _Nullable const* _Nullable core_get_environ(void) noexcept {
+    return nullptr;
 }
 #endif

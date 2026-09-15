@@ -13,7 +13,7 @@ extension Net {
         public var socket: Net.Socket
 
         @inlinable
-        public var rawFd: CInt { socket.rawFd }
+        public var rawFd: Int32 { socket.rawFd }
 
         @inlinable
         public init(socket: consuming Net.Socket) {
@@ -21,7 +21,7 @@ extension Net {
         }
 
         @inlinable
-        public init(rawFd: CInt) {
+        public init(rawFd: Int32) {
             self.socket = Net.Socket(raw: rawFd)
         }
 
@@ -83,7 +83,7 @@ extension Net {
         public var socket: Net.Socket
 
         @inlinable
-        public var rawFd: CInt { socket.rawFd }
+        public var rawFd: Int32 { socket.rawFd }
 
         @inlinable
         public init(socket: consuming Net.Socket) {
@@ -91,7 +91,7 @@ extension Net {
         }
 
         @inlinable
-        public init(rawFd: CInt) {
+        public init(rawFd: Int32) {
             self.socket = Net.Socket(raw: rawFd)
         }
 

@@ -486,7 +486,7 @@ struct VirtualSocketPropertyTests {
             #expect(strictMock.fallbackMode == .strictPanic)
 
             // 2. Configured hooks in strict mode execute cleanly without panicking
-            var closedFd: CInt = -1
+            var closedFd: Int32 = -1
             strictMock.onClose = { fd in
                 closedFd = fd
                 return 0
@@ -529,8 +529,8 @@ struct VirtualSocketPropertyTests {
             let errorMock = MockBackend(base: .host)
             errorMock.onGetsockopt = { fd, level, optname, optval, optlen in
                 if let optval, let optlen, optlen.pointee >= 4 {
-                    let errCode: CInt = 61  // Darwin ECONNREFUSED
-                    UnsafeMutableRawPointer(optval).storeBytes(of: errCode, as: CInt.self)
+                    let errCode: Int32 = 61  // Darwin ECONNREFUSED
+                    UnsafeMutableRawPointer(optval).storeBytes(of: errCode, as: Int32.self)
                     optlen.pointee = 4
                     return 0
                 }
@@ -802,7 +802,7 @@ struct VirtualSocketPropertyTests {
         func testAsyncLineSequenceLifecycle() async throws {
             // 1. Drop without iteration closes fd cleanly
             let mock = MockBackend(base: .host)
-            var closedRawFd: CInt = -1
+            var closedRawFd: Int32 = -1
             mock.onClose = { fd in
                 closedRawFd = fd
                 return 0
@@ -838,7 +838,7 @@ struct VirtualSocketPropertyTests {
         @Test("SO_REUSEADDR, TCP_NODELAY and explicit consuming close()")
         func testSocketOptionsAndClose() throws {
             let mock = MockBackend(base: .host)
-            var closedFd: CInt = -1
+            var closedFd: Int32 = -1
             mock.onClose = { fd in
                 closedFd = fd
                 return 0

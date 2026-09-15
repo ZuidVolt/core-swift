@@ -100,7 +100,7 @@
 #pragma clang poison execve
 #pragma clang poison longjmp
 #pragma clang poison setjmp
-#pragma clang poison signal
+// #pragma clang poison signal // disabled for Sources/CoreCxx/include/core_platform.hpp
 
 // Ban standard libc file, console, and string I/O operations
 #pragma clang poison printf
