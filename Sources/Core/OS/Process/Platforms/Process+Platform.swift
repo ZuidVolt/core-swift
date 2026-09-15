@@ -179,41 +179,23 @@ extension Process {
                 for (k, v) in overrides {
                     if let v { fullDict[k.rawValue] = v } else { fullDict.removeValue(forKey: k.rawValue) }
                 }
-
-                let envCount = fullDict.count
-                let envpPtrBytes = (envCount + 1) * ptrStride
-                var envStrBytes = 0
-                for (k, v) in fullDict {
-                    envStrBytes += k.utf8.count + 1 + v.utf8.count + 1  // "KEY=VALUE\0"
-                }
-                let envHeaderAligned = (envpPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
-                let totalEnvBytes = envHeaderAligned + envStrBytes
-
-                if let raw = allocator.allocate(bytes: totalEnvBytes, alignment: ptrAlign) {
-                    envpRaw = raw
-                    let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
-                    var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
-                    var idx = 0
-                    for (k, v) in fullDict {
-                        let entry = "\(k)=\(v)"
-                        let len = entry.utf8.count + 1
-                        entry.withCString { src in
-                            envCursor.initialize(from: src, count: len)
-                        }
-                        cEnvp[idx] = UnsafePointer(envCursor)
-                        envCursor = envCursor.advanced(by: len)
-                        idx += 1
-                    }
-                    cEnvp[envCount] = nil
-                    cEnvpBase = UnsafePointer(cEnvp)
-                }
+                packEnvDict(fullDict)
             }
         case .custom(let dict):
-            let envCount = dict.count
+            var fullDict: [String: String] = [:]
+            fullDict.reserveCapacity(dict.count)
+            for (k, v) in dict {
+                fullDict[k.rawValue] = v
+            }
+            packEnvDict(fullDict)
+        }
+
+        func packEnvDict(_ envDict: [String: String]) {
+            let envCount = envDict.count
             let envpPtrBytes = (envCount + 1) * ptrStride
             var envStrBytes = 0
-            for (k, v) in dict {
-                envStrBytes += k.rawValue.utf8.count + 1 + v.utf8.count + 1  // "KEY=VALUE\0"
+            for (k, v) in envDict {
+                envStrBytes += k.utf8.count + 1 + v.utf8.count + 1  // "KEY=VALUE\0"
             }
             let envHeaderAligned = (envpPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
             let totalEnvBytes = envHeaderAligned + envStrBytes
@@ -223,8 +205,8 @@ extension Process {
                 let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
                 var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
                 var idx = 0
-                for (k, v) in dict {
-                    let entry = "\(k.rawValue)=\(v)"
+                for (k, v) in envDict {
+                    let entry = "\(k)=\(v)"
                     let len = entry.utf8.count + 1
                     entry.withCString { src in
                         envCursor.initialize(from: src, count: len)
@@ -242,41 +224,84 @@ extension Process {
         var childPid: Int32 = -1
         var childPidFd: Int32 = -1
 
+        let opts = configuration.platformOptions
+        let hasCredentials =
+            (opts.userID != nil || opts.groupID != nil
+                || (opts.supplementaryGroups != nil && !opts.supplementaryGroups!.isEmpty))
+
+        var sgroupsArray: [UInt32] = []
+        if let sgroups = opts.supplementaryGroups {
+            sgroupsArray = sgroups.map { UInt32($0) }
+        }
+
         var actions = core_spawn_file_actions_t(
             stdin_fd: stdinChildFd,
             stdout_fd: stdoutChildFd,
             stderr_fd: stderrChildFd,
             working_dir: nil,
-            create_session: configuration.platformOptions.createSession ? 1 : 0
+            create_session: opts.createSession ? 1 : 0,
+            process_group_id: opts.processGroupID.map { Int32($0) } ?? -1,
+            has_credentials: hasCredentials ? 1 : 0,
+            user_id: opts.userID.map { UInt32($0) } ?? 0,
+            group_id: opts.groupID.map { UInt32($0) } ?? 0,
+            sgroups_count: Int32(sgroupsArray.count),
+            sgroups: nil,
+            qos_class: Int32(opts.qualityOfService.rawValue),
+            configurator: nil,
+            configurator_ctx: nil
         )
 
-        let spawnError: Int32 = resolvedPath.withCString { cPath in
-            let argvBase = UnsafePointer(cArgv)
-
-            if let workingDirectory = configuration.workingDirectory {
-                return workingDirectory.withCString { cDir in
-                    actions.working_dir = cDir
-                    return withUnsafePointer(to: actions) { actionsPtr in
-                        backend.processSpawn(
-                            outPid: &childPid,
-                            outPidFd: &childPidFd,
-                            path: cPath,
-                            argv: argvBase,
-                            envp: cEnvpBase,
-                            actions: actionsPtr
-                        )
+        #if canImport(Darwin)
+            typealias SpawnConfigFn =
+                @Sendable (inout posix_spawnattr_t?, inout posix_spawn_file_actions_t?) throws -> Void
+            if opts.preSpawnProcessConfigurator != nil {
+                actions.configurator = { ctx, attrs, fas in
+                    guard let ctx else { return 0 }
+                    let config = ctx.assumingMemoryBound(to: SpawnConfigFn.self).pointee
+                    let attrPtr = attrs.assumingMemoryBound(to: posix_spawnattr_t?.self)
+                    let faPtr = fas.assumingMemoryBound(to: posix_spawn_file_actions_t?.self)
+                    do {
+                        try config(&attrPtr.pointee, &faPtr.pointee)
+                        return 0
+                    } catch {
+                        return 1  // EPERM
                     }
                 }
             }
-            return withUnsafePointer(to: actions) { actionsPtr in
-                backend.processSpawn(
-                    outPid: &childPid,
-                    outPidFd: &childPidFd,
-                    path: cPath,
-                    argv: argvBase,
-                    envp: cEnvpBase,
-                    actions: actionsPtr
-                )
+        #endif
+
+        let spawnError: Int32 = resolvedPath.withCString { cPath in
+            let argvBase = UnsafePointer(cArgv)
+            return sgroupsArray.withUnsafeBufferPointer { sgroupsBuf in
+                actions.sgroups = sgroupsBuf.baseAddress
+                let invokeSpawn = { (actionsPtr: UnsafePointer<core_spawn_file_actions_t>) -> Int32 in
+                    backend.processSpawn(
+                        outPid: &childPid,
+                        outPidFd: &childPidFd,
+                        path: cPath,
+                        argv: argvBase,
+                        envp: cEnvpBase,
+                        actions: actionsPtr
+                    )
+                }
+                let runSpawn = { () -> Int32 in
+                    #if canImport(Darwin)
+                        if let spawnConfig = opts.preSpawnProcessConfigurator {
+                            return withUnsafePointer(to: spawnConfig) { configPtr in
+                                actions.configurator_ctx = UnsafeMutableRawPointer(mutating: configPtr)
+                                return withUnsafePointer(to: actions, invokeSpawn)
+                            }
+                        }
+                    #endif
+                    return withUnsafePointer(to: actions, invokeSpawn)
+                }
+                if let workingDirectory = configuration.workingDirectory {
+                    return workingDirectory.withCString { cDir in
+                        actions.working_dir = cDir
+                        return runSpawn()
+                    }
+                }
+                return runSpawn()
             }
         }
 

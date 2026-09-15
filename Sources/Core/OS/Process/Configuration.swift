@@ -3,9 +3,9 @@
 import CoreCxx
 
 #if canImport(Darwin)
-    import Darwin
+    public import Darwin
 #elseif canImport(Glibc)
-    import Glibc
+    public import Glibc
 #endif
 
 // MARK: - TerminationStatus
@@ -301,25 +301,126 @@ public struct Environment: Sendable, Hashable {
     }
 }
 
+// MARK: - QualityOfService
+
+/// Constants that indicate the nature and importance of work to the system.
+public enum QualityOfService: Int, Sendable, Hashable {
+    case userInteractive = 0x21
+    case userInitiated = 0x19
+    case `default` = -1
+    case utility = 0x11
+    case background = 0x09
+}
+
+// MARK: - TeardownStep
+
+/// A step in a graceful shutdown sequence.
+public struct TeardownStep: Sendable, Hashable {
+    internal enum Storage: Sendable, Hashable {
+        case sendSignal(Signal, toProcessGroup: Bool, allowedDuration: Swift.Duration)
+        case gracefulShutDown(toProcessGroup: Bool, allowedDuration: Swift.Duration)
+        case kill
+    }
+    internal var storage: Storage
+
+    /// Sends a signal to the process and waits for the specified duration before proceeding to the next step.
+    public static func send(
+        signal: Signal,
+        toProcessGroup: Bool = false,
+        allowedDurationToNextStep: Swift.Duration
+    ) -> Self {
+        return Self(
+            storage: .sendSignal(
+                signal,
+                toProcessGroup: toProcessGroup,
+                allowedDuration: allowedDurationToNextStep
+            )
+        )
+    }
+
+    /// Sends a signal to the process and waits for the specified Core.Duration before proceeding to the next step.
+    public static func send(
+        signal: Signal,
+        toProcessGroup: Bool = false,
+        allowedDurationToNextStep: Core.Duration
+    ) -> Self {
+        send(
+            signal: signal,
+            toProcessGroup: toProcessGroup,
+            allowedDurationToNextStep: Swift.Duration.nanoseconds(allowedDurationToNextStep.nanoseconds)
+        )
+    }
+
+    /// Attempts a graceful shutdown, waiting for the specified duration before proceeding to the next step.
+    public static func gracefulShutDown(
+        toProcessGroup: Bool = false,
+        allowedDurationToNextStep: Swift.Duration
+    ) -> Self {
+        return Self(
+            storage: .gracefulShutDown(
+                toProcessGroup: toProcessGroup,
+                allowedDuration: allowedDurationToNextStep
+            )
+        )
+    }
+
+    /// Attempts a graceful shutdown, waiting for the specified Core.Duration before proceeding to the next step.
+    public static func gracefulShutDown(
+        toProcessGroup: Bool = false,
+        allowedDurationToNextStep: Core.Duration
+    ) -> Self {
+        gracefulShutDown(
+            toProcessGroup: toProcessGroup,
+            allowedDurationToNextStep: Swift.Duration.nanoseconds(allowedDurationToNextStep.nanoseconds)
+        )
+    }
+
+    /// Terminates the process immediately with SIGKILL.
+    public static var kill: Self {
+        return Self(storage: .kill)
+    }
+}
+
 // MARK: - PlatformOptions
 
 /// Platform-specific options for launching subprocesses.
-public struct PlatformOptions: Sendable, Hashable {
-    public var userID: Int32?
-    public var groupID: Int32?
-    public var processGroupID: Int32?
-    public var createSession: Bool
+public struct PlatformOptions: Sendable {
+    public var qualityOfService: QualityOfService = .default
+    public var userID: uid_t?
+    public var groupID: gid_t?
+    public var supplementaryGroups: [gid_t]?
+    public var processGroupID: pid_t?
+    public var createSession: Bool = false
+    public var teardownSequence: [TeardownStep] = []
+    #if canImport(Darwin)
+        public var preSpawnProcessConfigurator:
+            (
+                @Sendable (
+                    inout posix_spawnattr_t?,
+                    inout posix_spawn_file_actions_t?
+                ) throws -> Void
+            )?
+    #endif
 
     public init(
-        userID: Int32? = nil,
-        groupID: Int32? = nil,
-        processGroupID: Int32? = nil,
-        createSession: Bool = false
+        qualityOfService: QualityOfService = .default,
+        userID: uid_t? = nil,
+        groupID: gid_t? = nil,
+        supplementaryGroups: [gid_t]? = nil,
+        processGroupID: pid_t? = nil,
+        createSession: Bool = false,
+        teardownSequence: [TeardownStep] = []
     ) {
+        self.qualityOfService = qualityOfService
         self.userID = userID
         self.groupID = groupID
+        self.supplementaryGroups = supplementaryGroups
         self.processGroupID = processGroupID
         self.createSession = createSession
+        self.teardownSequence = teardownSequence
+        #if canImport(Darwin)
+            self.preSpawnProcessConfigurator = nil
+        #endif
     }
 }
 
@@ -329,7 +430,7 @@ public struct PlatformOptions: Sendable, Hashable {
 ///
 /// Unlike stream redirections, `Configuration` does not own open file handles,
 /// so it is lightweight, `Copyable`, `Sendable`, and reusable.
-public struct Configuration: Sendable, Hashable {
+public struct Configuration: Sendable {
     public var executable: Executable
     public var arguments: Arguments
     public var environment: Environment

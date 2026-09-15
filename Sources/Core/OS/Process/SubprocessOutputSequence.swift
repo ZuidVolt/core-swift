@@ -55,7 +55,8 @@ import Synchronization
 
         /// Exposes this output sequence as a line-by-line stream.
         public var lines: AsyncLineSequence {
-            AsyncLineSequence(owningFd: state.rawFd, backend: state.backend)
+            let dupFd = state.rawFd >= 0 ? state.backend.duplicate(state.rawFd) : -1
+            return AsyncLineSequence(owningFd: dupFd, backend: state.backend)
         }
 
         public struct AsyncIterator: AsyncIteratorProtocol {

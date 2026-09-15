@@ -112,6 +112,11 @@ public typealias ProcessKillHook =
         Int32,
         Int32
     ) -> Int32
+public typealias ProcessPeekExitedHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        Int32
+    ) -> Int32
 
 /// Portable vector descriptor matching POSIX `struct iovec` memory layout (16 bytes on 64-bit platforms).
 @usableFromInline
@@ -173,6 +178,7 @@ extension IO {
         public var processSpawnHook: ProcessSpawnHook
         public var processWaitPidHook: ProcessWaitPidHook
         public var processKillHook: ProcessKillHook
+        public var processPeekExitedHook: ProcessPeekExitedHook
         public var platform: Platform
         public var context: UnsafeMutableRawPointer?
 
@@ -222,6 +228,7 @@ extension IO {
             processSpawn: ProcessSpawnHook? = nil,
             processWaitPid: ProcessWaitPidHook? = nil,
             processKill: ProcessKillHook? = nil,
+            processPeekExited: ProcessPeekExitedHook? = nil,
             platform: Platform = .current,
             context: UnsafeMutableRawPointer? = nil
         ) {
@@ -264,6 +271,7 @@ extension IO {
                 self.processSpawnHook = processSpawn ?? hostProcessSpawn
                 self.processWaitPidHook = processWaitPid ?? hostProcessWaitPid
                 self.processKillHook = processKill ?? hostProcessKill
+                self.processPeekExitedHook = processPeekExited ?? hostProcessPeekExited
             #else
                 self.openatHook = openat ?? unconfiguredOpenAt
                 self.unlinkHook = unlink ?? unconfiguredUnlink
@@ -286,6 +294,7 @@ extension IO {
                 self.processSpawnHook = processSpawn ?? unconfiguredProcessSpawn
                 self.processWaitPidHook = processWaitPid ?? unconfiguredProcessWaitPid
                 self.processKillHook = processKill ?? unconfiguredProcessKill
+                self.processPeekExitedHook = processPeekExited ?? unconfiguredProcessPeekExited
             #endif
             self.platform = platform
             self.context = context
@@ -331,6 +340,7 @@ extension IO {
             processSpawn: ProcessSpawnHook? = nil,
             processWaitPid: ProcessWaitPidHook? = nil,
             processKill: ProcessKillHook? = nil,
+            processPeekExited: ProcessPeekExitedHook? = nil,
             platform: Platform? = nil,
             context: UnsafeMutableRawPointer? = nil
         ) -> Self {
@@ -373,6 +383,7 @@ extension IO {
             if let processSpawn { copy.processSpawnHook = processSpawn }
             if let processWaitPid { copy.processWaitPidHook = processWaitPid }
             if let processKill { copy.processKillHook = processKill }
+            if let processPeekExited { copy.processPeekExitedHook = processPeekExited }
             if let platform { copy.platform = platform }
             if let context { copy.context = context }
             return copy
@@ -602,6 +613,11 @@ extension IO {
             _ pid: Int32, _ pidfd: Int32, _ signal: Int32, _ toProcessGroup: Int32
         ) -> Int32 {
             processKillHook(context, pid, pidfd, signal, toProcessGroup)
+        }
+
+        @inlinable
+        public func processPeekExited(_ pid: Int32) -> Bool {
+            processPeekExitedHook(context, pid) != 0
         }
 
         @inlinable
@@ -1019,6 +1035,14 @@ extension IO {
         core_kill(pid, pidfd, signal, toProcessGroup)
     }
 
+    @usableFromInline
+    internal func hostProcessPeekExited(
+        _ context: UnsafeMutableRawPointer?,
+        pid: Int32
+    ) -> Int32 {
+        core_process_peek_exited(pid)
+    }
+
 #else
     @usableFromInline
     internal func unconfiguredOpen(
@@ -1257,6 +1281,13 @@ extension IO {
         _: CInt,
         _: CInt,
         _: CInt,
+        _: CInt
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredProcessPeekExited(
+        _: UnsafeMutableRawPointer?,
         _: CInt
     ) -> CInt {
         panic("IO.Backend unconfigured")

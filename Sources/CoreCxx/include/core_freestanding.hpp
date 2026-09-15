@@ -96,7 +96,7 @@
 #pragma clang poison quick_exit
 #pragma clang poison _Exit
 #pragma clang poison abort
-#pragma clang poison fork
+// #pragma clang poison fork // disabled for Sources/CoreCxx/core_platform.cpp
 #pragma clang poison execve
 #pragma clang poison longjmp
 #pragma clang poison setjmp

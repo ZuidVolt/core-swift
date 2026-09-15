@@ -84,12 +84,21 @@ typedef void* cr_posix_spawnattr_t;
 i32 posix_spawnp(i32* pid, const char* path, const cr_posix_spawn_file_actions_t* file_actions,
                  const cr_posix_spawnattr_t* attrp, char* const argv[],
                  char* const envp[]) noexcept;
+i32 posix_spawn(i32* pid, const char* path, const cr_posix_spawn_file_actions_t* file_actions,
+                const cr_posix_spawnattr_t* attrp, char* const argv[], char* const envp[]) noexcept;
 i32 posix_spawn_file_actions_init(cr_posix_spawn_file_actions_t* file_actions) noexcept;
 i32 posix_spawn_file_actions_destroy(cr_posix_spawn_file_actions_t* file_actions) noexcept;
 i32 posix_spawn_file_actions_adddup2(cr_posix_spawn_file_actions_t* file_actions, i32 fd,
                                      i32 newfd) noexcept;
 i32 posix_spawn_file_actions_addchdir_np(cr_posix_spawn_file_actions_t* file_actions,
                                          const char* path) noexcept;
+i32 posix_spawnattr_init(cr_posix_spawnattr_t* attrp) noexcept;
+i32 posix_spawnattr_destroy(cr_posix_spawnattr_t* attrp) noexcept;
+i32 posix_spawnattr_setflags(cr_posix_spawnattr_t* attrp, short flags) noexcept;
+i32 posix_spawnattr_setpgroup(cr_posix_spawnattr_t* attrp, i32 pgroup) noexcept;
+i32 posix_spawnattr_setsigmask(cr_posix_spawnattr_t* attrp, const void* sigmask) noexcept;
+i32 posix_spawnattr_setsigdefault(cr_posix_spawnattr_t* attrp, const void* sigdefault) noexcept;
+i32 posix_spawnattr_set_qos_class_np(cr_posix_spawnattr_t* attrp, i32 qos_class) noexcept;
 // NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 char*** _NSGetEnviron(void) noexcept;
 #elifdef __linux__
@@ -113,21 +122,67 @@ struct cr_posix_spawn_file_actions_t {
     void* __actions;
     i32 __pad[16];
 };
-typedef void* cr_posix_spawnattr_t;
+struct cr_posix_spawnattr_t {
+    char __pad[336];
+};
 i32 posix_spawnp(i32* pid, const char* path, const cr_posix_spawn_file_actions_t* file_actions,
                  const cr_posix_spawnattr_t* attrp, char* const argv[],
                  char* const envp[]) noexcept;
+i32 posix_spawn(i32* pid, const char* path, const cr_posix_spawn_file_actions_t* file_actions,
+                const cr_posix_spawnattr_t* attrp, char* const argv[], char* const envp[]) noexcept;
 i32 posix_spawn_file_actions_init(cr_posix_spawn_file_actions_t* file_actions) noexcept;
 i32 posix_spawn_file_actions_destroy(cr_posix_spawn_file_actions_t* file_actions) noexcept;
 i32 posix_spawn_file_actions_adddup2(cr_posix_spawn_file_actions_t* file_actions, i32 fd,
                                      i32 newfd) noexcept;
 i32 posix_spawn_file_actions_addchdir_np(cr_posix_spawn_file_actions_t* file_actions,
                                          const char* path) noexcept;
+i32 posix_spawnattr_init(cr_posix_spawnattr_t* attrp) noexcept;
+i32 posix_spawnattr_destroy(cr_posix_spawnattr_t* attrp) noexcept;
+i32 posix_spawnattr_setflags(cr_posix_spawnattr_t* attrp, short flags) noexcept;
+i32 posix_spawnattr_setpgroup(cr_posix_spawnattr_t* attrp, i32 pgroup) noexcept;
+i32 posix_spawnattr_setsigmask(cr_posix_spawnattr_t* attrp, const void* sigmask) noexcept;
+i32 posix_spawnattr_setsigdefault(cr_posix_spawnattr_t* attrp, const void* sigdefault) noexcept;
 isize syscall(isize number, ...) noexcept;
 extern char** environ;
 #endif
+#ifdef __APPLE__
+constexpr i32 CR_P_PID = 1;
+constexpr u32 CR_WEXITED = 0x00000004U;
+constexpr u32 CR_WNOHANG = 0x00000001U;
+constexpr u32 CR_WNOWAIT = 0x00000020U;
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
+int* __error(void) noexcept;
+#elifdef __linux__
+constexpr i32 CR_P_PID = 1;
+constexpr u32 CR_WEXITED = 4U;
+constexpr u32 CR_WNOHANG = 1U;
+constexpr u32 CR_WNOWAIT = 0x01000000U;
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
+int* __errno_location(void) noexcept;
+#endif
+
+struct cr_siginfo_t {
+    i32 si_signo;
+    i32 si_errno;
+    i32 si_code;
+    i32 si_pid;
+    char padding[112];
+};
+
+i32 waitid(i32 idtype, u32 id, void* infop, i32 options) noexcept;
 i32 waitpid(i32 pid, i32* status, i32 options) noexcept;
 i32 kill(i32 pid, i32 sig) noexcept;
+i32 sigemptyset(void* set) noexcept;
+i32 sigfillset(void* set) noexcept;
+i32 fork(void) noexcept;
+i32 setsid(void) noexcept;
+i32 setgid(u32 gid) noexcept;
+i32 setuid(u32 uid) noexcept;
+i32 setgroups(i32 size, const u32* list) noexcept;
+void _exit(i32 status) noexcept;
+isize read(i32 fd, void* buf, usize count) noexcept;
+isize write(i32 fd, const void* buf, usize count) noexcept;
+i32 close(i32 fd) noexcept;
 }
 
 i32 core_pipe2(i32* _Nonnull fds, i32 flags) noexcept {
@@ -579,11 +634,17 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
     *out_pidfd = -1;
 
 #if defined(__APPLE__) || defined(__linux__)
+    i32 rc = 0;
+    u16 flags = 0x0008U | 0x0004U; // POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
+#ifdef __APPLE__
+    flags |= 0x2000U; // POSIX_SPAWN_CLOEXEC_DEFAULT
+#endif
+
     cr_posix_spawn_file_actions_t fa;
 #ifdef __APPLE__
     fa = nullptr;
 #endif
-    i32 rc = posix_spawn_file_actions_init(&fa);
+    rc = posix_spawn_file_actions_init(&fa);
     if (rc != 0) {
         return rc;
     }
@@ -634,8 +695,131 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
     char* const* actual_argv =
         reinterpret_cast<char* const*>(const_cast<void*>(reinterpret_cast<const void*>(argv)));
 
+    cr_posix_spawnattr_t attr;
+#ifdef __APPLE__
+    attr = nullptr;
+#endif
+    rc = posix_spawnattr_init(&attr);
+    if (rc != 0) {
+        (void)posix_spawn_file_actions_destroy(&fa);
+        return rc;
+    }
+
+    char no_signals[128] = {0};
+    char all_signals[128] = {0};
+    (void)sigemptyset(no_signals);
+    (void)sigfillset(all_signals);
+    (void)posix_spawnattr_setsigmask(&attr, no_signals);
+    (void)posix_spawnattr_setsigdefault(&attr, all_signals);
+
+    if (actions != nullptr) {
+        if (actions->process_group_id >= 0) {
+            flags |= 0x0002U; // POSIX_SPAWN_SETPGROUP
+            (void)posix_spawnattr_setpgroup(&attr, actions->process_group_id);
+        }
+#ifdef __APPLE__
+        if (actions->qos_class != -1) {
+            (void)posix_spawnattr_set_qos_class_np(&attr, actions->qos_class);
+        }
+#endif
+        if (actions->create_session != 0) {
+            flags |= 0x0400U; // POSIX_SPAWN_SETSID
+        }
+    }
+    (void)posix_spawnattr_setflags(&attr, static_cast<short>(flags));
+
+    if (actions != nullptr && actions->configurator != nullptr) {
+        const i32 cfg_rc = actions->configurator(
+            actions->configurator_ctx, static_cast<void*>(&attr), static_cast<void*>(&fa));
+        if (cfg_rc != 0) {
+            (void)posix_spawnattr_destroy(&attr);
+            (void)posix_spawn_file_actions_destroy(&fa);
+            return cfg_rc;
+        }
+    }
+
+    if (actions != nullptr && actions->has_credentials != 0) {
+        // Pre-fork execution path for setting UID/GID/supplementary groups
+        i32 pipefd[2];
+        if (pipe(pipefd) != 0) {
+            (void)posix_spawnattr_destroy(&attr);
+            (void)posix_spawn_file_actions_destroy(&fa);
+            return 12; // ENOMEM
+        }
+        (void)fcntl(pipefd[0], 2 /* F_SETFD */, 1 /* FD_CLOEXEC */);
+        (void)fcntl(pipefd[1], 2 /* F_SETFD */, 1 /* FD_CLOEXEC */);
+
+        const i32 child = fork();
+        if (child < 0) {
+            (void)close(pipefd[0]);
+            (void)close(pipefd[1]);
+            (void)posix_spawnattr_destroy(&attr);
+            (void)posix_spawn_file_actions_destroy(&fa);
+            return 12;
+        }
+
+        if (child == 0) {
+            // Child process
+            (void)close(pipefd[0]);
+            if (actions->create_session != 0) {
+                (void)setsid();
+            }
+            if (actions->sgroups_count > 0 && actions->sgroups != nullptr &&
+                setgroups(actions->sgroups_count, actions->sgroups) != 0) {
+                const i32 err = 1; // EPERM
+                (void)write(pipefd[1], &err, sizeof(err));
+                (void)close(pipefd[1]);
+                _exit(127);
+            }
+            if (actions->group_id != 0 && setgid(actions->group_id) != 0) {
+                const i32 err = 1; // EPERM
+                (void)write(pipefd[1], &err, sizeof(err));
+                (void)close(pipefd[1]);
+                _exit(127);
+            }
+            if (actions->user_id != 0 && setuid(actions->user_id) != 0) {
+                const i32 err = 1; // EPERM
+                (void)write(pipefd[1], &err, sizeof(err));
+                (void)close(pipefd[1]);
+                _exit(127);
+            }
+
+            flags |= 0x0040U; // POSIX_SPAWN_SETEXEC
+            (void)posix_spawnattr_setflags(&attr, static_cast<short>(flags));
+            i32 exec_pid = 0;
+            const i32 spawn_rc = posix_spawn(&exec_pid, path, &fa, &attr, actual_argv, actual_env);
+            (void)write(pipefd[1], &spawn_rc, sizeof(spawn_rc));
+            (void)close(pipefd[1]);
+            _exit(127);
+        }
+
+        // Parent process
+        (void)close(pipefd[1]);
+        i32 child_err = 0;
+        const isize nread = read(pipefd[0], &child_err, sizeof(child_err));
+        (void)close(pipefd[0]);
+        (void)posix_spawnattr_destroy(&attr);
+        (void)posix_spawn_file_actions_destroy(&fa);
+
+        if (nread > 0 && child_err != 0) {
+            (void)waitpid(child, nullptr, 0);
+            return child_err;
+        }
+
+        *out_pid = child;
+#ifdef __linux__
+        const isize pfd = syscall(434, static_cast<isize>(child), 0);
+        if (pfd >= 0) {
+            *out_pidfd = static_cast<i32>(pfd);
+        }
+#endif
+        return 0;
+    }
+
+    // Direct zero-allocation posix_spawnp path
     i32 pid = 0;
-    rc = posix_spawnp(&pid, path, &fa, nullptr, actual_argv, actual_env);
+    rc = posix_spawnp(&pid, path, &fa, &attr, actual_argv, actual_env);
+    (void)posix_spawnattr_destroy(&attr);
     (void)posix_spawn_file_actions_destroy(&fa);
 
     if (rc != 0) {
@@ -683,6 +867,34 @@ i32 core_kill(i32 pid, i32 pidfd, i32 signal, i32 to_process_group) noexcept {
     return kill(target_pid, signal);
 #else
     return -1;
+#endif
+}
+
+i32 core_process_peek_exited(i32 pid) noexcept {
+#if defined(__APPLE__) || defined(__linux__)
+    while (true) {
+        cr_siginfo_t info{};
+        const i32 rc = waitid(CR_P_PID, static_cast<u32>(pid), &info,
+                              static_cast<i32>(CR_WEXITED | CR_WNOHANG | CR_WNOWAIT));
+        if (rc == 0) {
+            if (info.si_pid == 0 && info.si_signo == 0) {
+                return 0; // Still running
+            }
+            return 1; // Exited
+        }
+#ifdef __APPLE__
+        if (*__error() == 4 /* EINTR */) {
+            continue;
+        }
+#elifdef __linux__
+        if (*__errno_location() == 4 /* EINTR */) {
+            continue;
+        }
+#endif
+        return 1; // Error or already reaped
+    }
+#else
+    return kill(pid, 0) == 0 ? 0 : 1;
 #endif
 }
 
@@ -837,6 +1049,10 @@ i32 core_waitpid(i32 /*pid*/, i32 /*pidfd*/, i32* _Nonnull /*out_status*/,
 
 i32 core_kill(i32 /*pid*/, i32 /*pidfd*/, i32 /*signal*/, i32 /*to_process_group*/) noexcept {
     return -1;
+}
+
+i32 core_process_peek_exited(i32 /*pid*/) noexcept {
+    return 1;
 }
 
 const char* _Nullable const* _Nullable core_get_environ(void) noexcept {
