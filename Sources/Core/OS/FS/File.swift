@@ -14,6 +14,13 @@ extension FS {
     /// Models Rust's `OwnedFd` / Odin's `os.File` handle. Automatically and deterministically
     /// calls `close(rawFd)` in `deinit` upon exiting scope unless ownership is explicitly
     /// relinquished via `release()`.
+    ///
+    /// Backend-scope invariant: a `File` stores only its descriptor number, so every
+    /// operation on it — including `deinit` — resolves the backend ambiently (`localBackend`
+    /// inside a `withBackend` scope, else `defaultBackend`). A `File` must therefore never
+    /// outlive the backend scope that created it; otherwise cleanup (and any later use)
+    /// silently targets the wrong backend. Tests asserting backend-side cleanup (e.g.
+    /// VirtualIO descriptor accounting) must run inside `withBackend`.
     @frozen
     public struct File: ~Copyable {
         public typealias Borrowed = FS.BorrowedFile
@@ -95,6 +102,11 @@ extension FS {
         ///
         /// This override is Task-local: concurrent tasks each receive their own isolated backend
         /// without data races or clobbering other concurrent threads/tasks.
+        ///
+        /// Scope discipline: because `FS.File` values resolve their backend ambiently, every
+        /// `File` created inside `body` must also be consumed or dropped inside `body`. A `File`
+        /// that escapes the scope will `deinit`-close against whatever backend is ambient at
+        /// that point — silently the wrong one when mixing backends (e.g. VirtualIO under test).
         @inlinable
         public static func withBackend<R>(_ newBackend: IO.Backend, _ body: () throws -> R) rethrows -> R {
             #if !Embedded

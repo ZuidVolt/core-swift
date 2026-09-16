@@ -195,6 +195,18 @@ public struct OwnedEnv: ~Copyable, @unchecked Sendable {
         vec.append(span)
     }
 
+    /// Appends a pre-formed `KEY=VALUE` entry from borrowed bytes. Traps on OOM.
+    @inlinable
+    public mutating func append(_ span: borrowing ByteSpan) {
+        vec.append(span)
+    }
+
+    /// Appends a pre-formed `KEY=VALUE` entry from a borrowed UTF-8 slice. Traps on OOM.
+    @inlinable
+    public mutating func append(_ span: borrowing StringSpan) {
+        vec.append(span)
+    }
+
     /// Appends `key=value` from two spans, inserting the `=` separator. Traps on OOM.
     @inlinable
     public mutating func append(key: borrowing Span<UInt8>, value: borrowing Span<UInt8>) {
@@ -213,6 +225,18 @@ public struct OwnedEnv: ~Copyable, @unchecked Sendable {
     @inlinable
     @discardableResult
     public mutating func tryAppend(_ span: borrowing Span<UInt8>) -> Bool {
+        vec.tryAppend(span)
+    }
+
+    @inlinable
+    @discardableResult
+    public mutating func tryAppend(_ span: borrowing ByteSpan) -> Bool {
+        vec.tryAppend(span)
+    }
+
+    @inlinable
+    @discardableResult
+    public mutating func tryAppend(_ span: borrowing StringSpan) -> Bool {
         vec.tryAppend(span)
     }
 

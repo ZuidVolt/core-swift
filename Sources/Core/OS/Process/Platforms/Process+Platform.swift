@@ -30,6 +30,7 @@ extension Subprocess {
         allocator: Allocator = .default,
         backend: IO.Backend = FS.File.backend
     ) throws(IO.Error) -> ChildProcess {
+        let allocator = configuration.effectiveAllocator(allocator)
         // 1. Resolve executable path
         let resolvedPath: String
         do {
@@ -62,10 +63,10 @@ extension Subprocess {
         guard let argvRaw = allocator.allocate(bytes: totalArgvBytes, alignment: ptrAlign) else {
             throw IO.Error.fromErrno(12)  // ENOMEM
         }
-        defer { allocator.deallocate(pointer: argvRaw) }
+        let argvBlock = PackedBlock(raw: argvRaw, bytes: totalArgvBytes, allocator: allocator)
 
-        let cArgv = argvRaw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: argCount + 1)
-        var strWriteCursor = argvRaw.advanced(by: argvHeaderAligned).assumingMemoryBound(to: CChar.self)
+        let cArgv = argvBlock.raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: argCount + 1)
+        var strWriteCursor = argvBlock.raw.advanced(by: argvHeaderAligned).assumingMemoryBound(to: CChar.self)
 
         // Write argv[0]
         if let override {
@@ -101,12 +102,7 @@ extension Subprocess {
 
         // 4. Prepare C envp array using single contiguous block from procedural allocator
         var cEnvpBase: UnsafePointer<UnsafePointer<CChar>?>?
-        var envpRaw: UnsafeMutableRawPointer?
-        defer {
-            if let envpRaw {
-                allocator.deallocate(pointer: envpRaw)
-            }
-        }
+        var envBlock: PackedBlock?
 
         switch configuration.environment.config {
         case .inherit(let overrides):
@@ -132,7 +128,7 @@ extension Subprocess {
             let totalEnvBytes = envHeaderAligned + envStrBytes
 
             if let raw = allocator.allocate(bytes: totalEnvBytes, alignment: ptrAlign) {
-                envpRaw = raw
+                envBlock = PackedBlock(raw: raw, bytes: totalEnvBytes, allocator: allocator)
                 let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
                 var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
                 var idx = 0
@@ -203,7 +199,7 @@ extension Subprocess {
             let totalEnvBytes = envHeaderAligned + envStrBytes
 
             if let raw = allocator.allocate(bytes: totalEnvBytes, alignment: ptrAlign) {
-                envpRaw = raw
+                envBlock = PackedBlock(raw: raw, bytes: totalEnvBytes, allocator: allocator)
                 let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: entryCount + 1)
                 var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
                 var idx = 0
@@ -290,7 +286,7 @@ extension Subprocess {
             let totalEnvBytes = envHeaderAligned + envStrBytes
 
             if let raw = allocator.allocate(bytes: totalEnvBytes, alignment: ptrAlign) {
-                envpRaw = raw
+                envBlock = PackedBlock(raw: raw, bytes: totalEnvBytes, allocator: allocator)
                 let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
                 var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
                 for (idx, entry) in entries.enumerated() {
@@ -316,7 +312,7 @@ extension Subprocess {
 
         // 5. Invoke backend spawn hook via the shared tail.
         let argvBase = UnsafePointer(cArgv)
-        return try Self.finishSpawn(
+        let child = try Self.finishSpawn(
             resolvedPath: resolvedPath,
             argv: argvBase,
             envp: cEnvpBase,
@@ -325,6 +321,10 @@ extension Subprocess {
             platformOptions: opts,
             backend: backend
         )
+        // Lifetime anchor: envBlock is only ever freed, never read, so name
+        // its end of life explicitly (also silences written-never-read).
+        withExtendedLifetime(envBlock) {}
+        return child
     }
 }
 
@@ -380,12 +380,13 @@ extension Subprocess {
             }
         }
         let argvHeaderAligned = (argvPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
-        guard let argvRaw = allocator.allocate(bytes: argvHeaderAligned + totalArgvStrBytes, alignment: ptrAlign) else {
+        let totalArgvBytes = argvHeaderAligned + totalArgvStrBytes
+        guard let argvRaw = allocator.allocate(bytes: totalArgvBytes, alignment: ptrAlign) else {
             throw IO.Error.fromErrno(12)  // ENOMEM
         }
-        defer { allocator.deallocate(pointer: argvRaw) }
-        let cArgv = argvRaw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: argCount + 1)
-        var strWriteCursor = argvRaw.advanced(by: argvHeaderAligned).assumingMemoryBound(to: CChar.self)
+        let argvBlock = PackedBlock(raw: argvRaw, bytes: totalArgvBytes, allocator: allocator)
+        let cArgv = argvBlock.raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: argCount + 1)
+        var strWriteCursor = argvBlock.raw.advanced(by: argvHeaderAligned).assumingMemoryBound(to: CChar.self)
         if let argv0Override {
             argv0Override.withUnsafeBytes { raw in
                 if let base = raw.baseAddress {
@@ -420,12 +421,7 @@ extension Subprocess {
 
         // 4. Pack envp from the vector blob (entries already NUL-terminated).
         var cEnvpBase: UnsafePointer<UnsafePointer<CChar>?>?
-        var envpRaw: UnsafeMutableRawPointer?
-        defer {
-            if let envpRaw {
-                allocator.deallocate(pointer: envpRaw)
-            }
-        }
+        var envBlock: PackedBlock?
         let envCount = env.count
         if envCount > 0 {
             let envpPtrBytes = (envCount + 1) * ptrStride
@@ -438,10 +434,11 @@ extension Subprocess {
                 }
             }
             let envHeaderAligned = (envpPtrBytes + (ptrAlign - 1)) & ~(ptrAlign - 1)
-            guard let raw = allocator.allocate(bytes: envHeaderAligned + envStrBytes, alignment: ptrAlign) else {
+            let totalEnvBytes = envHeaderAligned + envStrBytes
+            guard let raw = allocator.allocate(bytes: totalEnvBytes, alignment: ptrAlign) else {
                 throw IO.Error.fromErrno(12)  // ENOMEM
             }
-            envpRaw = raw
+            envBlock = PackedBlock(raw: raw, bytes: totalEnvBytes, allocator: allocator)
             let cEnvp = raw.bindMemory(to: UnsafePointer<CChar>?.self, capacity: envCount + 1)
             var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
             env.withSpans { blob, offsets in
@@ -466,7 +463,7 @@ extension Subprocess {
 
         // 5. Invoke backend spawn hook via the shared tail.
         let argvBase = UnsafePointer(cArgv)
-        return try Self.finishSpawn(
+        let child = try Self.finishSpawn(
             resolvedPath: resolvedPath,
             argv: argvBase,
             envp: cEnvpBase,
@@ -475,7 +472,33 @@ extension Subprocess {
             platformOptions: opts,
             backend: backend
         )
+        // Lifetime anchor: envBlock is only ever freed, never read, so name
+        // its end of life explicitly (also silences written-never-read).
+        withExtendedLifetime(envBlock) {}
+        return child
     }
+}
+
+// MARK: - Packed allocation guard
+
+/// A single allocator-backed argv/envp block that frees itself with its exact
+/// byte size on scope exit. Collapses the allocate/track-size/defer-free
+/// bookkeeping at every packing site into one value: construct it after a
+/// successful `allocate` (or assign the `Optional` in fallible pack paths)
+/// and the block lives exactly until the enclosing spawn returns.
+private struct PackedBlock: ~Copyable {
+    let raw: UnsafeMutableRawPointer
+    let bytes: Int
+    let allocator: Allocator
+
+    @inlinable
+    init(raw: UnsafeMutableRawPointer, bytes: Int, allocator: Allocator) {
+        self.raw = raw
+        self.bytes = bytes
+        self.allocator = allocator
+    }
+
+    deinit { allocator.deallocate(pointer: raw, bytes: bytes) }
 }
 
 // MARK: - Shared spawn plumbing
@@ -567,7 +590,7 @@ extension Subprocess {
     /// Shared spawn tail: file actions, backend hook, child-end close, handle.
     ///
     /// `argv`/`envp` point into caller-owned allocator memory that must outlive
-    /// this call (callers hold their `defer deallocate` across it).
+    /// this call (callers hold a `PackedBlock` across it).
     private static func finishSpawn(
         resolvedPath: String,
         argv: UnsafePointer<UnsafePointer<CChar>?>,
