@@ -8,10 +8,6 @@ import CoreCxx
     import Glibc
 #endif
 
-#if !Embedded && canImport(Synchronization)
-    import Synchronization
-#endif
-
 extension FS {
     /// A unique, move-only handle owning an operating system file descriptor.
     ///
@@ -23,41 +19,12 @@ extension FS {
         public typealias Borrowed = FS.BorrowedFile
         public internal(set) var rawFd: Int32
 
-        #if !Embedded && canImport(Synchronization)
-            /// Mutex guarding process-wide default backend on hosted platforms.
-            private static let defaultBackendMutex = Mutex<IO.Backend>(
-                IO.Backend(
-                    open: hostOpen,
-                    close: hostClose,
-                    read: hostRead,
-                    write: hostWrite,
-                    pread: hostPRead,
-                    pwrite: hostPWrite,
-                    seek: hostSeek,
-                    sync: hostSync,
-                    pipe: hostPipe,
-                    flock: hostLock,
-                    stat: hostStat,
-                    truncate: hostTruncate,
-                    duplicate: hostDuplicate,
-                    isNonBlocking: hostIsNonBlocking,
-                    setNonBlocking: hostSetNonBlocking,
-                    writev: hostWritev,
-                    readv: hostReadv
-                )
-            )
-
+        #if !Embedded
             /// The default process-wide host POSIX I/O backend.
-            public static var defaultBackend: IO.Backend {
-                get { defaultBackendMutex.withLock { $0 } }
-                set { defaultBackendMutex.withLock { $0 = newValue } }
-            }
-
-            /// Task-local scoped I/O backend for concurrency isolation.
-            @TaskLocal
-            public static var localBackend: IO.Backend?
-        #elseif !Embedded
-            /// The default process-wide host POSIX I/O backend.
+            ///
+            /// Set once at boot before spawning concurrent tasks (same contract
+            /// as `Allocator.default`); the async `withBackend` scope, not this
+            /// global, isolates per-task backends.
             public static nonisolated(unsafe) var defaultBackend = IO.Backend(
                 open: hostOpen,
                 close: hostClose,

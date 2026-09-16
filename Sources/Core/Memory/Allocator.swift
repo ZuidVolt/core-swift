@@ -11,7 +11,11 @@ public enum AllocatorMode: Int32, Sendable {
 /// A lightweight, non-generic 16-byte value handle for procedural memory allocation.
 /// Matches the Odin `mem.Allocator` design: avoids generic viral infection (`Container<A: Allocator>`)
 /// and Swift existential boxing (`any Allocator`), enabling zero-cost procedural dispatch across all allocators.
-public struct Allocator: Copyable {
+///
+/// Unchecked `Sendable` like `IO.Backend`: copying the handle across domains is
+/// always memory-safe, but the backing store must tolerate it — `.system` is
+/// thread-safe, while an `Arena` handle must not be shared across concurrent tasks.
+public struct Allocator: Copyable, @unchecked Sendable {
     /// C-convention allocation procedure pointer: zero ARC, zero heap boxing.
     public typealias Proc =
         @convention(c) (

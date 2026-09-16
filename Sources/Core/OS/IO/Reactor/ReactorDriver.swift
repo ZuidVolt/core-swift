@@ -29,6 +29,10 @@
             internal let wakeReadFd: Int32
             internal let wakeWriteFd: Int32
             internal static let wakeToken: UInt64 = 0xFFFF_FFFF_FFFF_FFFF
+            /// Reactor pthread handle as an address. Stored by the creator before the
+            /// thread can run, so no synchronization beyond the store/load pair is needed.
+            internal let threadSlot = Atomic<UInt>(0)
+            private let joinOnce = Atomic<Bool>(false)
 
             init(backend: IO.Backend) throws(IO.Error) {
                 self.backend = backend
@@ -85,6 +89,37 @@
                     wakeLoop()
                 }
             }
+
+            /// Signals the loop to stop and blocks until the reactor thread has
+            /// exited. Idempotent. `Driver.deinit` joins so backend state always
+            /// outlives thread use — a detached thread could otherwise touch a
+            /// deallocated (e.g. test-local VirtualIO) backend.
+            func joinLoop() {
+                if joinOnce.exchange(true, ordering: .acquiringAndReleasing) { return }
+                stop()
+                let handle = threadSlot.load(ordering: .acquiring)
+                if handle != 0, let thread = Self.threadFromUInt(handle) {
+                    pthread_join(thread, nil)
+                }
+            }
+
+            #if canImport(Darwin)
+                internal static func threadToUInt(_ thread: pthread_t) -> UInt {
+                    UInt(bitPattern: thread)
+                }
+
+                internal static func threadFromUInt(_ value: UInt) -> pthread_t? {
+                    pthread_t(bitPattern: value)
+                }
+            #elseif canImport(Glibc)
+                internal static func threadToUInt(_ thread: pthread_t) -> UInt {
+                    UInt(thread)
+                }
+
+                internal static func threadFromUInt(_ value: UInt) -> pthread_t? {
+                    value == 0 ? nil : pthread_t(value)
+                }
+            #endif
 
             // MARK: - TaskExecutor Conformance (SE-0417)
 
@@ -359,7 +394,7 @@
             }
 
             deinit {
-                context.stop()
+                context.joinLoop()
             }
 
             public func stop() {
@@ -403,8 +438,10 @@
                 #endif
 
                 precondition(ret == 0, "pthread_create failed: \(ret)")
+                // Joinable by design (no detach): Driver.deinit joins so the
+                // thread can never outlive the backend it demultiplexes.
                 if let thread {
-                    pthread_detach(thread)
+                    context.threadSlot.store(WorkerContext.threadToUInt(thread), ordering: .releasing)
                 }
             }
 

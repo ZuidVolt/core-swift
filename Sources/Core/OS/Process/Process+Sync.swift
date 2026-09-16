@@ -53,6 +53,91 @@ extension Subprocess {
         )
     }
 
+    /// Drains a spawned child into caller-provided stack buffers, then waits.
+    /// Truncates silently at capacity (mirrors `maxOutputBytes`). Zero heap allocation.
+    static func runSyncDrainingBounded<let OutCap: Int, let ErrCap: Int>(
+        _ child: inout ChildProcess,
+        stdoutBuffer: inout InlineByteBuffer<OutCap>,
+        stderrBuffer: inout InlineByteBuffer<ErrCap>,
+        backend: IO.Backend
+    ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
+        try Self.drainChildSyncBounded(
+            &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+        let status = try child.wait()
+        return (child.pid, status)
+    }
+
+    /// Drains one piped fd to EOF into a fixed stack buffer via a stack chunk.
+    static func drainFdSyncBounded<let C: Int>(
+        _ rawFd: Int32,
+        into buffer: inout InlineByteBuffer<C>,
+        backend: IO.Backend
+    ) throws(IO.Error) {
+        defer { _ = backend.close(rawFd) }
+        while !buffer.isFull {
+            let toRead = min(512, buffer.remainingCapacity)
+            var n = -1
+            var readErr: IO.Error?
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: toRead) { chunk in
+                guard let base = chunk.baseAddress else { return }
+                let r = backend.read(rawFd, base, toRead)
+                if r < 0 {
+                    readErr = IO.Error.fromErrno(backend.getErrno())
+                    return
+                }
+                n = r
+                for i in 0..<r { buffer.append(chunk[i]) }
+            }
+            if n == 0 { break }
+            if n < 0, let err = readErr {
+                if err == .interrupted { continue }
+                throw err
+            }
+        }
+    }
+
+    /// Drains piped stdout then stderr into fixed stack buffers via a stack chunk.
+    static func drainChildSyncBounded<let OutCap: Int, let ErrCap: Int>(
+        _ child: inout ChildProcess,
+        stdoutBuffer: inout InlineByteBuffer<OutCap>,
+        stderrBuffer: inout InlineByteBuffer<ErrCap>,
+        backend: IO.Backend
+    ) throws(IO.Error) {
+        if let out = child.takeStdout() {
+            try Self.drainFdSyncBounded(out.release(), into: &stdoutBuffer, backend: backend)
+        }
+        if let errFile = child.takeStderr() {
+            try Self.drainFdSyncBounded(errFile.release(), into: &stderrBuffer, backend: backend)
+        }
+    }
+
+    /// Drains one piped fd to EOF into a heap array, truncating at maxOutputBytes.
+    static func drainFdSync(
+        _ rawFd: Int32,
+        maxOutputBytes: Int,
+        backend: IO.Backend
+    ) throws(IO.Error) -> [UInt8] {
+        defer { _ = backend.close(rawFd) }
+        var bytes: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 4_096)
+        while bytes.count < maxOutputBytes {
+            let toRead = min(chunk.count, maxOutputBytes - bytes.count)
+            let n = chunk.withUnsafeMutableBytes { raw in
+                backend.read(rawFd, raw.baseAddress, toRead)
+            }
+            if n <= 0 {
+                if n < 0 {
+                    let err = IO.Error.fromErrno(backend.getErrno())
+                    if err == .interrupted { continue }
+                    throw err
+                }
+                break
+            }
+            bytes.append(contentsOf: chunk[0..<n])
+        }
+        return bytes
+    }
+
     /// Drains piped stdout then stderr from a spawned child.
     static func drainChildSync(
         _ child: inout ChildProcess,
@@ -64,46 +149,12 @@ extension Subprocess {
 
         // Read stdout if pipe was requested
         if let out = child.takeStdout() {
-            let outFd = out.release()
-            defer { _ = backend.close(outFd) }
-            var chunk = [UInt8](repeating: 0, count: 4_096)
-            while outBytes.count < maxOutputBytes {
-                let toRead = min(chunk.count, maxOutputBytes - outBytes.count)
-                let n = chunk.withUnsafeMutableBytes { raw in
-                    backend.read(outFd, raw.baseAddress, toRead)
-                }
-                if n <= 0 {
-                    if n < 0 {
-                        let err = IO.Error.fromErrno(backend.getErrno())
-                        if err == .interrupted { continue }
-                        throw err
-                    }
-                    break
-                }
-                outBytes.append(contentsOf: chunk[0..<n])
-            }
+            outBytes = try Self.drainFdSync(out.release(), maxOutputBytes: maxOutputBytes, backend: backend)
         }
 
         // Read stderr if pipe was requested
         if let err = child.takeStderr() {
-            let errFd = err.release()
-            defer { _ = backend.close(errFd) }
-            var chunk = [UInt8](repeating: 0, count: 4_096)
-            while errBytes.count < maxOutputBytes {
-                let toRead = min(chunk.count, maxOutputBytes - errBytes.count)
-                let n = chunk.withUnsafeMutableBytes { raw in
-                    backend.read(errFd, raw.baseAddress, toRead)
-                }
-                if n <= 0 {
-                    if n < 0 {
-                        let err = IO.Error.fromErrno(backend.getErrno())
-                        if err == .interrupted { continue }
-                        throw err
-                    }
-                    break
-                }
-                errBytes.append(contentsOf: chunk[0..<n])
-            }
+            errBytes = try Self.drainFdSync(err.release(), maxOutputBytes: maxOutputBytes, backend: backend)
         }
 
         return (outBytes, errBytes)
@@ -180,8 +231,8 @@ extension Subprocess {
     /// the vectors themselves.
     public static func runSync(
         executable: Executable,
-        arguments args: borrowing ArgVector,
-        environment env: borrowing EnvVector,
+        arguments args: borrowing OwnedArgs,
+        environment env: borrowing OwnedEnv,
         argv0Override: [UInt8]? = nil,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
@@ -207,5 +258,133 @@ extension Subprocess {
         )
 
         return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes)
+    }
+
+    /// Runs a process synchronously, capturing into caller-provided stack buffers.
+    ///
+    /// Zero heap allocation: output truncates silently at buffer capacity.
+    /// Returns the pid alongside the status since output lives in the buffers.
+    public static func runSync<let OutCap: Int, let ErrCap: Int>(
+        _ configuration: Configuration,
+        stdin: consuming Redirection = .null,
+        stdout: consuming Redirection = .pipe,
+        stderr: consuming Redirection = .pipe,
+        stdoutBuffer: inout InlineByteBuffer<OutCap>,
+        stderrBuffer: inout InlineByteBuffer<ErrCap>,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
+        var child = try Self.spawn(
+            configuration,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            allocator: allocator,
+            backend: backend
+        )
+
+        return try Self.runSyncDrainingBounded(
+            &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+    }
+
+    /// Runs a process synchronously with explicit parameters into stack buffers.
+    public static func runSync<let OutCap: Int, let ErrCap: Int>(
+        executable: Executable,
+        arguments: Arguments = [],
+        environment: Environment = .inherit,
+        workingDirectory: String? = nil,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .null,
+        stdout: consuming Redirection = .pipe,
+        stderr: consuming Redirection = .pipe,
+        stdoutBuffer: inout InlineByteBuffer<OutCap>,
+        stderrBuffer: inout InlineByteBuffer<ErrCap>,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
+        let config = Configuration(
+            executable: executable,
+            arguments: arguments,
+            environment: environment,
+            workingDirectory: workingDirectory,
+            platformOptions: platformOptions
+        )
+        return try runSync(
+            config,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            stdoutBuffer: &stdoutBuffer,
+            stderrBuffer: &stderrBuffer,
+            allocator: allocator,
+            backend: backend
+        )
+    }
+
+    /// Runs a process synchronously from allocator-backed vectors into stack buffers.
+    ///
+    /// The arena + fixed-buffer combo: zero heap allocation end to end.
+    public static func runSync<let OutCap: Int, let ErrCap: Int>(
+        executable: Executable,
+        arguments args: borrowing OwnedArgs,
+        environment env: borrowing OwnedEnv,
+        argv0Override: [UInt8]? = nil,
+        workingDirectory: String? = nil,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .null,
+        stdout: consuming Redirection = .pipe,
+        stderr: consuming Redirection = .pipe,
+        stdoutBuffer: inout InlineByteBuffer<OutCap>,
+        stderrBuffer: inout InlineByteBuffer<ErrCap>,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
+        var child = try Self.spawn(
+            executable,
+            arguments: args,
+            environment: env,
+            argv0Override: argv0Override,
+            workingDirectory: workingDirectory,
+            platformOptions: platformOptions,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            allocator: allocator,
+            backend: backend
+        )
+
+        return try Self.runSyncDrainingBounded(
+            &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+    }
+
+    /// Runs a command by executable name and arguments synchronously into stack buffers.
+    public static func runSync<let OutCap: Int, let ErrCap: Int>(
+        _ executable: String,
+        arguments: [String] = [],
+        environment: Environment = .inherit,
+        workingDirectory: String? = nil,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .null,
+        stdout: consuming Redirection = .pipe,
+        stderr: consuming Redirection = .pipe,
+        stdoutBuffer: inout InlineByteBuffer<OutCap>,
+        stderrBuffer: inout InlineByteBuffer<ErrCap>,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
+        try runSync(
+            executable: .name(executable),
+            arguments: Arguments(arguments),
+            environment: environment,
+            workingDirectory: workingDirectory,
+            platformOptions: platformOptions,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            stdoutBuffer: &stdoutBuffer,
+            stderrBuffer: &stderrBuffer,
+            allocator: allocator,
+            backend: backend
+        )
     }
 }

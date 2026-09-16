@@ -1,4 +1,4 @@
-// Sources/Core/OS/Process/ArgVector.swift
+// Sources/Core/OS/Process/OwnedArgs.swift
 //
 // Allocator-backed flat argument and environment vectors.
 //
@@ -9,13 +9,13 @@
 // arena. Spans are copied on append and never stored (`~Escapable` cannot live
 // in escapable storage).
 //
-// `ArgVector` owns the single unsafe core (blob + offsets + rollback);
-// `EnvVector` composes it, adding only `key=value` assembly.
+// `OwnedArgs` owns the single unsafe core (blob + offsets + rollback);
+// `OwnedEnv` composes it, adding only `key=value` assembly.
 
-// MARK: - ArgVector
+// MARK: - OwnedArgs
 
 /// A move-only, allocator-backed argv list: NUL-joined bytes + offsets.
-public struct ArgVector: ~Copyable, @unchecked Sendable {
+public struct OwnedArgs: ~Copyable, @unchecked Sendable {
     @usableFromInline
     internal var blob: List<UInt8>
     @usableFromInline
@@ -117,7 +117,10 @@ public struct ArgVector: ~Copyable, @unchecked Sendable {
                 guard len > key.count, blob[start + key.count] == UInt8(ascii: "=") else { continue }
                 var matches = true
                 for j in 0..<key.count {
-                    if blob[start + j] != key[j] { matches = false; break }
+                    if blob[start + j] != key[j] {
+                        matches = false
+                        break
+                    }
                 }
                 guard matches else { continue }
                 let value = blob.extracting((start + key.count + 1)..<(start + len))
@@ -129,7 +132,7 @@ public struct ArgVector: ~Copyable, @unchecked Sendable {
         }
     }
 
-    // MARK: Byte primitives (shared with EnvVector for key=value assembly)
+    // MARK: Byte primitives (shared with OwnedEnv for key=value assembly)
 
     @usableFromInline
     internal var byteCount: Int { blob.count }
@@ -160,24 +163,24 @@ public struct ArgVector: ~Copyable, @unchecked Sendable {
     }
 }
 
-// MARK: - EnvVector
+// MARK: - OwnedEnv
 
 /// A move-only, allocator-backed envp list: NUL-joined `KEY=VALUE` bytes + offsets.
 ///
-/// Composes `ArgVector` (same NUL-joined-blob layout); only `key=value`
+/// Composes `OwnedArgs` (same NUL-joined-blob layout); only `key=value`
 /// assembly lives here.
-public struct EnvVector: ~Copyable, @unchecked Sendable {
+public struct OwnedEnv: ~Copyable, @unchecked Sendable {
     @usableFromInline
-    internal var vec: ArgVector
+    internal var vec: OwnedArgs
 
     @inlinable
     public init(entryCapacity: Int = 16, byteCapacity: Int = 512, allocator: Allocator = .default) {
-        self.vec = ArgVector(argumentCapacity: entryCapacity, byteCapacity: byteCapacity, allocator: allocator)
+        self.vec = OwnedArgs(argumentCapacity: entryCapacity, byteCapacity: byteCapacity, allocator: allocator)
     }
 
     @inlinable
     public init(in arena: inout Arena, entryCapacity: Int = 16, byteCapacity: Int = 512) {
-        self.vec = ArgVector(in: &arena, argumentCapacity: entryCapacity, byteCapacity: byteCapacity)
+        self.vec = OwnedArgs(in: &arena, argumentCapacity: entryCapacity, byteCapacity: byteCapacity)
     }
 
     @inlinable

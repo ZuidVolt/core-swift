@@ -254,4 +254,174 @@ struct ProcessFaultTests {
             #expect(status == .exited(0))
         }
     }
+
+    // MARK: - SubprocessError audit (parity bless)
+
+    @Test("All nine error codes are distinct with non-empty descriptions")
+    func testErrorCodeInventory() {
+        let codes: [SubprocessError.Code] = [
+            .spawnFailed, .executableNotFound, .failedToChangeWorkingDirectory,
+            .failedToMonitorProcess, .failedToReadFromSubprocess, .failedToWriteToSubprocess,
+            .outputLimitExceeded, .asyncIOFailed, .processControlFailed,
+        ]
+        #expect(Set(codes.map(\.storage)).count == codes.count)
+        for code in codes {
+            let err = SubprocessError(code: code)
+            #expect(!err.description.isEmpty)
+            #expect(err.underlyingError == nil)
+            #expect(err.reason == nil)
+            let aliased: ProcessError = err
+            #expect(String(describing: aliased) == err.description)
+        }
+    }
+
+    @Test("Executable name with separators throws spawnFailed")
+    func testSpawnFailedOnSeparators() {
+        let invalid = Executable.name("usr/bin/echo")
+        do {
+            _ = try invalid.resolveExecutablePath(withPathValue: nil)
+            Issue.record("Expected spawnFailed for name with separators")
+        } catch {
+            #expect(error.code == .spawnFailed)
+            #expect(error.underlyingError == nil)
+            #expect(error.reason?.contains("path separators") == true)
+        }
+    }
+
+    @Test("Unresolvable executable throws executableNotFound")
+    func testExecutableNotFoundResolve() {
+        do {
+            _ = try Executable.name("definitely_missing_xyz").resolveExecutablePath(withPathValue: "")
+            Issue.record("Expected executableNotFound")
+        } catch {
+            #expect(error.code == .executableNotFound)
+        }
+    }
+
+    @Test("Sync spawn surfaces resolve failure as IO.Error.notFound")
+    func testSyncSpawnSurfacesNotFound() {
+        // Audit ruling: the sync layer reports resolve failures as IO.Error,
+        // not SubprocessError — spawn never launches, so no child exists to blame.
+        let vIO = VirtualIO()
+        #expect(throws: IO.Error.self) {
+            try Subprocess.runSync(
+                executable: .at("/nonexistent_dir_xyz/tool"),
+                backend: vIO.makeBackend()
+            )
+        }
+    }
+
+    // MARK: - Zero-alloc verification
+
+    @Test("Failing allocator must fail every spawn path (no direct malloc)")
+    func testFailingAllocatorMustThrow() throws {
+        let failing = Allocator(proc: { _, _, _, _, _, _ in nil }, context: nil)
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        try FS.File.withBackend(backend) {
+            do {
+                _ = try Subprocess.runSync(
+                    executable: .at("/bin/echo"),
+                    arguments: ["x"],
+                    allocator: failing,
+                    backend: backend
+                )
+                Issue.record("Hosted runSync must throw with failing allocator")
+            } catch let error as IO.Error {
+                #expect(error == .other(12))
+            }
+            var args = OwnedArgs()
+            "x".withStringSpan { args.append($0) }
+            let env = OwnedEnv()
+            do {
+                _ = try Subprocess.runSync(
+                    executable: .at("/bin/echo"),
+                    arguments: args,
+                    environment: env,
+                    allocator: failing,
+                    backend: backend
+                )
+                Issue.record("Vector runSync must throw with failing allocator")
+            } catch let error as IO.Error {
+                #expect(error == .other(12))
+            }
+            #expect(vIO.descriptors.isEmpty)
+        }
+    }
+
+    @Test("Counting allocator observes the exact single argv block")
+    func testCountingAllocatorExactBlock() throws {
+        final class ByteCounter: @unchecked Sendable { var total = 0 }
+        let counter = ByteCounter()
+        let ctx = Unmanaged.passUnretained(counter).toOpaque()
+        let counting = Allocator(
+            proc: { ctx, mode, size, alignment, oldPtr, _ in
+                if mode == AllocatorMode.alloc.rawValue {
+                    if let ctx {
+                        Unmanaged<ByteCounter>.fromOpaque(ctx).takeUnretainedValue().total += size
+                    }
+                    guard size > 0 else { return nil }
+                    return UnsafeMutableRawPointer.allocate(byteCount: size, alignment: alignment)
+                }
+                if mode == AllocatorMode.free.rawValue {
+                    oldPtr?.deallocate()
+                }
+                return nil
+            }, context: ctx)
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        try FS.File.withBackend(backend) {
+            // argv block for /bin/echo ["hi"], inherit env (envp skipped):
+            // ptr table (2 + 1) * 8 = 24, strings 10 + 3 = 13 -> 37 bytes.
+            let first = try Subprocess.runSync(
+                executable: .at("/bin/echo"),
+                arguments: ["hi"],
+                allocator: counting,
+                backend: backend
+            )
+            #expect(first.status == .exited(0))
+            #expect(counter.total == 37)
+            let second = try Subprocess.runSync(
+                executable: .at("/bin/echo"),
+                arguments: ["hi"],
+                allocator: counting,
+                backend: backend
+            )
+            #expect(second.status == .exited(0))
+            #expect(counter.total == 74)
+        }
+    }
+
+    @Test("Arena packing is deterministic across identical vector runs")
+    func testArenaPackingDeterministic() throws {
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        var firstDelta = 0
+        var secondDelta = 0
+        for round in 0..<2 {
+            var arena = Arena(capacity: 64 * 1_024)
+            var args = OwnedArgs(in: &arena)
+            "pack".withStringSpan { args.append($0) }
+            "me".withStringSpan { args.append($0) }
+            let env = OwnedEnv(in: &arena)
+            let arenaAlloc: Allocator = arena.withAllocator { $0 }
+            let before = arena.remainingBytes
+            let result = try Subprocess.runSync(
+                executable: .at("/bin/echo"),
+                arguments: args,
+                environment: env,
+                allocator: arenaAlloc,
+                backend: backend
+            )
+            #expect(result.status == .exited(0))
+            let delta = before - arena.remainingBytes
+            #expect(delta > 0)
+            if round == 0 {
+                firstDelta = delta
+            } else {
+                secondDelta = delta
+            }
+        }
+        #expect(firstDelta == secondDelta)
+    }
 }
