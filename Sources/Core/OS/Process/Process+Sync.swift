@@ -24,6 +24,7 @@ extension Subprocess {
         allocator: Allocator = .default,
         backend: IO.Backend = FS.File.backend
     ) throws(IO.Error) -> SyncExecutionResult {
+        let allocator = configuration.effectiveAllocator(allocator)
         var child = try Self.spawn(
             configuration,
             stdin: stdin,
@@ -33,7 +34,7 @@ extension Subprocess {
             backend: backend
         )
 
-        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes)
+        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
     }
 
     /// Drains a spawned child to completion: piped stdout, piped stderr, wait,
@@ -41,9 +42,11 @@ extension Subprocess {
     static func runSyncDraining(
         _ child: inout ChildProcess,
         backend: IO.Backend,
-        maxOutputBytes: Int
+        maxOutputBytes: Int,
+        allocator: Allocator
     ) throws(IO.Error) -> SyncExecutionResult {
-        let (outBytes, errBytes) = try Self.drainChildSync(&child, backend: backend, maxOutputBytes: maxOutputBytes)
+        let (outBytes, errBytes) = try Self.drainChildSync(
+            &child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
         let status = try child.wait()
         return SyncExecutionResult(
             processIdentifier: child.pid,
@@ -111,50 +114,67 @@ extension Subprocess {
         }
     }
 
-    /// Drains one piped fd to EOF into a heap array, truncating at maxOutputBytes.
+    /// Drains one piped fd to EOF, staging into `allocator` (no heap `Array`
+    /// traffic); truncates at maxOutputBytes. Mirrors async `captureOutput`
+    /// staging (`IO/Output.swift`): the returned array is the only heap
+    /// allocation, matching `BytesOutput` conversion semantics.
     static func drainFdSync(
         _ rawFd: Int32,
         maxOutputBytes: Int,
-        backend: IO.Backend
+        backend: IO.Backend,
+        allocator: Allocator
     ) throws(IO.Error) -> [UInt8] {
         defer { _ = backend.close(rawFd) }
-        var bytes: [UInt8] = []
-        var chunk = [UInt8](repeating: 0, count: 4_096)
-        while bytes.count < maxOutputBytes {
-            let toRead = min(chunk.count, maxOutputBytes - bytes.count)
-            let n = chunk.withUnsafeMutableBytes { raw in
-                backend.read(rawFd, raw.baseAddress, toRead)
-            }
-            if n <= 0 {
-                if n < 0 {
-                    let err = IO.Error.fromErrno(backend.getErrno())
-                    if err == .interrupted { continue }
-                    throw err
+        var collected = List<UInt8>(allocator: allocator)
+        while collected.count < maxOutputBytes {
+            var n = -1
+            var readErr: IO.Error?
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
+                guard let base = chunk.baseAddress else { return }
+                let toRead = min(chunk.count, maxOutputBytes - collected.count)
+                let r = backend.read(rawFd, base, toRead)
+                if r >= 0 {
+                    n = r
+                } else {
+                    readErr = IO.Error.fromErrno(backend.getErrno())
                 }
-                break
+                if n > 0 {
+                    let toTake = min(n, maxOutputBytes - collected.count)
+                    let read = UnsafeBufferPointer(start: base, count: toTake)
+                    collected.append(contentsOf: Span(_unsafeElements: read))
+                }
             }
-            bytes.append(contentsOf: chunk[0..<n])
+            if n == 0 { break }
+            if n < 0, let err = readErr {
+                if err == .interrupted { continue }
+                throw err
+            }
         }
-        return bytes
+        return collected.withSpan { span in
+            span.withUnsafeBufferPointer { Array($0) }
+        }
     }
 
     /// Drains piped stdout then stderr from a spawned child.
     static func drainChildSync(
         _ child: inout ChildProcess,
         backend: IO.Backend,
-        maxOutputBytes: Int
+        maxOutputBytes: Int,
+        allocator: Allocator
     ) throws(IO.Error) -> ([UInt8], [UInt8]) {
         var outBytes: [UInt8] = []
         var errBytes: [UInt8] = []
 
         // Read stdout if pipe was requested
         if let out = child.takeStdout() {
-            outBytes = try Self.drainFdSync(out.release(), maxOutputBytes: maxOutputBytes, backend: backend)
+            outBytes = try Self.drainFdSync(
+                out.release(), maxOutputBytes: maxOutputBytes, backend: backend, allocator: allocator)
         }
 
         // Read stderr if pipe was requested
         if let err = child.takeStderr() {
-            errBytes = try Self.drainFdSync(err.release(), maxOutputBytes: maxOutputBytes, backend: backend)
+            errBytes = try Self.drainFdSync(
+                err.release(), maxOutputBytes: maxOutputBytes, backend: backend, allocator: allocator)
         }
 
         return (outBytes, errBytes)
@@ -257,7 +277,7 @@ extension Subprocess {
             backend: backend
         )
 
-        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes)
+        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
     }
 
     /// Runs a process synchronously, capturing into caller-provided stack buffers.

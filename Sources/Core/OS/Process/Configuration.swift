@@ -657,18 +657,35 @@ public struct Configuration: Sendable {
     public var environment: Environment
     public var workingDirectory: String?
     public var platformOptions: PlatformOptions
+    /// Optional allocator override for spawn packing and output staging.
+    /// When set, config-taking `run`/`runSync`/`spawn` use it instead of
+    /// their explicit `allocator` parameter. The handle must outlive the
+    /// configuration and every run made from it (same contract as
+    /// `Arena.withAllocator`); `nil` (default) keeps current behavior.
+    public var allocator: Allocator?
 
     public init(
         executable: Executable,
         arguments: Arguments = [],
         environment: Environment = .inherit,
         workingDirectory: String? = nil,
-        platformOptions: PlatformOptions = PlatformOptions()
+        platformOptions: PlatformOptions = PlatformOptions(),
+        allocator: Allocator? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
         self.workingDirectory = workingDirectory
         self.platformOptions = platformOptions
+        self.allocator = allocator
+    }
+
+    /// Resolves the staging allocator for config-taking `run`/`runSync`/`spawn`:
+    /// an explicit `Configuration.allocator` wins over the parameter (which cannot
+    /// distinguish "passed" from "defaulted" — `Allocator` is not `Equatable` and
+    /// `.default` is mutable).
+    @inlinable
+    public func effectiveAllocator(_ explicit: Allocator) -> Allocator {
+        allocator ?? explicit
     }
 }

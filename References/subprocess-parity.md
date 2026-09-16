@@ -108,10 +108,12 @@ This checklist covers deep integration with core-swift design rules.
 
 Argument vectors and environment blocks need C string arrays terminated by null pointers. `spawn` packs argv/envp into a single `allocator` block; shared stream setup (`makeSpawnStreams`) and spawn tail (`finishSpawn`) are factored so both hosted and vector paths share close/cleanup behavior.
 
-- [ ] Add an `allocator` parameter to `Configuration`. Default to `Allocator.system`.
+- [x] Add an `allocator` parameter to `Configuration`. `Configuration.allocator: Allocator?` (default `nil` = unset); config-taking `run`/`runSync`/`spawn` resolve `configuration.allocator ?? explicit` once at the boundary. Explicit-param-wins was unimplementable (`Allocator` is not `Equatable`, `.default` is mutable), so config-wins is the documented rule.
 - [x] Thread the allocator into argument and environment packing. `spawn`, all `run` overloads, and all `runSync` overloads take `allocator` (default `.default`); arena allocators avoid libc malloc.
 - [x] Add an allocator parameter to `Process.run` and `Process.runSync`.
-- [ ] Add an allocator parameter to `OutputProtocol.captureOutput`. Let caller specify where to allocate read buffers.
+- [x] Pass explicit byte sizes at spawn packing `deallocate` sites. All four argv/envp `defer` blocks (hosted + vector) report their known block sizes, so counting allocators observe byte-exact frees; `ProcessAllocatorTests` locks `bytesFreed == bytesAllocated` on fixed, property, sync, and async paths.
+- [x] Add an allocator parameter to `OutputProtocol.captureOutput`. Staging lives in `List<UInt8>(allocator:)` (`IO/Output.swift`); async `run` threads it into both capture tasks, and sync `runSyncDraining`/`drainFdSync` stage identically (`Process+Sync.swift`) — the 4 KB read chunk is stack (`withUnsafeTemporaryAllocation`) in both. Only the final `[UInt8]` conversion may heap-allocate, matching `BytesOutput` semantics.
+- [x] Prove zero hidden heap beside the allocator. `Tests/OS/Process/ProcessAllocatorTests.swift` (13 tests): `MemoryLayout` locks on `OwnedArgs`/`OwnedEnv` (80 bytes each), failing-allocator ENOMEM necessity on sync + async, exact byte/op counts on fixed sync/async cases (69 bytes, 3 allocs, 3 frees, byte-exact frees — packing + two 16-byte staging inits), single-resize growth accounting, determinism across repeats, a generative argv+env property asserting formula-exact totals with balanced frees on Darwin × Linux, `Configuration.allocator` config-wins/nil-fallback, and arena end-to-end (vector + arena + `InlineByteBuffer` delta-equals-packing, deterministic OOM with no fd leaks).
 
 ### Zero-cost span types
 
@@ -153,7 +155,7 @@ Microcontroller and embedded systems require process control without Concurrency
 - [x] Isolate all async APIs behind `#if !Embedded`. Async files are gated; the synchronous code paths (`runSync`, vector spawn) carry no Concurrency dependency.
 - [x] Add inline buffer capture for synchronous execution. `runSync(..., stdoutBuffer: inout InlineByteBuffer<N>, stderrBuffer: ...)` overloads (hosted, executable-convenience, and vector+arena) capture with silent truncation at capacity and zero heap allocation.
 - [ ] Implement synchronous teardown timeouts. Use `Clock.sleep` and monotonic ticks instead of `Task.sleep` when running without Concurrency.
-- [ ] Verify zero allocations during synchronous execution when callers supply an arena or stack allocator. Vector-spawn equivalence property proves behavioral parity; allocation counting still open.
+- [x] Verify zero allocations during synchronous execution when callers supply an arena or stack allocator. `ProcessAllocatorTests` proves it three ways: counting-allocator byte-exactness (packing + staging formulas, Darwin × Linux property), arena-delta end-to-end (vector + arena + `InlineByteBuffer` consumes exactly the packing blocks — pads computed from measured `offset`, bounded drain is stack-only), and deterministic OOM (undersized packing arena throws `ENOMEM` with no fd leaks; vectors and packing allocator are separable arenas).
 
 ---
 
@@ -170,7 +172,7 @@ Microcontroller and embedded systems require process control without Concurrency
 
 1. Add `ByteSpan` and `StringSpan` write methods to `StandardInputWriter`. (Done.)
 2. Expose `Buffer.bytes: ByteSpan` on `SubprocessOutputSequence`. (Done.)
-3. Add `allocator` parameter across `Configuration` and `Process.run`. (Done for `run`/`runSync`/`spawn`; `Configuration` field still open.)
+3. Add `allocator` parameter across `Configuration` and `Process.run`. (Done: `Configuration.allocator: Allocator?` with config-wins fallback; `run`/`runSync`/`spawn` unchanged signatures.)
 4. Replace internal string allocations in `Process+Platform.swift` with procedural arena packing. (Done: single-block packing + `OwnedArgs`/`OwnedEnv` parallel path.)
 
 ### Phase 3: Virtualized I/O and embedded hardening

@@ -241,6 +241,7 @@ import CoreCxx
             backend: IO.Backend = FS.File.backend,
             body: (Execution<Input, Output, Error>) async throws -> Result
         ) async throws -> ExecutionResult<Result, Output, Error> {
+            let allocator = configuration.effectiveAllocator(allocator)
             // 1. Determine standard redirections
             var stdinRedir: Redirection = .inherit
             if input is NoInput {
