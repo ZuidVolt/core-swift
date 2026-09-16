@@ -6,6 +6,7 @@
 
 #if !Embedded
     import CoreCxx
+    import Synchronization
     #if canImport(Darwin)
         import Darwin
     #elseif canImport(Glibc)
@@ -163,7 +164,11 @@
         }
 
         public let platform: SimulatedPlatform
-        public var lastErrno: Int32 = 0
+        private let errnoStorage = Atomic<Int32>(0)
+        public var lastErrno: Int32 {
+            get { errnoStorage.load(ordering: .relaxed) }
+            set { errnoStorage.store(newValue, ordering: .relaxed) }
+        }
         public var files: [String: VirtualFile] = [:]
         public var descriptors: [Int32: DescriptorEntry] = [:]
         public var sockets: [Int32: VirtualSocket] = [:]
@@ -212,6 +217,15 @@
         public var processes: [Int32: VirtualProcess] = [:]
         public var processHandlers: [String: VirtualProcessHandler] = [:]
         private var nextPid: Int32 = 2_000
+        /// Guards `processes` and `nextPid` for hold-mode tests that finish
+        /// processes from a second task while the first blocks in wait.
+        private let processLock: Mutex<Void> = Mutex(())
+        /// When true, spawned processes stay unexited until `finishProcess`
+        /// or an untrapped signal. Configure before spawning.
+        public var holdProcessesRunning = false
+        /// Signals recorded but not acted on while held (except SIGKILL,
+        /// which always exits). Makes teardown timing testable in memory.
+        public var trappedSignals: Set<Int32> = []
 
         // Fault injection & instrumentation hooks
         public var faultNextReadErrno: Int32?
@@ -1231,8 +1245,11 @@
             let stdoutFd = typedActions?.pointee.stdout_fd ?? -1
             let stderrFd = typedActions?.pointee.stderr_fd ?? -1
 
-            let pid = nextPid
-            nextPid += 1
+            let pid: Int32 = processLock.withLock { _ in
+                let pid = nextPid
+                nextPid += 1
+                return pid
+            }
             outPid?.pointee = pid
             outPidFd?.pointee = -1
 
@@ -1297,18 +1314,20 @@
                 return 2
             }
 
-            processes[pid] = VirtualProcess(
-                pid: pid,
-                exitStatus: exitCode,
-                isExited: true,
-                terminationSignal: 0,
-                path: path,
-                arguments: args,
-                environment: env,
-                stdinFd: stdinFd,
-                stdoutFd: stdoutFd,
-                stderrFd: stderrFd
-            )
+            processLock.withLock { _ in
+                processes[pid] = VirtualProcess(
+                    pid: pid,
+                    exitStatus: exitCode,
+                    isExited: !holdProcessesRunning,
+                    terminationSignal: 0,
+                    path: path,
+                    arguments: args,
+                    environment: env,
+                    stdinFd: stdinFd,
+                    stdoutFd: stdoutFd,
+                    stderrFd: stderrFd
+                )
+            }
             return 0
         }
 
@@ -1318,23 +1337,56 @@
             status: UnsafeMutablePointer<Int32>?,
             options: Int32
         ) -> Int32 {
-            lastErrno = 0
-            guard let entry = processes[pid] else {
-                lastErrno = 10  // ECHILD
-                return -1
-            }
-            if !entry.isExited, (options & 1) != 0 {  // WNOHANG
-                return 0
-            }
-            if let status {
-                if entry.terminationSignal != 0 {
-                    status.pointee = entry.terminationSignal & 0x7F
-                } else {
-                    status.pointee = (entry.exitStatus & 0xFF) << 8
+            // Blocking poll like a real waitpid without WNOHANG: only the
+            // lock is held per iteration, never across the sleep, so a second
+            // task can finish the process concurrently.
+            while true {
+                enum Poll {
+                    case pending
+                    case done(Int32)
+                    case missing
+                }
+                let poll: Poll = processLock.withLock { _ in
+                    guard let entry = processes[pid] else { return .missing }
+                    if !entry.isExited {
+                        if (options & 1) != 0 { return .done(0) }  // WNOHANG
+                        return .pending
+                    }
+                    if let status {
+                        if entry.terminationSignal != 0 {
+                            status.pointee = entry.terminationSignal & 0x7F
+                        } else {
+                            status.pointee = (entry.exitStatus & 0xFF) << 8
+                        }
+                    }
+                    processes.removeValue(forKey: pid)
+                    return .done(pid)
+                }
+                switch poll {
+                case .missing:
+                    lastErrno = 10  // ECHILD
+                    return -1
+                case .done(let code):
+                    lastErrno = 0
+                    return code
+                case .pending:
+                    var ts = timespec(tv_sec: 0, tv_nsec: 1_000_000)  // 1ms
+                    nanosleep(&ts, nil)
                 }
             }
-            processes.removeValue(forKey: pid)
-            return pid
+        }
+
+        /// Completes a held process with the given exit status. Returns false
+        /// when the pid is unknown or already exited.
+        @discardableResult
+        public func finishProcess(pid: Int32, exitStatus: Int32 = 0) -> Bool {
+            processLock.withLock { _ in
+                guard var entry = processes[pid], !entry.isExited else { return false }
+                entry.isExited = true
+                entry.exitStatus = exitStatus
+                processes[pid] = entry
+                return true
+            }
         }
 
         public func processKill(
@@ -1343,29 +1395,34 @@
             sig: Int32,
             flags: Int32
         ) -> Int32 {
-            lastErrno = 0
-            guard var entry = processes[pid] else {
-                lastErrno = 3  // ESRCH
-                return -1
-            }
-            if sig == 0 {
-                if entry.isExited {
+            processLock.withLock { _ in
+                guard var entry = processes[pid] else {
                     lastErrno = 3  // ESRCH
                     return -1
                 }
+                if sig == 0 {
+                    if entry.isExited {
+                        lastErrno = 3  // ESRCH
+                        return -1
+                    }
+                    lastErrno = 0
+                    return 0
+                }
+                entry.terminationSignal = sig
+                if sig == 9 || !trappedSignals.contains(sig) {
+                    entry.isExited = true
+                }
+                processes[pid] = entry
+                lastErrno = 0
                 return 0
             }
-            entry.terminationSignal = sig
-            entry.isExited = true
-            processes[pid] = entry
-            return 0
         }
 
         // MARK: - Backend Generation
 
         public func makeBackend() -> IO.Backend {
             let ctx = Unmanaged.passUnretained(self).toOpaque()
-            return IO.Backend(
+            var backend = IO.Backend(
                 open: vOpen,
                 close: vClose,
                 read: vRead,
@@ -1408,6 +1465,8 @@
                 platform: platform == .darwin ? .darwin : .linux,
                 context: ctx
             )
+            backend.owner = self
+            return backend
         }
     }
 
@@ -1732,7 +1791,7 @@
             // hole that segfaults (see ProcessFaultTests.testMockOverVirtualIODispatch).
             // Unset hooks fall back to `base` (or panic in strict mode) inside the
             // forwarders themselves.
-            return base.overriding(
+            var backend = base.overriding(
                 open: mbOpen,
                 close: mbClose,
                 read: mbRead,
@@ -1774,6 +1833,8 @@
                 processPeekExited: mbProcessPeekExited,
                 context: ctx
             )
+            backend.owner = self
+            return backend
         }
     }
 

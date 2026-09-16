@@ -46,9 +46,9 @@ struct ProcessPropertyTests {
         }
     }
 
-    // MARK: - 2. Hosted Arguments vs allocator-backed ArgVector equivalence
+    // MARK: - 2. Hosted Arguments vs allocator-backed OwnedArgs equivalence
 
-    @Test("ArgVector packs identically to hosted Arguments across argv+env workloads")
+    @Test("OwnedArgs packs identically to hosted Arguments across argv+env workloads")
     func testArgVectorEquivalenceProperty() async {
         let caseGen = Gen<SubprocessArgEnvCase>.argEnvCase()
 
@@ -68,14 +68,14 @@ struct ProcessPropertyTests {
 
                     // Vector path (arena-backed blob+offsets, borrowed).
                     var arena = Arena(capacity: 64 * 1_024)
-                    var argsVec = ArgVector(in: &arena)
+                    var argsVec = OwnedArgs(in: &arena)
                     for arg in workload.args {
                         var a = arg
                         a.withUTF8 { buf in
                             argsVec.append(Span(_unsafeElements: buf))
                         }
                     }
-                    var envVec = EnvVector(in: &arena)
+                    var envVec = OwnedEnv(in: &arena)
                     for entry in workload.envEntries {
                         var e = entry
                         e.withUTF8 { buf in
@@ -94,14 +94,14 @@ struct ProcessPropertyTests {
 
                     if hosted.standardOutput != vectored.standardOutput {
                         Issue.record(
-                            "ArgVector mismatch on \(platform) for \(workload): hosted \(hosted.standardOutput.count) bytes, vectored \(vectored.standardOutput.count) bytes"
+                            "OwnedArgs mismatch on \(platform) for \(workload): hosted \(hosted.standardOutput.count) bytes, vectored \(vectored.standardOutput.count) bytes"
                         )
                     }
                     if hosted.status != vectored.status {
                         Issue.record("Status mismatch on \(platform): \(hosted.status) vs \(vectored.status)")
                     }
                 } catch {
-                    Issue.record("ArgVector equivalence threw on \(platform) for \(workload): \(error)")
+                    Issue.record("OwnedArgs equivalence threw on \(platform) for \(workload): \(error)")
                 }
             }
         }
@@ -216,14 +216,14 @@ struct ProcessPropertyTests {
 
                     // Vector path.
                     var arena = Arena(capacity: 64 * 1_024)
-                    var argsVec = ArgVector(in: &arena)
+                    var argsVec = OwnedArgs(in: &arena)
                     for arg in args {
                         var a = arg
                         a.withUTF8 { buf in
                             argsVec.append(Span(_unsafeElements: buf))
                         }
                     }
-                    let envVec = EnvVector(in: &arena)
+                    let envVec = OwnedEnv(in: &arena)
                     let overrideBytes = override.map { Array($0.utf8) }
                     let arenaAlloc: Allocator = arena.withAllocator { $0 }
                     let vectorIO = VirtualIO(platform: platform)

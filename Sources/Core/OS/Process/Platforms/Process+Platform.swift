@@ -45,7 +45,7 @@ extension Subprocess {
             stdin: consume stdin, stdout: consume stdout, stderr: consume stderr, backend: backend)
 
         // 3. Prepare C argv array using single contiguous block from procedural allocator
-        let argCount = 1 + configuration.arguments.storage.count
+        let argCount = 1 + configuration.arguments.count
         let ptrAlign = MemoryLayout<UnsafePointer<CChar>?>.alignment
         let ptrStride = MemoryLayout<UnsafePointer<CChar>?>.stride
         let argvPtrBytes = (argCount + 1) * ptrStride
@@ -337,8 +337,8 @@ extension Subprocess {
     /// may be reused afterwards.
     public static func spawn(
         _ executable: Executable,
-        arguments args: borrowing ArgVector,
-        environment env: borrowing EnvVector,
+        arguments args: borrowing OwnedArgs,
+        environment env: borrowing OwnedEnv,
         argv0Override: [UInt8]? = nil,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
@@ -350,9 +350,10 @@ extension Subprocess {
     ) throws(IO.Error) -> ChildProcess {
         // 1. Resolve executable path from vector PATH (fallback: host getenv, then defaults)
         let pathKey: StaticString = "PATH"
-        let pathValue: String? = pathKey.withStringSpan { key in
-            env.firstValue(forKey: key.asSpan())
-        } ?? getenv("PATH").map { String(cString: $0) }
+        let pathValue: String? =
+            pathKey.withStringSpan { key in
+                env.firstValue(forKey: key.asSpan())
+            } ?? getenv("PATH").map { String(cString: $0) }
         let resolvedPath: String
         do {
             resolvedPath = try executable.resolveExecutablePath(withPathValue: pathValue)

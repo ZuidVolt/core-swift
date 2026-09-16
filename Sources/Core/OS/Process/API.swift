@@ -222,6 +222,11 @@ import CoreCxx
         }
 
         /// Runs a subprocess asynchronously and allows a closure to interact with it while running.
+        ///
+        /// - Parameter allocator: Staging allocator for spawn packing and output
+        ///   capture. The stdout/stderr collectors run concurrently: this allocator
+        ///   must be thread-safe (e.g. `.system`) when both streams are captured.
+        ///   Arena-backed allocators are safe for `runSync` and single-stream capture.
         public static func run<
             Result: ~Copyable,
             Input: InputProtocol,
@@ -337,7 +342,8 @@ import CoreCxx
                         if let outFd = stdoutFd {
                             group.addTask {
                                 defer { _ = backend.close(outFd) }
-                                let captured = try await output.captureOutput(fromFd: outFd, backend: backend)
+                                let captured = try await output.captureOutput(
+                                    fromFd: outFd, backend: backend, allocator: allocator)
                                 return .stdoutDone(captured)
                             }
                         }
@@ -346,7 +352,8 @@ import CoreCxx
                         if let errFd = stderrFd {
                             group.addTask {
                                 defer { _ = backend.close(errFd) }
-                                let captured = try await error.captureOutput(fromFd: errFd, backend: backend)
+                                let captured = try await error.captureOutput(
+                                    fromFd: errFd, backend: backend, allocator: allocator)
                                 return .stderrDone(captured)
                             }
                         }

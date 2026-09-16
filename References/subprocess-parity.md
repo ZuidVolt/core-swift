@@ -38,9 +38,10 @@ core-swift takes a different approach:
 | Executable path lookup | `resolveExecutablePath` | Implemented | Resolves binary path against PATH environment |
 | Raw byte arguments | `[[UInt8]]` args | Implemented | Supports `Arguments([[UInt8]])` and argv[0] override |
 | Borrowed span arguments | N/A (new API) | Implemented | `init(copying:)` / `append` / `setExecutablePathOverride` for `Span`, `ByteSpan`, `StringSpan` — literal `[ByteSpan]` is unexpressible (`[~Escapable]` rejected by the compiler; verified by probe) |
-| Allocator-backed vectors | N/A (new API) | Implemented | Move-only `ArgVector` / `EnvVector` (NUL-joined blob + offsets in caller `Allocator`/`Arena`); `spawn` + `runSync` borrowing overloads |
+| Allocator-backed vectors | N/A (new API) | Implemented | Move-only `OwnedArgs` / `OwnedEnv` (NUL-joined blob + offsets in caller `Allocator`/`Arena`); `spawn` + `runSync` borrowing overloads |
 | Allocator threading | N/A (new API) | Implemented | `allocator` on `spawn`, all `run` overloads, all `runSync` overloads; single-block argv/envp packing |
 | Raw byte environment | `[[UInt8]]` env | Implemented | Supports `Environment.custom([[UInt8]])` and raw updates |
+| Delayed exit + traps | Not supported | Implemented | `holdProcessesRunning`, `trappedSignals`, `finishProcess`, blocking waitpid |
 | Custom line separator | `.lines(using:separator:)` | Pending | Custom scalar sequence line splitting |
 
 ---
@@ -60,7 +61,7 @@ This checklist covers public API symbols from the Unix implementation of swift-s
 - [x] Add `Arguments([[UInt8]])`. Supports raw byte command-line argument lists.
 - [x] Add `Arguments(executablePathOverride: [UInt8]?, remainingValues: [[UInt8]])`. Supports overriding argv[0] with raw byte slices.
 - [x] Add borrowed span argument copies. Literal `Arguments([ByteSpan])` is unimplementable (`Array` of `~Escapable` is rejected); delivered as `init(copying:)` / `append(_:)` / `setExecutablePathOverride(_:)` for `Span<UInt8>`, `ByteSpan`, `StringSpan`, copying into owned `rawBytes` elements.
-- [x] Add move-only `ArgVector` / `EnvVector`. NUL-joined blob + offset table in caller `Allocator`/`Arena` (`ArgVector.swift`); `EnvVector` composes `ArgVector`. `spawn` and `runSync` borrowing overloads pack argv/envp with no `String`/`Array`/`Dictionary` traffic; `tryAppend` rolls back on exhaustion.
+- [x] Add move-only `OwnedArgs` / `OwnedEnv`. NUL-joined blob + offset table in caller `Allocator`/`Arena` (`OwnedArgs.swift`); `OwnedEnv` composes `OwnedArgs`. `spawn` and `runSync` borrowing overloads pack argv/envp with no `String`/`Array`/`Dictionary` traffic; `tryAppend` rolls back on exhaustion.
 
 ### Environment
 
@@ -92,10 +93,10 @@ This checklist covers public API symbols from the Unix implementation of swift-s
 
 ### Errors
 
-- [ ] Audit `SubprocessError` enum cases against swift-subprocess.
-- [ ] Verify `failedToChangeWorkingDirectory(String?, underlyingError: IO.Error)`.
-- [ ] Verify `spawnFailed(underlyingError: IO.Error)`.
-- [ ] Verify `executableNotFound(String)`.
+- [x] Audit `SubprocessError` enum cases against swift-subprocess. Same 9 codes; throw-site mapping table in `ProcessFaultTests` / `ProcessAsyncTests`. Rulings: sync resolve failures surface as `IO.Error.notFound` (no child exists to blame); workdir failures surface as backend spawn errno; `failedToReadFromSubprocess`, `outputLimitExceeded`, `asyncIOFailed`, `failedToMonitorProcess` are reserved codes with no current throw-site.
+- [x] Verify `failedToChangeWorkingDirectory(String?, underlyingError: IO.Error)`. No dedicated mapping: workdir is passed through spawn file actions, so failures arrive as the backend's spawn errno.
+- [x] Verify `spawnFailed(underlyingError: IO.Error)`. Thrown with `reason:` on validation failures (path separators, incomplete body closure); sync spawn failures use `IO.Error`.
+- [x] Verify `executableNotFound(String)`. Thrown by `resolveExecutablePath` with a reason naming the executable.
 
 ---
 
@@ -135,8 +136,13 @@ Every system interaction in `Process` must route through `IO.Backend`. No file o
 - [x] Route pipe reads and writes through `backend.read` and `backend.write`.
 - [x] Fix VirtualIO builtins for short writes. `echo`/`env`/`cat` now loop (`writeAll` + EINTR retry); found by chunked-output property test.
 - [x] Fix MockBackend layering over stateful bases. All hooks install forwarders unconditionally so a base implementation never runs against the mock's context (was a segfault with `MockBackend(base: VirtualIO)`); regression test locks it.
-- [ ] Expand `VirtualIO` process table. Allow tests to configure processes that exit after a delay, write specific output sequences, or respond to signals.
-- [x] Add VirtualIO unit tests that exercise `Process.run` without launching real host processes. `ProcessPropertyTests` (10 generative tests, Darwin x Linux) and `ProcessFaultTests` (10 MockBackend/state-machine tests); NUL truncation, exit codes, argv[0] override, EINTR recovery, errno mapping, and fd-leak checks covered. Cancellation/teardown timeouts still need delayed-exit support.
+- [x] Expand `VirtualIO` process table. Hold mode (`holdProcessesRunning` + `finishProcess`) keeps processes unexited until completed or signaled; `trappedSignals` records signals without exiting (SIGKILL always exits); blocking `processWaitPid` polls like a real waitpid; process table + errno are Mutex/atomic guarded for cross-task use.
+- [x] Add VirtualIO unit tests that exercise `Process.run` without launching real host processes. `ProcessPropertyTests` (11 generative tests, Darwin x Linux), `ProcessFaultTests` (17 MockBackend/state-machine tests), `ProcessHoldTests` (blocking wait, teardown timing, signal encoding, state transitions — all with `.timeLimit`). Async task cancellation of `run` still open.
+- [x] Join reactor threads on driver teardown. Async `withBackend` scopes used to leak a detached worker that could touch a deallocated VirtualIO backend (use-after-free, found by new tests); `Driver.deinit` now joins.
+- [x] Keep the process-wide default backend lock-free. A `Mutex`-guarded `defaultBackend` static never initialized under whole-module optimization (all hooks read as nil → segfault on first spawn in release); collapsed to the plain `nonisolated(unsafe)` declaration with set-once-at-boot contract.
+- [x] Carry the hook owner in the backend value. `IO.Backend.owner: AnyObject?` retains the `VirtualIO`/`MockBackend` behind the unretained `context` pointer, so reactor workers and deferred closes can never touch a deallocated owner (release-only UAF, found by ASan).
+- [x] Verify the matrix: debug, plain release, release + ASan, and debug + TSan all green (519 tests). Seven span-view tests are `#if DEBUG`-gated (they fail only under release WMO on the Xcode 6.4 beta toolchain; each passes on debug, `-Onone`, and `-no-whole-module-optimization`).
+- [x] Probe `-Ounchecked` coverage: release + ASan + `-Ounchecked` and release + TSan + `-Ounchecked` run 512 tests with zero sanitizer findings but 9–10 wrong-value failures confined to integer formatting (`InlineString` ergonomic test) and path joining (`PathTests` join/strip/setExtension tests). Standalone probes of the exact patterns (scratch buffer, transaction + ok-flag, value generics, nested closures, WMO) all pass, and none of the failing tests assume a trap fires — all assert success paths in code untouched by recent work. Same toolchain-miscompile bucket as the WMO span issues, now with an `-Ounchecked` trigger; kept failing deliberately as cross-configuration coverage.
 - [x] Add generative subprocess models. `argToken` / `argList` / `argListWithNUL` / `envKey` / `envValue` / `envEntries` / `exitCode` / `argEnvCase` in `Gen+Core.swift`.
 
 ### Embedded and synchronous support
@@ -145,7 +151,7 @@ Microcontroller and embedded systems require process control without Concurrency
 
 - [x] Provide `Process.runSync` in `Process+Sync.swift`. Sync drain/wait/result shared via `runSyncDraining`.
 - [x] Isolate all async APIs behind `#if !Embedded`. Async files are gated; the synchronous code paths (`runSync`, vector spawn) carry no Concurrency dependency.
-- [ ] Add inline buffer capture for synchronous execution. Support capturing stdout and stderr into fixed stack buffers (`InlineByteBuffer`) with hard upper limits.
+- [x] Add inline buffer capture for synchronous execution. `runSync(..., stdoutBuffer: inout InlineByteBuffer<N>, stderrBuffer: ...)` overloads (hosted, executable-convenience, and vector+arena) capture with silent truncation at capacity and zero heap allocation.
 - [ ] Implement synchronous teardown timeouts. Use `Clock.sleep` and monotonic ticks instead of `Task.sleep` when running without Concurrency.
 - [ ] Verify zero allocations during synchronous execution when callers supply an arena or stack allocator. Vector-spawn equivalence property proves behavioral parity; allocation counting still open.
 
@@ -165,11 +171,11 @@ Microcontroller and embedded systems require process control without Concurrency
 1. Add `ByteSpan` and `StringSpan` write methods to `StandardInputWriter`. (Done.)
 2. Expose `Buffer.bytes: ByteSpan` on `SubprocessOutputSequence`. (Done.)
 3. Add `allocator` parameter across `Configuration` and `Process.run`. (Done for `run`/`runSync`/`spawn`; `Configuration` field still open.)
-4. Replace internal string allocations in `Process+Platform.swift` with procedural arena packing. (Done: single-block packing + `ArgVector`/`EnvVector` parallel path.)
+4. Replace internal string allocations in `Process+Platform.swift` with procedural arena packing. (Done: single-block packing + `OwnedArgs`/`OwnedEnv` parallel path.)
 
 ### Phase 3: Virtualized I/O and embedded hardening
 
-1. Extend `VirtualIO` to support delayed exit and signal trapping. (Open — the remaining hard item.)
-2. Write unit tests running `Process.run` completely inside `VirtualIO`. (Done: `ProcessPropertyTests` + `ProcessFaultTests`.)
+1. Extend `VirtualIO` to support delayed exit and signal trapping. (Done: hold mode + traps + blocking wait.)
+2. Write unit tests running `Process.run` completely inside `VirtualIO`. (Done: `ProcessPropertyTests` + `ProcessFaultTests` + `ProcessHoldTests`.)
 3. Verify `#if !Embedded` boundaries on all async files. (Done.)
-4. Write test for `Process.runSync` with fixed stack buffers and zero heap allocations. (Open.)
+4. Write test for `Process.runSync` with fixed stack buffers and zero heap allocations. (Done: `InlineByteBuffer` overloads + zero-alloc tests.)

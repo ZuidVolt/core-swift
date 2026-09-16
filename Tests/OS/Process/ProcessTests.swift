@@ -323,15 +323,15 @@ struct ProcessTests {
         #expect(out == "span_arg second third")
     }
 
-    @Test("ArgVector arena-backed runSync on VirtualIO reuses vectors")
+    @Test("OwnedArgs arena-backed runSync on VirtualIO reuses vectors")
     func testArgVectorArenaRunSyncVirtualIO() throws {
         var arena = Arena(capacity: 64 * 1_024)
-        var args = ArgVector(in: &arena)
+        var args = OwnedArgs(in: &arena)
         "hello".withStringSpan { args.append($0) }
         "vectors".withStringSpan { args.append($0) }
         let argCount = args.count
         #expect(argCount == 2)
-        let env = EnvVector(in: &arena)
+        let env = OwnedEnv(in: &arena)
         let envEmpty = env.isEmpty
         #expect(envEmpty)
 
@@ -367,11 +367,11 @@ struct ProcessTests {
         #expect(out2 == "hello vectors")
     }
 
-    @Test("EnvVector key/value reaches VirtualIO env builtin")
+    @Test("OwnedEnv key/value reaches VirtualIO env builtin")
     func testEnvVectorKeyValueVirtualIO() throws {
         var arena = Arena(capacity: 64 * 1_024)
-        let args = ArgVector(in: &arena)
-        var env = EnvVector(in: &arena)
+        let args = OwnedArgs(in: &arena)
+        var env = OwnedEnv(in: &arena)
         let key: [UInt8] = Array("VECTOR_VAR".utf8)
         let value: [UInt8] = Array("vector_hello".utf8)
         key.withUnsafeBufferPointer { kb in
@@ -395,10 +395,10 @@ struct ProcessTests {
         #expect(out.contains("VECTOR_VAR=vector_hello"))
     }
 
-    @Test("ArgVector tryAppend rolls back on arena exhaustion")
+    @Test("OwnedArgs tryAppend rolls back on arena exhaustion")
     func testArgVectorTryAppendExhaustion() throws {
         var arena = Arena(capacity: 4_096)
-        var vec = ArgVector(in: &arena)
+        var vec = OwnedArgs(in: &arena)
         "small".withStringSpan { _ = vec.tryAppend($0) }
         let smallCount = vec.count
         #expect(smallCount == 1)
@@ -410,5 +410,74 @@ struct ProcessTests {
         #expect(!ok)
         let finalCount = vec.count
         #expect(finalCount == 1)
+    }
+
+    @Test("runSync captures exactly into stack InlineByteBuffers")
+    func testRunSyncInlineBuffersExact() throws {
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        var out = InlineByteBuffer<64>()
+        var err = InlineByteBuffer<64>()
+        let (pid, status) = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: ["stack", "capture"],
+            stdoutBuffer: &out,
+            stderrBuffer: &err,
+            backend: backend
+        )
+        #expect(pid > 0)
+        #expect(status == .exited(0))
+        let outText = out.asSpan().withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
+        #expect(outText == "stack capture\n")
+        let errEmpty = err.isEmpty
+        #expect(errEmpty)
+    }
+
+    @Test("runSync truncates silently at InlineByteBuffer capacity")
+    func testRunSyncInlineBuffersTruncate() throws {
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        var out = InlineByteBuffer<8>()
+        var err = InlineByteBuffer<8>()
+        let (_, status) = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: ["this output is far too long"],
+            stdoutBuffer: &out,
+            stderrBuffer: &err,
+            backend: backend
+        )
+        #expect(status == .exited(0))
+        let outCount = out.count
+        #expect(outCount == 8)
+        let outFull = out.isFull
+        #expect(outFull)
+    }
+
+    @Test("Vector runSync captures into stack buffers with arena args")
+    func testVectorRunSyncInlineBuffers() throws {
+        var arena = Arena(capacity: 64 * 1_024)
+        var args = OwnedArgs(in: &arena)
+        "zero".withStringSpan { args.append($0) }
+        "alloc".withStringSpan { args.append($0) }
+        let env = OwnedEnv(in: &arena)
+        let arenaAlloc: Allocator = arena.withAllocator { $0 }
+
+        let vIO = VirtualIO()
+        var out = InlineByteBuffer<64>()
+        var err = InlineByteBuffer<16>()
+        let (_, status) = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: args,
+            environment: env,
+            stdoutBuffer: &out,
+            stderrBuffer: &err,
+            allocator: arenaAlloc,
+            backend: vIO.makeBackend()
+        )
+        #expect(status == .exited(0))
+        let outText = out.asSpan().withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
+        #expect(outText == "zero alloc\n")
+        let errEmpty2 = err.isEmpty
+        #expect(errEmpty2)
     }
 }

@@ -31,27 +31,38 @@ import CoreCxx
             fromFd rawFd: Int32,
             backend: IO.Backend = FS.File.backend
         ) async throws -> OutputType {
-            var collected: [UInt8] = []
-            var chunk = [UInt8](repeating: 0, count: 4_096)
+            try await captureOutput(fromFd: rawFd, backend: backend, allocator: .system)
+        }
+
+        /// Captures output staging into caller-provided allocator memory.
+        ///
+        /// The byte staging buffer lives in `allocator` (e.g. an arena); only the
+        /// final `OutputType` conversion may heap-allocate (e.g. `BytesOutput`).
+        public func captureOutput(
+            fromFd rawFd: Int32,
+            backend: IO.Backend = FS.File.backend,
+            allocator: Allocator
+        ) async throws -> OutputType {
+            var collected = List<UInt8>(allocator: allocator)
             while collected.count < self.maxSize {
                 var n = -1
                 var readErr: IO.Error?
-                chunk.withUnsafeMutableBytes { rawBuf in
-                    guard let base = rawBuf.baseAddress else { return }
-                    let res = backend.read(rawFd, base, rawBuf.count)
+                withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
+                    guard let base = chunk.baseAddress else { return }
+                    let res = backend.read(rawFd, base, chunk.count)
                     if res >= 0 {
                         n = res
                     } else {
                         readErr = IO.Error.fromErrno()
                     }
+                    if n > 0 {
+                        let toTake = min(n, self.maxSize - collected.count)
+                        let read = UnsafeBufferPointer(start: base, count: toTake)
+                        collected.append(contentsOf: Span(_unsafeElements: read))
+                    }
                 }
-                if n >= 0 {
-                    if n == 0 { break }
-                    let toTake = min(n, self.maxSize - collected.count)
-                    collected.append(contentsOf: chunk[0..<toTake])
-                    continue
-                }
-                if let err = readErr {
+                if n == 0 { break }
+                if n < 0, let err = readErr {
                     if err == .interrupted { continue }
                     if err == .wouldBlock {
                         let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
@@ -61,7 +72,7 @@ import CoreCxx
                     break
                 }
             }
-            return try collected.withByteSpan { try self.output(from: $0) }
+            return try collected.withSpan { span in try self.output(from: ByteSpan(span)) }
         }
     }
 

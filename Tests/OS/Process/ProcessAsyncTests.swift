@@ -153,6 +153,97 @@
             #expect(execResult.value.matches)
             #expect(execResult.value.totalBytes > 0)
         }
+
+        @Test("StandardInputWriter write after finish throws failedToWriteToSubprocess")
+        func testFailedToWriteAfterFinish() async throws {
+            // No withBackend scope: nothing here touches ambient state, and
+            // skipping the scope avoids spawning a reactor thread (see
+            // testFailedToWriteInvalidFd note below).
+            let vIO = VirtualIO()
+            let backend = vIO.makeBackend()
+            let pipe = try IO.Pipe.make(nonBlocking: false, backend: backend)
+            let writer = StandardInputWriter(
+                rawFd: pipe.writeEnd.release(), backend: backend)
+            try writer.finish()
+            do {
+                _ = try await writer.write([UInt8]("late".utf8))
+                Issue.record("Expected failedToWriteToSubprocess after finish")
+            } catch {
+                #expect(error.code == .failedToWriteToSubprocess)
+            }
+        }
+
+        @Test("StandardInputWriter write to invalid fd maps EBADF")
+        func testFailedToWriteInvalidFd() async throws {
+            // Ambient must be the VirtualIO backend for the EBADF mapping
+            // (write resolves errno ambiently), so this keeps the async scope.
+            // The scope spawns a reactor worker thread; the body performs no
+            // fd-table writes under it (invalid fd touches nothing), keeping
+            // the worker's table reads race-free by construction.
+            let vIO = VirtualIO()
+            let backend = vIO.makeBackend()
+            let writer = StandardInputWriter(rawFd: 9_999, backend: backend)
+            await FS.File.withBackend(backend) {
+                do {
+                    _ = try await writer.write([UInt8]("x".utf8))
+                    Issue.record("Expected failedToWriteToSubprocess on invalid fd")
+                } catch {
+                    guard let subError = error as? SubprocessError else {
+                        Issue.record("Wrong error type: \(error)")
+                        return
+                    }
+                    #expect(subError.code == .failedToWriteToSubprocess)
+                    #expect(subError.underlyingError == .invalidDescriptor)
+                }
+            }
+        }
+
+        @Test("Execution.send failure surfaces processControlFailed with cause")
+        func testProcessControlFailed() async throws {
+            // No ambient scope (see testFailedToWriteInvalidFd note): the kill
+            // hook fails deterministically, so the code path is exact; the
+            // EPERM→permissionDenied mapping itself is pinned by
+            // testKillHookFailure under a driver-free sync scope.
+            let vIO = VirtualIO()
+            let mock = MockBackend(base: vIO.makeBackend())
+            mock.onProcessKill = { _, _, _, _ in
+                mock.lastErrno = 1  // EPERM
+                return -1
+            }
+            let backend = mock.makeBackend()
+            do {
+                _ = try await Subprocess.run(
+                    executable: .at("/bin/echo"),
+                    arguments: ["control_test"],
+                    output: .bytes,
+                    error: .discarded,
+                    backend: backend
+                ) { execution in
+                    try execution.send(signal: .terminate)
+                }
+                Issue.record("Expected processControlFailed from EPERM kill")
+            } catch let error as SubprocessError {
+                #expect(error.code == .processControlFailed)
+            }
+        }
+
+        @Test("run stages output captures in the caller arena allocator")
+        func testRunOutputAllocatorArena() async throws {
+            var arena = Arena(capacity: 256 * 1_024)
+            let arenaAlloc: Allocator = arena.withAllocator { $0 }
+            let vIO = VirtualIO()
+            let result = try await Subprocess.run(
+                executable: .at("/bin/echo"),
+                arguments: ["arena", "staged"],
+                output: .bytes,
+                error: .discarded,
+                allocator: arenaAlloc,
+                backend: vIO.makeBackend()
+            )
+            #expect(result.status == .exited(0))
+            let out = String(decoding: result.standardOutput, as: UTF8.self)
+            #expect(out == "arena staged\n")
+        }
     }
 
 #endif

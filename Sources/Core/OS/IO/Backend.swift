@@ -181,6 +181,11 @@ extension IO {
         public var processPeekExitedHook: ProcessPeekExitedHook
         public var platform: Platform
         public var context: UnsafeMutableRawPointer?
+        /// Retains the hook owner (e.g. a `VirtualIO` or `MockBackend`), keeping
+        /// the `context` pointer valid for as long as any copy of this backend
+        /// — including copies held by reactor worker threads — is alive.
+        /// `nil` for ownerless (host/unconfigured) backends: no ARC traffic.
+        public var owner: AnyObject?
 
         #if !Embedded
             public static var host: Self {
