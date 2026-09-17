@@ -1,6 +1,7 @@
-import Core
 import PropertyBased
 import Testing
+
+@testable import Core
 
 @Suite("Arena Allocator Tests")
 struct ArenaTests {
@@ -146,6 +147,49 @@ struct ArenaAdvancedTests {
         #expect(arena.offset >= 128 * MemoryLayout<UInt64>.stride)
     }
 
+    #if !Embedded && !CORE_FREESTANDING
+        @Test("Failed virtual reservation uses owned heap storage", arguments: [Int.min, -1, 0, 1, 256])
+        func testHeapFallbackRelease(bytes: Int) throws {
+            var arena = Arena(virtualReservation: bytes, resolvedReservation: nil)
+            let capacity = arena.capacity
+            let backing = arena.backing
+            #expect(capacity == max(bytes, 1))
+            #expect(backing == .heap)
+            let allocated = arena.allocateRaw(bytes: capacity, alignment: 16)
+            let pointer = try #require(allocated)
+            #expect(UInt(bitPattern: pointer).isMultiple(of: 16))
+            pointer.storeBytes(of: UInt8(42), as: UInt8.self)
+            #expect(arena.allocateRaw(bytes: 1, alignment: 1) == nil)
+            #if ARENA_ASAN_TESTS
+                #expect(arenaAddressIsPoisoned(UnsafeRawPointer(pointer)) == 0)
+            #endif
+            _ = consume arena
+            #if ARENA_ASAN_TESTS
+                #expect(arenaAddressIsPoisoned(UnsafeRawPointer(pointer)) != 0)
+            #endif
+        }
+    #endif
+
+    @Test("Borrowed storage remains usable after arena destruction")
+    func testBorrowedStorageNotFreed() throws {
+        let pointer = UnsafeMutableRawPointer.allocate(byteCount: 256, alignment: 16)
+        defer { pointer.deallocate() }
+        var arena = Arena(buffer: UnsafeMutableRawBufferPointer(start: pointer, count: 256))
+        let backing = arena.backing
+        #expect(backing == .borrowed)
+        let allocated = arena.allocateRaw(bytes: 256, alignment: 16)
+        let allocation = try #require(allocated)
+        #expect(allocation == pointer)
+        allocation.storeBytes(of: UInt8(42), as: UInt8.self)
+        _ = consume arena
+        #if ARENA_ASAN_TESTS
+            #expect(arenaAddressIsPoisoned(UnsafeRawPointer(pointer)) == 0)
+        #endif
+        #expect(pointer.load(as: UInt8.self) == 42)
+        pointer.storeBytes(of: UInt8(84), as: UInt8.self)
+        #expect(pointer.load(as: UInt8.self) == 84)
+    }
+
     @Test("Static buffer backing for bare-metal targets")
     func testStaticBufferBacking() {
         let rawBuffer = UnsafeMutableRawPointer.allocate(byteCount: 2048, alignment: 16)
@@ -208,3 +252,8 @@ struct ArenaAdvancedTests {
         }
     }
 }
+
+#if ARENA_ASAN_TESTS
+    @_silgen_name("__asan_address_is_poisoned")
+    private func arenaAddressIsPoisoned(_ address: UnsafeRawPointer) -> Int32
+#endif
