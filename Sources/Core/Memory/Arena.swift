@@ -5,36 +5,50 @@ public import CoreCxx
 /// Non-copyable to ensure exclusive ownership over its memory pool.
 public struct Arena: ~Copyable {
     @usableFromInline
+    internal enum Backing: BitwiseCopyable {
+        case virtualMemory
+        case heap
+        case borrowed
+    }
+
+    @usableFromInline
     internal var cxxArena: CRArena
 
     @usableFromInline
     internal let memory: UnsafeMutableRawBufferPointer
 
     @usableFromInline
-    internal let isVirtual: Bool
+    internal let backing: Backing
 
     /// Initializes an Arena backed by OS virtual memory pages (mmap / VirtualAlloc).
-    /// Bypasses standard malloc completely.
     @inlinable
     public init(virtualReservation bytes: Int) {
         let size = max(bytes, 1)
-        if let vptr = core_virtual_reserve(usize(size)) {
-            self.memory = UnsafeMutableRawBufferPointer(start: vptr, count: size)
-            self.cxxArena = CRArena(
-                vptr.assumingMemoryBound(to: UInt8.self),
-                usize(size)
-            )
-            self.isVirtual = true
+        self.init(virtualReservation: size, resolvedReservation: core_virtual_reserve(usize(size)))
+    }
+
+    @inlinable
+    internal init(virtualReservation bytes: Int, resolvedReservation: UnsafeMutableRawPointer?) {
+        let size = max(bytes, 1)
+        let pointer: UnsafeMutableRawPointer
+        if let resolvedReservation {
+            pointer = resolvedReservation
+            self.backing = .virtualMemory
         } else {
-            // Fallback for hosted testing / environments where mmap fails: heap allocation
-            let rawPtr = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
-            self.memory = UnsafeMutableRawBufferPointer(start: rawPtr, count: size)
-            self.cxxArena = CRArena(
-                rawPtr.assumingMemoryBound(to: UInt8.self),
-                usize(size)
-            )
-            self.isVirtual = false
+            #if !Embedded && !CORE_FREESTANDING
+                pointer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+                self.backing = .heap
+            #else
+                panic(
+                    "Arena virtual reservation failed and heap fallback is disabled; use Arena(buffer:) for static backing"
+                )
+            #endif
         }
+        self.memory = UnsafeMutableRawBufferPointer(start: pointer, count: size)
+        self.cxxArena = CRArena(
+            pointer.assumingMemoryBound(to: UInt8.self),
+            usize(size)
+        )
     }
 
     /// Initializes an Arena over a caller-supplied static, stack, or preallocated memory buffer.
@@ -47,7 +61,7 @@ public struct Arena: ~Copyable {
             buffer.baseAddress!.assumingMemoryBound(to: UInt8.self),
             usize(buffer.count)
         )
-        self.isVirtual = false
+        self.backing = .borrowed
     }
 
     /// Convenience initializer using virtual memory reservation.
@@ -57,10 +71,15 @@ public struct Arena: ~Copyable {
     }
 
     deinit {
-        if isVirtual, let base = memory.baseAddress {
-            core_virtual_free(base, usize(memory.count))
-        } else if !isVirtual, memory.baseAddress != nil, !memory.isEmpty {
-            // If fallback heap was used, cleanup
+        switch backing {
+        case .virtualMemory:
+            if let base = memory.baseAddress {
+                core_virtual_free(base, usize(memory.count))
+            }
+        case .heap:
+            memory.baseAddress?.deallocate()
+        case .borrowed:
+            break
         }
     }
 
