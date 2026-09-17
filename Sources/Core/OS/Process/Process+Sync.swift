@@ -199,6 +199,7 @@ extension Subprocess {
         environment: Environment = .inherit,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -211,7 +212,8 @@ extension Subprocess {
             arguments: arguments,
             environment: environment,
             workingDirectory: workingDirectory,
-            platformOptions: platformOptions
+            platformOptions: platformOptions,
+            preparation: preparation
         )
         return try runSync(
             config,
@@ -234,6 +236,7 @@ extension Subprocess {
         environment: Environment = .inherit,
         workingDirectory: borrowing PathSpan,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -247,6 +250,7 @@ extension Subprocess {
             environment: environment,
             workingDirectory: workingDirectory.toString(),
             platformOptions: platformOptions,
+            preparation: preparation,
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,
@@ -266,6 +270,7 @@ extension Subprocess {
         environment: Environment = .inherit,
         workingDirectory: PathBuffer<N>,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -279,6 +284,7 @@ extension Subprocess {
             environment: environment,
             workingDirectory: workingDirectory.toString(),
             platformOptions: platformOptions,
+            preparation: preparation,
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,
@@ -295,6 +301,7 @@ extension Subprocess {
         environment: Environment = .inherit,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -307,7 +314,8 @@ extension Subprocess {
             arguments: Arguments(arguments),
             environment: environment,
             workingDirectory: workingDirectory,
-            platformOptions: platformOptions
+            platformOptions: platformOptions,
+            preparation: preparation
         )
         return try runSync(
             config,
@@ -332,6 +340,7 @@ extension Subprocess {
         argv0Override: [UInt8]? = nil,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -346,6 +355,7 @@ extension Subprocess {
             argv0Override: argv0Override,
             workingDirectory: workingDirectory,
             platformOptions: platformOptions,
+            preparation: preparation,
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,
@@ -401,6 +411,7 @@ extension Subprocess {
         environment: Environment = .inherit,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -414,7 +425,8 @@ extension Subprocess {
             arguments: arguments,
             environment: environment,
             workingDirectory: workingDirectory,
-            platformOptions: platformOptions
+            platformOptions: platformOptions,
+            preparation: preparation
         )
         return try runSync(
             config,
@@ -438,6 +450,7 @@ extension Subprocess {
         argv0Override: [UInt8]? = nil,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -453,6 +466,7 @@ extension Subprocess {
             argv0Override: argv0Override,
             workingDirectory: workingDirectory,
             platformOptions: platformOptions,
+            preparation: preparation,
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,
@@ -476,6 +490,7 @@ extension Subprocess {
         environment: Environment = .inherit,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .null,
         stdout: consuming Redirection = .pipe,
         stderr: consuming Redirection = .pipe,
@@ -490,6 +505,7 @@ extension Subprocess {
             environment: environment,
             workingDirectory: workingDirectory,
             platformOptions: platformOptions,
+            preparation: preparation,
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,

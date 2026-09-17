@@ -1,6 +1,7 @@
 #include "core_platform.hpp"
 
-#if CORE_HAS_HOST_SERVICES
+#ifndef CORE_VM_PROVIDER_EXTERNAL
+#if CORE_HAS_HOST_SERVICES && !defined(CORE_VM_PROVIDER_STUB)
 
 #ifdef __APPLE__
 static constexpr u32 CR_MAP_ANON = 0x1000U;
@@ -43,6 +44,21 @@ usize core_page_size() noexcept {
     return 4096;
 #endif
 }
+
+#else
+void* _Nullable core_virtual_reserve([[maybe_unused]] usize size) noexcept {
+    return nullptr;
+}
+
+void core_virtual_free([[maybe_unused]] void* _Nonnull ptr, [[maybe_unused]] usize size) noexcept {}
+
+usize core_page_size() noexcept {
+    return 4096;
+}
+#endif
+#endif
+
+#if CORE_HAS_HOST_SERVICES
 
 extern "C" {
 i32 pipe(i32* fds) noexcept;
@@ -818,7 +834,11 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
 
     // Direct zero-allocation posix_spawnp path
     i32 pid = 0;
-    rc = posix_spawnp(&pid, path, &fa, &attr, actual_argv, actual_env);
+    if (actions != nullptr && actions->strict_executable_path != 0) {
+        rc = posix_spawn(&pid, path, &fa, &attr, actual_argv, actual_env);
+    } else {
+        rc = posix_spawnp(&pid, path, &fa, &attr, actual_argv, actual_env);
+    }
     (void)posix_spawnattr_destroy(&attr);
     (void)posix_spawn_file_actions_destroy(&fa);
 
@@ -912,16 +932,6 @@ const char* _Nullable const* _Nullable core_get_environ(void) noexcept {
 
 #else
 // Bare-metal / freestanding microcontroller stub
-void* _Nullable core_virtual_reserve(usize /*size*/) noexcept {
-    return nullptr;
-}
-
-void core_virtual_free(void* _Nonnull /*ptr*/, usize /*size*/) noexcept {}
-
-usize core_page_size() noexcept {
-    return 4096;
-}
-
 i32 core_pipe2(i32* _Nonnull /*fds*/, i32 /*flags*/) noexcept {
     return -1;
 }

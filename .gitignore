@@ -7,6 +7,8 @@
 *.log
 # Swift Package Manager
 .build/
+.build-fs1/
+.build-fs0/
 .swiftpm/
 Package.resolved
 xcuserdata/

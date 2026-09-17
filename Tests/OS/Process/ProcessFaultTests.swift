@@ -11,8 +11,333 @@ import Testing
 
 @Suite("Process Fault Injection & State Machine Tests")
 struct ProcessFaultTests {
+    final class LockedProbe: @unchecked Sendable {
+        private var value = 0
+        private let lock = NSLock()
+        func increment() {
+            lock.lock()
+            defer { lock.unlock() }
+            value += 1
+        }
+        var count: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return value
+        }
+    }
 
-    // MARK: - wait() EINTR discipline
+    @Test("Hermetic executable resolution uses only its supplied probe")
+    func testHermeticResolution() throws {
+        let preparation = ProcessPreparation(
+            inheritedEnvironment: [Array("PATH=/phase5-only".utf8)],
+            executableProbe: { $0 == "/phase5-only/present" }
+        )
+        #expect(
+            try Executable.name("present").resolveExecutablePath(in: .inherit, preparation: preparation)
+                == "/phase5-only/present"
+        )
+        do {
+            _ = try Executable.name("absent").resolveExecutablePath(in: .inherit, preparation: preparation)
+            Issue.record("Expected executableNotFound")
+        } catch {
+            #expect(error.code == .executableNotFound)
+        }
+    }
+
+    @Test("Explicit preparation composes inherited bytes with overrides and preserves duplicates")
+    func testPreparationInheritedBytesAndDuplicates() throws {
+        let vIO = VirtualIO()
+        let mock = MockBackend(base: vIO.makeBackend())
+        var capturedEntries: [String] = []
+        mock.onProcessSpawn = { outPid, outPidFd, path, argv, envp, actions in
+            if let envp {
+                var cur = envp
+                while let ptr = cur.pointee {
+                    capturedEntries.append(String(cString: ptr))
+                    cur += 1
+                }
+            }
+            return vIO.processSpawn(
+                path: path, argv: argv, envp: envp, actions: actions,
+                outPid: outPid, outPidFd: outPidFd)
+        }
+        let backend = mock.makeBackend()
+        try FS.File.withBackend(backend) {
+            let preparation = vIO.processPreparation(
+                inheritedEnvironment: [
+                    Array("A=1".utf8),
+                    Array("PATH=/phase5-first".utf8),
+                    Array("D=1".utf8),
+                    Array("A=2".utf8),
+                    Array("PATH=/phase5-second".utf8),
+                    Array("AB=keep".utf8),
+                    Array("D=2".utf8),
+                ]
+            )
+            let configuration = Configuration(
+                executable: .at("/bin/echo"),
+                arguments: ["x"],
+                environment: .inherit([Environment.Key("A"): "9", .path: nil, "NEW": "once", "ABSENT": nil]),
+                preparation: preparation
+            )
+            var child = try Subprocess.spawn(configuration, backend: backend)
+            _ = try child.wait()
+        }
+        #expect(capturedEntries == ["A=9", "D=1", "A=9", "AB=keep", "D=2", "NEW=once"])
+    }
+
+    @Test(
+        "Malformed inherited rows are rejected before overrides can erase them",
+        arguments: [
+            Array("A".utf8), Array("A=bad\0value".utf8), Array("A=bad\0\0".utf8), Array("0A=value".utf8),
+        ])
+    func testMalformedInheritedRows(entry: [UInt8]) {
+        let vIO = VirtualIO()
+        let mock = MockBackend(base: vIO.makeBackend())
+        var spawnCalls = 0
+        mock.onProcessSpawn = { _, _, _, _, _, _ in
+            spawnCalls += 1
+            return 22
+        }
+        let backend = mock.makeBackend()
+        for value: String? in [nil, "replacement"] {
+            let configuration = Configuration(
+                executable: .path("/bin/echo"),
+                environment: .inherit(["A": value]),
+                preparation: vIO.processPreparation(inheritedEnvironment: [entry])
+            )
+            do {
+                _ = try Subprocess.spawn(configuration, backend: backend)
+                Issue.record("Expected invalidArgument for malformed inherited row")
+            } catch {
+                #expect(error == .invalidArgument)
+            }
+        }
+        #expect(spawnCalls == 0)
+    }
+
+    @Test("Duplicate inherited PATH rows resolve using the first row and honor removal")
+    func testDuplicateInheritedPathResolution() throws {
+        let preparation = ProcessPreparation(
+            inheritedEnvironment: [Array("PATH=/first\0".utf8), Array("PATH=/second".utf8)],
+            fallbackPathValue: "/fallback",
+            executableProbe: { _ in true }
+        )
+        let executable = Executable.name("tool")
+        #expect(try executable.resolveExecutablePath(in: .inherit, preparation: preparation) == "/first/tool")
+        #expect(
+            try executable.resolveExecutablePath(in: .inherit([.path: "/override"]), preparation: preparation)
+                == "/override/tool")
+        #expect(
+            try Executable.name("tool").resolveExecutablePath(in: .inherit([.path: nil]), preparation: preparation)
+                == "/fallback/tool")
+    }
+
+    @Test("pathValue(fallbackPathValue:) distinguishes explicit nil from ambient lookup")
+    func testPathValueFallbackSemantics() {
+        #expect(Environment.inherit([.path: nil]).pathValue(fallbackPathValue: "/fb") == "/fb")
+        #expect(Environment.inherit([.path: "X"]).pathValue(fallbackPathValue: "/fb") == "X")
+        #expect(Environment.inherit([:]).pathValue(fallbackPathValue: nil) == nil)
+        #expect(Environment.custom([:]).pathValue(fallbackPathValue: nil) == nil)
+        #expect(Environment.custom([.path: "C"]).pathValue(fallbackPathValue: nil) == "C")
+        #expect(Environment.custom([Array("PATH=/raw".utf8)]).pathValue(fallbackPathValue: "/fb") == "/raw")
+        #expect(Environment.custom([]).pathValue(fallbackPathValue: nil) == nil)
+        let rawPath = Environment.custom([Array("PATH=/first\0".utf8), Array("PATH=/second".utf8)])
+        #expect(rawPath.pathValue(fallbackPathValue: "/fb") == "/first")
+        #expect(rawPath.pathValue() == "/first")
+        #expect(Environment.custom([Array("PATH=\0".utf8)]).pathValue() == "")
+        #expect(Environment.inherit([.path: nil]).pathValue() == Environment.inherit.pathValue())
+    }
+
+    @Test("Explicit preparation with nil PATH fallback never reads ambient environment")
+    func testPreparationNoAmbientPathFallback() throws {
+        let preparation = ProcessPreparation(
+            inheritedEnvironment: [],
+            fallbackPathValue: nil,
+            executableProbe: { _ in false }
+        )
+        do {
+            _ = try Executable.name("echo").resolveExecutablePath(in: .custom([:]), preparation: preparation)
+            Issue.record("Expected executableNotFound without ambient PATH")
+        } catch {
+            #expect(error.code == .executableNotFound)
+        }
+    }
+
+    @Test("Explicit fallbackPathValue resolves candidates through the probe only")
+    func testPreparationFallbackPathValue() throws {
+        let preparation = ProcessPreparation(
+            inheritedEnvironment: [],
+            fallbackPathValue: "/fallback-only",
+            executableProbe: { $0 == "/fallback-only/tool" }
+        )
+        #expect(
+            try Executable.name("tool").resolveExecutablePath(in: .custom([:]), preparation: preparation)
+                == "/fallback-only/tool"
+        )
+    }
+
+    @Test("Explicit .path executable bypasses probe and ambient environment")
+    func testPreparationPathStorageSkipsProbe() throws {
+        let probeCalls = LockedProbe()
+        let preparation = ProcessPreparation(
+            inheritedEnvironment: [],
+            fallbackPathValue: nil,
+            executableProbe: { _ in
+                probeCalls.increment()
+                return false
+            }
+        )
+        let environment = Environment.custom([:])
+        #expect(
+            try Executable.path("/direct/tool").resolveExecutablePath(in: environment, preparation: preparation)
+                == "/direct/tool"
+        )
+        #expect(probeCalls.count == 0)
+    }
+
+    @Test("Explicit vector paths bypass the executable probe", arguments: [false, true])
+    func testVectorPathSkipsProbe(hasPreparation: Bool) throws {
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        let probeCalls = LockedProbe()
+        let preparation = ProcessPreparation(fallbackPathValue: "/unused") { _ in
+            probeCalls.increment()
+            return false
+        }
+        try FS.File.withBackend(backend) {
+            var child = try Subprocess.spawn(
+                .path("/bin/echo"),
+                arguments: OwnedArgs(),
+                environment: OwnedEnv(),
+                preparation: hasPreparation ? preparation : nil,
+                backend: backend
+            )
+            #expect(try child.wait() == .exited(0))
+        }
+        #expect(probeCalls.count == 0)
+    }
+
+    @Test("Virtual preparation resolves handler-only names via its own probe")
+    func testVirtualPreparationNamedResolve() throws {
+        let vIO = VirtualIO()
+        vIO.registerProcessHandler(path: "vtool") { _, _, _, _, _, _ in 0 }
+        let preparation = vIO.processPreparation(fallbackPathValue: "/nonexistent-v5")
+        #expect(preparation.executableProbe("/nonexistent-v5/vtool"))
+        #expect(preparation.executableProbe("/nowhere/at/all/echo"))
+        #expect(!preparation.executableProbe("/usr/bin/absent-v5-tool"))
+        let backend = vIO.makeBackend()
+        try FS.File.withBackend(backend) {
+            var child = try Subprocess.spawn(
+                .name("vtool"),
+                arguments: OwnedArgs(),
+                environment: OwnedEnv(),
+                workingDirectory: nil,
+                platformOptions: PlatformOptions(),
+                preparation: preparation,
+                backend: backend
+            )
+            let status = try child.wait()
+            #expect(status == .exited(0))
+        }
+    }
+
+    // MARK: - Phase 5: preparation hermeticity + env packing fail-closed
+
+    @Test("Hermetic empty vector environment spawns with non-nil empty envp")
+    func testHermeticEmptyEnvVectorSpawn() throws {
+        let vIO = VirtualIO()
+        let mock = MockBackend(base: vIO.makeBackend())
+        var seenEnvpNonNil = false
+        mock.onProcessSpawn = { outPid, outPidFd, path, argv, envp, actions in
+            seenEnvpNonNil = envp != nil && envp!.pointee == nil
+            return vIO.processSpawn(
+                path: path, argv: argv, envp: envp, actions: actions,
+                outPid: outPid, outPidFd: outPidFd)
+        }
+        let backend = mock.makeBackend()
+        try FS.File.withBackend(backend) {
+            let preparation = vIO.processPreparation(fallbackPathValue: "/bin")
+            let env = OwnedEnv()
+            var child = try Subprocess.spawn(
+                .name("echo"),
+                arguments: OwnedArgs(),
+                environment: env,
+                preparation: preparation,
+                backend: backend
+            )
+            let status = try child.wait()
+            #expect(status == .exited(0))
+            #expect(seenEnvpNonNil)
+        }
+    }
+
+    @Test("Legacy inherit spawn passes nil envp to the spawn hook")
+    func testLegacyInheritEnvpNil() throws {
+        let vIO = VirtualIO()
+        let mock = MockBackend(base: vIO.makeBackend())
+        var seenEnvpNil = false
+        mock.onProcessSpawn = { outPid, outPidFd, path, argv, envp, actions in
+            seenEnvpNil = envp == nil
+            return vIO.processSpawn(
+                path: path, argv: argv, envp: envp, actions: actions,
+                outPid: outPid, outPidFd: outPidFd)
+        }
+        let backend = mock.makeBackend()
+        try FS.File.withBackend(backend) {
+            var child = try Subprocess.spawn(
+                Configuration(executable: .at("/bin/echo"), arguments: ["x"]),
+                backend: backend
+            )
+            _ = try child.wait()
+            #expect(seenEnvpNil)
+        }
+    }
+
+    @Test("Failed env-packing allocation fails closed without spawning")
+    func testEnvPackingOOMFailsClosed() throws {
+        let vIO = VirtualIO()
+        let mock = MockBackend(base: vIO.makeBackend())
+        var spawnInvocations = 0
+        mock.onProcessSpawn = { outPid, outPidFd, path, argv, envp, actions in
+            spawnInvocations += 1
+            return vIO.processSpawn(
+                path: path, argv: argv, envp: envp, actions: actions,
+                outPid: outPid, outPidFd: outPidFd)
+        }
+        let backend = mock.makeBackend()
+        struct CallState {
+            var count = 0
+        }
+        var state = CallState()
+        let argvOnly = withUnsafeMutablePointer(to: &state) { statePtr in
+            Allocator(
+                proc: { ctx, _, bytes, _, _, _ in
+                    guard let ctx else { return nil }
+                    let box = ctx.assumingMemoryBound(to: CallState.self)
+                    box.pointee.count += 1
+                    if box.pointee.count >= 2 { return nil }
+                    return malloc(bytes)
+                },
+                context: UnsafeMutableRawPointer(statePtr)
+            )
+        }
+        try FS.File.withBackend(backend) {
+            do {
+                _ = try Subprocess.spawn(
+                    Configuration(
+                        executable: .at("/bin/echo"), arguments: ["x"],
+                        environment: .custom(["K": "V"])),
+                    allocator: argvOnly,
+                    backend: backend
+                )
+                Issue.record("Expected ENOMEM from second packing allocation")
+            } catch let error as IO.Error {
+                #expect(error == .other(12))
+            }
+            #expect(spawnInvocations == 0)
+        }
+    }
 
     @Test("ChildProcess.wait retries transparently after EINTR")
     func testWaitRetriesEINTR() throws {

@@ -149,7 +149,8 @@ public struct Executable: Sendable, Hashable {
 
     /// Resolves the full executable path using the environment provided.
     public func resolveExecutablePath(in environment: Environment) throws(SubprocessError) -> String {
-        try resolveExecutablePath(withPathValue: environment.pathValue())
+        if case .path(let path) = storage { return path }
+        return try resolveExecutablePath(withPathValue: environment.pathValue())
     }
 
     /// System default search directories used when `PATH` is unset.
@@ -175,7 +176,22 @@ public struct Executable: Sendable, Hashable {
     }
 
     /// Resolves the executable path against the given environment `PATH`.
-    public func resolveExecutablePath(withPathValue pathValue: String?) throws(SubprocessError) -> String {
+    public func resolveExecutablePath(
+        in environment: Environment,
+        preparation: ProcessPreparation
+    ) throws(SubprocessError) -> String {
+        if case .path(let path) = storage { return path }
+        let effectiveEnvironment = try preparation.environment(environment)
+        return try resolveExecutablePath(
+            withPathValue: effectiveEnvironment.pathValue(fallbackPathValue: preparation.fallbackPathValue),
+            executableProbe: preparation.executableProbe
+        )
+    }
+
+    public func resolveExecutablePath(
+        withPathValue pathValue: String?,
+        executableProbe: (@Sendable (String) -> Bool)? = nil
+    ) throws(SubprocessError) -> String {
         switch storage {
         case .executable(let executableName):
             if executableName.contains("/") {
@@ -200,7 +216,13 @@ public struct Executable: Sendable, Hashable {
                 }
                 guard ok else { return nil }
 
-                if pathBuf.withCString({ access($0, X_OK) == 0 }) {
+                let exists: Bool
+                if let executableProbe {
+                    exists = executableProbe(pathBuf.toString())
+                } else {
+                    exists = pathBuf.withCString { HostProcessEnvironment.isExecutable($0) }
+                }
+                if exists {
                     return pathBuf.toString()
                 }
                 return nil
@@ -566,34 +588,25 @@ public struct Environment: Sendable, Hashable {
         }
     }
 
-    /// Resolves the PATH value for executable searches.
-    public func pathValue() -> String? {
+    public func pathValue(fallbackPathValue: String?) -> String? {
         switch config {
         case .inherit(let overrides):
-            if let overridden = overrides[.path], let overridden {
-                return overridden
+            return overrides[.path].flatMap(\.self) ?? fallbackPathValue
+        case .custom(let values):
+            return values[.path] ?? fallbackPathValue
+        case .rawBytes(let entries):
+            for entry in entries where entry.starts(with: [80, 65, 84, 72, 61]) {
+                var value = entry.dropFirst(5)
+                if value.last == 0 { value = value.dropLast() }
+                return String(decoding: value, as: UTF8.self)
             }
-            guard let cPath = getenv("PATH") else { return nil }
-            return String(cString: cPath)
-        case .custom(let customEnv):
-            if let val = customEnv[.path] {
-                return val
-            }
-            guard let cPath = getenv("PATH") else { return nil }
-            return String(cString: cPath)
-        case .rawBytes(let rawBytesArray):
-            let needle: [UInt8] = Array("PATH=".utf8)
-            for row in rawBytesArray {
-                guard row.starts(with: needle) else { continue }
-                var pathSlice = row.dropFirst(needle.count)
-                if pathSlice.last == 0 {
-                    pathSlice = pathSlice.dropLast()
-                }
-                return String(decoding: pathSlice, as: UTF8.self)
-            }
-            guard let cPath = getenv("PATH") else { return nil }
-            return String(cString: cPath)
+            return fallbackPathValue
         }
+    }
+
+    /// Resolves the PATH value for executable searches.
+    public func pathValue() -> String? {
+        pathValue(fallbackPathValue: nil) ?? HostProcessEnvironment.pathValue()
     }
 }
 
@@ -738,6 +751,7 @@ public struct Configuration: Sendable {
     /// configuration and every run made from it (same contract as
     /// `Arena.withAllocator`); `nil` (default) keeps current behavior.
     public var allocator: Allocator?
+    public var preparation: ProcessPreparation?
 
     public init(
         executable: Executable,
@@ -745,7 +759,8 @@ public struct Configuration: Sendable {
         environment: Environment = .inherit,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
-        allocator: Allocator? = nil
+        allocator: Allocator? = nil,
+        preparation: ProcessPreparation? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -753,6 +768,7 @@ public struct Configuration: Sendable {
         self.workingDirectory = workingDirectory
         self.platformOptions = platformOptions
         self.allocator = allocator
+        self.preparation = preparation
     }
 
     /// Creates a configuration with a span-typed working directory.
@@ -766,7 +782,8 @@ public struct Configuration: Sendable {
         environment: Environment = .inherit,
         workingDirectory: borrowing PathSpan,
         platformOptions: PlatformOptions = PlatformOptions(),
-        allocator: Allocator? = nil
+        allocator: Allocator? = nil,
+        preparation: ProcessPreparation? = nil
     ) {
         self.init(
             executable: executable,
@@ -774,7 +791,8 @@ public struct Configuration: Sendable {
             environment: environment,
             workingDirectory: workingDirectory.toString(),
             platformOptions: platformOptions,
-            allocator: allocator
+            allocator: allocator,
+            preparation: preparation
         )
     }
 
@@ -789,7 +807,8 @@ public struct Configuration: Sendable {
         environment: Environment = .inherit,
         workingDirectory: PathBuffer<N>,
         platformOptions: PlatformOptions = PlatformOptions(),
-        allocator: Allocator? = nil
+        allocator: Allocator? = nil,
+        preparation: ProcessPreparation? = nil
     ) {
         self.init(
             executable: executable,
@@ -797,7 +816,8 @@ public struct Configuration: Sendable {
             environment: environment,
             workingDirectory: workingDirectory.toString(),
             platformOptions: platformOptions,
-            allocator: allocator
+            allocator: allocator,
+            preparation: preparation
         )
     }
 

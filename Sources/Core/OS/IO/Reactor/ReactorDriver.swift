@@ -1,13 +1,7 @@
 // Sources/Core/OS/IO/Reactor/ReactorDriver.swift
 
-#if !Embedded
+#if !Embedded && !hasFeature(Embedded)
     import Synchronization
-
-    #if canImport(Darwin)
-        import Darwin
-    #elseif canImport(Glibc)
-        import Glibc
-    #endif
 
     extension IO.Reactor {
         /// Internal worker context that runs on the dedicated demultiplexer thread.
@@ -98,28 +92,10 @@
                 if joinOnce.exchange(true, ordering: .acquiringAndReleasing) { return }
                 stop()
                 let handle = threadSlot.load(ordering: .acquiring)
-                if handle != 0, let thread = Self.threadFromUInt(handle) {
-                    pthread_join(thread, nil)
+                if handle != 0 {
+                    _ = NativeThread.join(handle)
                 }
             }
-
-            #if canImport(Darwin)
-                internal static func threadToUInt(_ thread: pthread_t) -> UInt {
-                    UInt(bitPattern: thread)
-                }
-
-                internal static func threadFromUInt(_ value: UInt) -> pthread_t? {
-                    pthread_t(bitPattern: value)
-                }
-            #elseif canImport(Glibc)
-                internal static func threadToUInt(_ thread: pthread_t) -> UInt {
-                    UInt(thread)
-                }
-
-                internal static func threadFromUInt(_ value: UInt) -> pthread_t? {
-                    value == 0 ? nil : pthread_t(value)
-                }
-            #endif
 
             // MARK: - TaskExecutor Conformance (SE-0417)
 
@@ -390,7 +366,10 @@
             public init(backend: IO.Backend = FS.File.defaultBackend) throws(IO.Error) {
                 let ctx = try WorkerContext(backend: backend)
                 self.context = ctx
-                spawnReactorThread(context: ctx)
+                let error = Self.spawnReactorThread(context: ctx)
+                guard error == 0 else {
+                    throw IO.Error.fromErrno(error)
+                }
             }
 
             deinit {
@@ -413,36 +392,24 @@
 
             // MARK: - POSIX Thread Management
 
-            private func spawnReactorThread(context: WorkerContext) {
-                let unmanagedContext = Unmanaged.passRetained(context).toOpaque()
-                var thread: pthread_t?
-
-                #if canImport(Darwin)
-                    let ret = pthread_create(
-                        &thread, nil,
-                        { ctx in
-                            let worker = Unmanaged<WorkerContext>.fromOpaque(ctx).takeRetainedValue()
-                            worker.runLoop()
-                            return nil
-                        }, unmanagedContext)
-                #elseif canImport(Glibc)
-                    var thr: pthread_t = 0
-                    let ret = pthread_create(
-                        &thr, nil,
-                        { ctx in
-                            let worker = Unmanaged<WorkerContext>.fromOpaque(ctx!).takeRetainedValue()
-                            worker.runLoop()
-                            return nil
-                        }, unmanagedContext)
-                    thread = thr
-                #endif
-
-                precondition(ret == 0, "pthread_create failed: \(ret)")
+            internal static func spawnReactorThread(
+                context: WorkerContext, create: NativeThread.Create = NativeThread.create
+            ) -> Int32 {
+                var handle: UInt = 0
+                let error = NativeThread.createRetaining(
+                    context, handle: &handle,
+                    entry: { raw in
+                        let pointer: UnsafeMutableRawPointer? = raw
+                        let worker = Unmanaged<WorkerContext>.fromOpaque(pointer!).takeRetainedValue()
+                        worker.runLoop()
+                        return nil
+                    }, create: create)
                 // Joinable by design (no detach): Driver.deinit joins so the
                 // thread can never outlive the backend it demultiplexes.
-                if let thread {
-                    context.threadSlot.store(WorkerContext.threadToUInt(thread), ordering: .releasing)
+                if error == 0 {
+                    context.threadSlot.store(handle, ordering: .releasing)
                 }
+                return error
             }
 
             // MARK: - Waker Registration & Cancellation
