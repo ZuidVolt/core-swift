@@ -147,17 +147,17 @@
                         return nil
                     }()
                     if let match {
-                        let lineBytes = Array(buffer[cursor..<match.lineEnd])
+                        let line = String(decoding: buffer[cursor..<match.lineEnd], as: UTF8.self)
                         cursor = match.nextCursor
-                        return String(decoding: lineBytes, as: UTF8.self)
+                        return line
                     }
 
                     // 2. If EOF was reached, return remainder or finish
                     if isEOF {
                         if cursor < limit {
-                            let remainder = Array(buffer[cursor..<limit])
+                            let remainder = String(decoding: buffer[cursor..<limit], as: UTF8.self)
                             cursor = limit
-                            return String(decoding: remainder, as: UTF8.self)
+                            return remainder
                         }
                         return nil
                     }
