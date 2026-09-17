@@ -90,7 +90,7 @@ public struct Allocator: Copyable, @unchecked Sendable {
 
     // MARK: - Global & Default Allocator Architecture
 
-    #if !Embedded
+    #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
         /// The active default allocator for dynamic memory allocations.
         ///
         /// On standard platforms (macOS/Linux), this defaults to `Allocator.system` (libc `malloc`/`free`).
@@ -179,7 +179,7 @@ internal func uninitializedAllocatorProc(
     oldPtr: UnsafeMutableRawPointer?,
     oldSize: Int
 ) -> UnsafeMutableRawPointer? {
-    panic("Allocator.default was accessed before being configured on an Embedded target")
+    panic("Allocator.default was accessed before being configured; host defaults are disabled")
 }
 
 @usableFromInline

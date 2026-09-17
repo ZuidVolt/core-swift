@@ -60,7 +60,7 @@ internal func uninitializedPanicHook(
     line: UInt32,
     context: UnsafeMutableRawPointer?
 ) {
-    fatalError("Panic.handler was accessed before being configured on an Embedded target")
+    fatalError("Panic.handler was accessed before being configured; host defaults are disabled")
 }
 
 /// The global panic handler — the assertion analogue of `Allocator.default`.
@@ -78,7 +78,7 @@ internal func uninitializedPanicHook(
 /// Single-owner rule (same contract as `Allocator.default`): set once at boot,
 /// swap only under serialized test scopes. No locks are used anywhere on this path.
 public enum Panic {
-    #if !Embedded
+    #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
         /// The active panic handler. Defaults to trapping with the message.
         public static nonisolated(unsafe) var handler = PanicHandler(hook: defaultPanicHook)
     #else

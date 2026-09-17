@@ -1,11 +1,5 @@
 // Sources/Core/OS/IO.Error.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension IO {
     /// A typed, platform-neutral error representing an operating system I/O failure.
     ///

@@ -1,11 +1,5 @@
 // Sources/Core/OS/Net/Socket/Split.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension Net {
     /// The independently owned, move-only read half of a split network stream.
     @frozen

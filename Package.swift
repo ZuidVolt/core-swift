@@ -1,6 +1,13 @@
 // swift-tools-version: 6.4
 
+import Foundation
 import PackageDescription
+
+let coreFreestanding = ProcessInfo.processInfo.environment["CORE_FREESTANDING"] == "1"
+let capabilitySwiftSettings: [SwiftSetting] =
+    coreFreestanding
+    ? [.define("CORE_FREESTANDING"), .unsafeFlags(["-Xcc", "-DCORE_FREESTANDING=1"])] : []
+let capabilityCxxSettings: [CXXSetting] = coreFreestanding ? [.define("CORE_FREESTANDING", to: "1")] : []
 
 let baseSwiftSettings: [SwiftSetting] = [
     .swiftLanguageMode(.v6),
@@ -21,12 +28,12 @@ let baseSwiftSettings: [SwiftSetting] = [
 
 // Strict embedded restrictions for the core library only
 let coreSettings: [SwiftSetting] =
-    baseSwiftSettings + [
+    baseSwiftSettings + capabilitySwiftSettings + [
         .treatWarning("EmbeddedRestrictions", as: .error)
     ]
 
 // Host settings for test targets: No embedded restrictions
-let testSettings: [SwiftSetting] = baseSwiftSettings
+let testSettings: [SwiftSetting] = baseSwiftSettings + capabilitySwiftSettings
 
 let package = Package(
     name: "Core",
@@ -52,7 +59,7 @@ let package = Package(
             name: "CoreCxx",
             cxxSettings: [
                 .headerSearchPath("include")
-            ]
+            ] + capabilityCxxSettings
         ),
         .target(
             name: "Core",

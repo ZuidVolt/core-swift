@@ -1,8 +1,10 @@
 // Sources/Core/Time/ClockBackend.swift
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
+#if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+    #if canImport(Darwin)
+        import Darwin
+    #elseif os(Linux) && canImport(Glibc)
+        import Glibc
+    #endif
 #endif
 
 /// Reads the current monotonic time in nanoseconds. C-convention so firmware
@@ -52,7 +54,7 @@ public struct ClockBackend: Copyable {
     }
 }
 
-#if !Embedded
+#if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
     @usableFromInline
     internal func hostMonotonicNanos() -> UInt64 {
         var ts = timespec()
@@ -145,7 +147,7 @@ public struct ClockBackend: Copyable {
 /// is installed at startup; swap only under serialized test scopes via
 /// `withBackend`. No locks anywhere on this path.
 public enum Clock {
-    #if !Embedded
+    #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
         /// Active backend. Defaults to the host vDSO/clock path (~17ns/read).
         public static nonisolated(unsafe) var backend = ClockBackend(
             nowNanos: hostMonotonicNanos,

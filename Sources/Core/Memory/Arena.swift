@@ -35,7 +35,7 @@ public struct Arena: ~Copyable {
             pointer = resolvedReservation
             self.backing = .virtualMemory
         } else {
-            #if !Embedded && !CORE_FREESTANDING
+            #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
                 pointer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
                 self.backing = .heap
             #else

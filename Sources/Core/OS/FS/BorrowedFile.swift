@@ -1,11 +1,5 @@
 import CoreCxx
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension FS {
     /// A borrowed, non-owning view over an open operating system file descriptor.
     ///

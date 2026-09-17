@@ -1,11 +1,5 @@
 // Sources/Core/OS/Net/URL/URL.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension Net {
     /// A zero-allocation, borrowed view of an RFC 3986 Uniform Resource Locator (URL).
     ///

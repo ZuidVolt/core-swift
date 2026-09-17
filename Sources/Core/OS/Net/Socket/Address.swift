@@ -1,11 +1,5 @@
 // Sources/Core/OS/Net/Socket/Address.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension Net {
     /// A stack-allocated, zero-heap socket address representation supporting Unix domain, IPv4, and IPv6.
     @frozen

@@ -1,7 +1,9 @@
-import Core
+import CoreCxx
 import Foundation
 import PropertyBased
 import Testing
+
+@testable import Core
 
 // Virtual clock state for deterministic backend tests. Advanced only by the
 // virtual hooks below — time stands still unless the test says otherwise.
@@ -32,6 +34,29 @@ private func withVirtualClock<R>(resolution: Duration = .nanoseconds(1), _ body:
 // mid-read in a host-clock test and fake a monotonicity violation.
 @Suite("Time Tests", .serialized)
 struct TimeTests {
+
+    @Test("Host capability selection matches Swift and C++ configuration")
+    func testHostCapabilitySelection() {
+        #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+            #expect(CORE_HAS_HOST_SERVICES == 1)
+            #expect(
+                unsafeBitCast(Allocator.default.proc, to: UInt.self)
+                    == unsafeBitCast(Allocator.system.proc, to: UInt.self))
+            #expect(Clock.backend.nowNanos() > 0)
+        #else
+            #expect(CORE_HAS_HOST_SERVICES == 0)
+            #expect(
+                unsafeBitCast(Allocator.default.proc, to: UInt.self)
+                    == unsafeBitCast(Allocator.uninitialized.proc, to: UInt.self))
+            #expect(core_virtual_reserve(4096) == nil)
+            #expect(Clock.minimumResolution == Duration.microseconds(1))
+            #expect(FS.File.defaultBackend.getErrno() == 0)
+        #endif
+        withVirtualClock {
+            #expect(Clock.measure { Clock.sleep(Duration.seconds(2)) } == Duration.seconds(2))
+        }
+        #expect(FS.File.defaultBackend.platform == IO.Platform.current)
+    }
 
     @Test("Duration unit constructors and accessors")
     func testDurationUnits() {

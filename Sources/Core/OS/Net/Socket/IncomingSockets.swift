@@ -1,12 +1,6 @@
 // Sources/Core/OS/Net/Socket/IncomingSockets.swift
 
 #if !Embedded
-    #if canImport(Darwin)
-        import Darwin
-    #elseif canImport(Glibc)
-        import Glibc
-    #endif
-
     extension Net {
         /// An asynchronous stream of incoming connected sockets that owns the underlying listener descriptor.
         ///

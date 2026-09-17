@@ -1,11 +1,5 @@
 // Sources/Core/OS/Net/URL/URLComponents.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension Net {
     /// Zero-allocation RFC 3986 parser and component representation for URLs.
     public enum URLComponents {

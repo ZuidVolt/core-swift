@@ -1,11 +1,5 @@
 // Sources/Core/OS/FS.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 /// The `FS` namespace encapsulates filesystem entities, paths, directory handles,
 /// open options, permissions, and atomic metadata operations.
 ///
