@@ -1024,6 +1024,3 @@ extension FS {
         }
     }
 }
-
-/// Backwards-compatibility alias for `FS.File`.
-public typealias FD = FS.File

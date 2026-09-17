@@ -34,7 +34,13 @@ extension Subprocess {
             backend: backend
         )
 
-        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
+        return try Self.runSyncDraining(
+            &child,
+            backend: backend,
+            maxOutputBytes: maxOutputBytes,
+            allocator: allocator,
+            teardownSequence: configuration.platformOptions.teardownSequence
+        )
     }
 
     /// Drains a spawned child to completion: piped stdout, piped stderr, wait,
@@ -43,10 +49,14 @@ extension Subprocess {
         _ child: inout ChildProcess,
         backend: IO.Backend,
         maxOutputBytes: Int,
-        allocator: Allocator
+        allocator: Allocator,
+        teardownSequence: [TeardownStep] = []
     ) throws(IO.Error) -> SyncExecutionResult {
         let (outBytes, errBytes) = try Self.drainChildSync(
             &child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
+        // Wait-with-teardown: lingering children run the sequence, then wait.
+        // Empty sequences no-op inside teardownSync — the fast path is one peek.
+        child.teardownSync(using: teardownSequence)
         let status = try child.wait()
         return SyncExecutionResult(
             processIdentifier: child.pid,
@@ -62,10 +72,12 @@ extension Subprocess {
         _ child: inout ChildProcess,
         stdoutBuffer: inout InlineByteBuffer<OutCap>,
         stderrBuffer: inout InlineByteBuffer<ErrCap>,
-        backend: IO.Backend
+        backend: IO.Backend,
+        teardownSequence: [TeardownStep] = []
     ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
         try Self.drainChildSyncBounded(
             &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+        child.teardownSync(using: teardownSequence)
         let status = try child.wait()
         return (child.pid, status)
     }
@@ -212,6 +224,70 @@ extension Subprocess {
         )
     }
 
+    /// Runs a process synchronously with a span-typed working directory.
+    ///
+    /// The span is resolved to an owned `String` immediately (it cannot be
+    /// stored); hosted-only like `Executable.at(PathSpan)`.
+    public static func runSync(
+        executable: Executable,
+        arguments: Arguments = [],
+        environment: Environment = .inherit,
+        workingDirectory: borrowing PathSpan,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .null,
+        stdout: consuming Redirection = .pipe,
+        stderr: consuming Redirection = .pipe,
+        maxOutputBytes: Int = 128 * 1_024,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> SyncExecutionResult {
+        try runSync(
+            executable: executable,
+            arguments: arguments,
+            environment: environment,
+            workingDirectory: workingDirectory.toString(),
+            platformOptions: platformOptions,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            maxOutputBytes: maxOutputBytes,
+            allocator: allocator,
+            backend: backend
+        )
+    }
+
+    /// Runs a process synchronously with an inline-buffer working directory.
+    ///
+    /// `PathBuffer` is owned, so unlike `PathSpan` this composes anywhere
+    /// (including across suspension points); stored as an owned `String`.
+    public static func runSync<let N: Int>(
+        executable: Executable,
+        arguments: Arguments = [],
+        environment: Environment = .inherit,
+        workingDirectory: PathBuffer<N>,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .null,
+        stdout: consuming Redirection = .pipe,
+        stderr: consuming Redirection = .pipe,
+        maxOutputBytes: Int = 128 * 1_024,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> SyncExecutionResult {
+        try runSync(
+            executable: executable,
+            arguments: arguments,
+            environment: environment,
+            workingDirectory: workingDirectory.toString(),
+            platformOptions: platformOptions,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            maxOutputBytes: maxOutputBytes,
+            allocator: allocator,
+            backend: backend
+        )
+    }
+
     /// Runs a command by executable name and arguments synchronously.
     public static func runSync(
         _ executable: String,
@@ -277,7 +353,13 @@ extension Subprocess {
             backend: backend
         )
 
-        return try Self.runSyncDraining(&child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
+        return try Self.runSyncDraining(
+            &child,
+            backend: backend,
+            maxOutputBytes: maxOutputBytes,
+            allocator: allocator,
+            teardownSequence: platformOptions.teardownSequence
+        )
     }
 
     /// Runs a process synchronously, capturing into caller-provided stack buffers.
@@ -304,7 +386,12 @@ extension Subprocess {
         )
 
         return try Self.runSyncDrainingBounded(
-            &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+            &child,
+            stdoutBuffer: &stdoutBuffer,
+            stderrBuffer: &stderrBuffer,
+            backend: backend,
+            teardownSequence: configuration.platformOptions.teardownSequence
+        )
     }
 
     /// Runs a process synchronously with explicit parameters into stack buffers.
@@ -374,7 +461,12 @@ extension Subprocess {
         )
 
         return try Self.runSyncDrainingBounded(
-            &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+            &child,
+            stdoutBuffer: &stdoutBuffer,
+            stderrBuffer: &stderrBuffer,
+            backend: backend,
+            teardownSequence: platformOptions.teardownSequence
+        )
     }
 
     /// Runs a command by executable name and arguments synchronously into stack buffers.

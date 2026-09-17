@@ -105,8 +105,14 @@ import Synchronization
 
         /// Exposes this output sequence as a line-by-line stream.
         public var lines: AsyncLineSequence {
+            lines()
+        }
+
+        /// Exposes this output sequence as a line-by-line stream split on a
+        /// custom separator (default `.lineBreaks`, matching `.lines`).
+        public func lines(using separator: AsyncLineSequence.Separator = .lineBreaks) -> AsyncLineSequence {
             let dupFd = state.rawFd >= 0 ? state.backend.duplicate(state.rawFd) : -1
-            return AsyncLineSequence(owningFd: dupFd, backend: state.backend)
+            return AsyncLineSequence(owningFd: dupFd, backend: state.backend, separator: separator)
         }
 
         public struct AsyncIterator: AsyncIteratorProtocol {
@@ -136,7 +142,7 @@ import Synchronization
                         if n >= 0 {
                             attemptCount = n
                         } else {
-                            attemptErr = IO.Error.fromErrno()
+                            attemptErr = IO.Error.fromErrno(state.backend.getErrno())
                         }
                     }
 

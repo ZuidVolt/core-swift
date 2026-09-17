@@ -28,6 +28,15 @@
             public var isPipe: Bool
             public var pipeBuffer: [UInt8]
             public var isWriteClosed: Bool
+            /// Set when the last read end closes: later writes fail with
+            /// EPIPE, like a real pipe with no readers.
+            public var isReadClosed: Bool
+            /// Open pipe ends sharing this file. Duplicated ends count
+            /// separately, so closing one end (e.g. after dup2 in spawn)
+            /// does not fake EOF/EPIPE while siblings stay open — matching
+            /// kernel reference counting.
+            public var openReadEnds: Int
+            public var openWriteEnds: Int
 
             public init(
                 data: [UInt8] = [],
@@ -43,6 +52,9 @@
                 self.isPipe = isPipe
                 self.pipeBuffer = []
                 self.isWriteClosed = false
+                self.isReadClosed = false
+                self.openReadEnds = 0
+                self.openWriteEnds = 0
             }
         }
 
@@ -402,8 +414,19 @@
                 lastErrno = 9  // EBADF
                 return -1
             }
-            if entry.isPipeWriteEnd {
-                entry.file.isWriteClosed = true
+            if entry.file.isPipe {
+                if entry.isPipeWriteEnd {
+                    entry.file.openWriteEnds -= 1
+                    if entry.file.openWriteEnds <= 0 {
+                        entry.file.isWriteClosed = true
+                    }
+                }
+                if entry.isPipeReadEnd {
+                    entry.file.openReadEnds -= 1
+                    if entry.file.openReadEnds <= 0 {
+                        entry.file.isReadClosed = true
+                    }
+                }
             }
             return 0
         }
@@ -545,6 +568,10 @@
             let maxToWrite = maxChunkSize.map { min(count, $0) } ?? count
 
             if entry.file.isPipe {
+                if entry.file.isReadClosed {
+                    lastErrno = 32  // EPIPE: no readers
+                    return -1
+                }
                 let typedBuf = buf.assumingMemoryBound(to: UInt8.self)
                 for i in 0..<maxToWrite {
                     entry.file.pipeBuffer.append(typedBuf[i])
@@ -661,6 +688,8 @@
                 return -1
             }
             let pipeFile = VirtualFile(isPipe: true)
+            pipeFile.openReadEnds = 1
+            pipeFile.openWriteEnds = 1
             let readFd = nextFd
             let writeFd = nextFd + 1
             nextFd += 2
@@ -773,6 +802,14 @@
             }
             let newFd = nextFd
             nextFd += 1
+            if entry.file.isPipe {
+                if entry.isPipeReadEnd {
+                    entry.file.openReadEnds += 1
+                }
+                if entry.isPipeWriteEnd {
+                    entry.file.openWriteEnds += 1
+                }
+            }
             descriptors[newFd] = entry
             return newFd
         }
@@ -1210,6 +1247,25 @@
             processHandlers[path] = handler
         }
 
+        /// Staged standard input, consumed by the next spawns of `path`.
+        ///
+        /// Batch/redirect stdin only: handlers run synchronously at spawn and
+        /// empty pipes read EOF, so truly interactive prompt-response sessions
+        /// cannot be simulated — preload the fixed input instead. The fixture
+        /// persists until replaced or cleared; reads after exhaustion see EOF
+        /// via the normal empty-pipe rule.
+        public var stagedStdin: [String: [UInt8]] = [:]
+
+        /// Preloads fixed stdin bytes for spawns of `path` (see `stagedStdin`).
+        public func registerStdin(_ bytes: [UInt8], forPath path: String) {
+            stagedStdin[path] = bytes
+        }
+
+        /// Removes any staged stdin for `path`.
+        public func clearStdin(forPath path: String) {
+            stagedStdin.removeValue(forKey: path)
+        }
+
         public func processSpawn(
             path: String,
             argv: UnsafePointer<UnsafePointer<CChar>?>,
@@ -1255,6 +1311,25 @@
 
             let basename = path.split(separator: "/").last.map(String.init) ?? path
             var exitCode: Int32 = 0
+
+            // Staged stdin: preload the pipe buffer so the handler observes
+            // batch input deterministically. Reads past exhaustion hit the
+            // normal empty-pipe EOF rule.
+            if stdinFd >= 0,
+                let fixture = stagedStdin[path] ?? stagedStdin[basename],
+                !fixture.isEmpty,
+                descriptors[stdinFd]?.file.isPipe == true {
+                descriptors[stdinFd]?.file.pipeBuffer.append(contentsOf: fixture)
+            }
+
+            // The child holds the stdin read end past finishSpawn's child-end
+            // close (which only drops the parent's copy): count it so parent
+            // writes do not EPIPE while the child can still read. Write-side
+            // accounting is deliberately untouched — async EOF detection
+            // depends on its current eager shape.
+            if stdinFd >= 0, descriptors[stdinFd]?.file.isPipe == true {
+                descriptors[stdinFd]?.file.openReadEnds += 1
+            }
 
             // Builtins must loop on short writes: `maxChunkSize` fault injection
             // (and pipe backpressure) can return fewer bytes than requested.

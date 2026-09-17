@@ -31,6 +31,14 @@ extension Subprocess {
         backend: IO.Backend = FS.File.backend
     ) throws(IO.Error) -> ChildProcess {
         let allocator = configuration.effectiveAllocator(allocator)
+        // Environment validation maps to invalidArgument here: spawn's typed
+        // throws(IO.Error) cannot carry SubprocessError (async run
+        // pre-validates for exact fidelity).
+        do {
+            try configuration.environment.validate()
+        } catch {
+            throw IO.Error.invalidArgument
+        }
         // 1. Resolve executable path
         let resolvedPath: String
         do {
@@ -348,6 +356,23 @@ extension Subprocess {
         allocator: Allocator = .default,
         backend: IO.Backend = FS.File.backend
     ) throws(IO.Error) -> ChildProcess {
+        // 0. Validate environment entries (same POSIX rules as hosted paths;
+        // typed throws maps to invalidArgument — see hosted spawn).
+        do {
+            try env.withSpans { blob, offsets in
+                try blob.withUnsafeBufferPointer { buf in
+                    guard let base = buf.baseAddress else { return }
+                    for i in 0..<offsets.count {
+                        let start = offsets[i]
+                        let next = (i + 1 < offsets.count) ? offsets[i + 1] : blob.count
+                        try Environment.validateRawEntry(
+                            UnsafeBufferPointer(start: base + start, count: next - start))
+                    }
+                }
+            }
+        } catch {
+            throw IO.Error.invalidArgument
+        }
         // 1. Resolve executable path from vector PATH (fallback: host getenv, then defaults)
         let pathKey: StaticString = "PATH"
         let pathValue: String? =
@@ -477,6 +502,72 @@ extension Subprocess {
         withExtendedLifetime(envBlock) {}
         return child
     }
+
+    /// Spawns a child process from allocator-backed vectors with a span-typed
+    /// working directory.
+    ///
+    /// The span is resolved to an owned `String` immediately (it cannot be
+    /// stored); hosted-only like `Executable.at(PathSpan)`.
+    public static func spawn(
+        _ executable: Executable,
+        arguments args: borrowing OwnedArgs,
+        environment env: borrowing OwnedEnv,
+        argv0Override: [UInt8]? = nil,
+        workingDirectory: borrowing PathSpan,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .inherit,
+        stdout: consuming Redirection = .inherit,
+        stderr: consuming Redirection = .inherit,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> ChildProcess {
+        try spawn(
+            executable,
+            arguments: args,
+            environment: env,
+            argv0Override: argv0Override,
+            workingDirectory: workingDirectory.toString(),
+            platformOptions: platformOptions,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            allocator: allocator,
+            backend: backend
+        )
+    }
+
+    /// Spawns a child process from allocator-backed vectors with an
+    /// inline-buffer working directory.
+    ///
+    /// `PathBuffer` is owned, so unlike `PathSpan` this composes anywhere;
+    /// stored as an owned `String` on entry.
+    public static func spawn<let N: Int>(
+        _ executable: Executable,
+        arguments args: borrowing OwnedArgs,
+        environment env: borrowing OwnedEnv,
+        argv0Override: [UInt8]? = nil,
+        workingDirectory: PathBuffer<N>,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        stdin: consuming Redirection = .inherit,
+        stdout: consuming Redirection = .inherit,
+        stderr: consuming Redirection = .inherit,
+        allocator: Allocator = .default,
+        backend: IO.Backend = FS.File.backend
+    ) throws(IO.Error) -> ChildProcess {
+        try spawn(
+            executable,
+            arguments: args,
+            environment: env,
+            argv0Override: argv0Override,
+            workingDirectory: workingDirectory.toString(),
+            platformOptions: platformOptions,
+            stdin: stdin,
+            stdout: stdout,
+            stderr: stderr,
+            allocator: allocator,
+            backend: backend
+        )
+    }
 }
 
 // MARK: - Packed allocation guard
@@ -544,6 +635,9 @@ extension Subprocess {
         case .file(let file):
             streams.stdinChildFd = file.rawFd
             streams.stdinChildFile = .some(consume file)
+        case .mergeIntoStdout:
+            // Meaningless for standard input: fail fast instead of misrouting.
+            throw IO.Error.invalidArgument
         }
 
         // Stdout setup
@@ -563,12 +657,34 @@ extension Subprocess {
         case .file(let file):
             streams.stdoutChildFd = file.rawFd
             streams.stdoutChildFile = .some(consume file)
+        case .mergeIntoStdout:
+            // Meaningless for standard output (nothing to merge into yet):
+            // fail fast instead of misrouting.
+            throw IO.Error.invalidArgument
         }
 
         // Stderr setup
         switch consume stderr {
         case .inherit:
             streams.stderrChildFd = -1
+        case .mergeIntoStdout:
+            // 2>&1: duplicate stdout's child descriptor so both streams share
+            // one pipe or file. Stdout was set up above, so its child file is
+            // already settled (borrowed here, never moved).
+            if let stdoutFd = streams.stdoutChildFile?.rawFd {
+                let dupFd = backend.duplicate(stdoutFd)
+                if dupFd >= 0 {
+                    streams.stderrChildFd = dupFd
+                    streams.stderrChildFile = .some(FS.File(raw: dupFd))
+                } else {
+                    // Dup failed; fall back to inherit rather than misroute.
+                    streams.stderrChildFd = -1
+                }
+            } else {
+                // Stdout itself was inherited: nothing owned to duplicate, so
+                // stderr inherits too (merged iff the parent merged them).
+                streams.stderrChildFd = -1
+            }
         case .null:
             let nullFd = backend.open("/dev/null", 1, 0)
             if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }

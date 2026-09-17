@@ -8,17 +8,51 @@
     public struct AsyncLineSequence: AsyncSequence, Sendable {
         public typealias Element = String
 
+        /// A line delimiter set, mirroring swift-subprocess `StringSequence.Separator`.
+        public enum Separator: Sendable, Hashable {
+            /// Unicode line boundaries: LF, VT, FF, CR, CR+LF, NEL, LS, PS
+            /// (matching upstream's documented set). CR+LF matches as one
+            /// unit via longest-match; lone CR splits on its own.
+            case lineBreaks
+            /// Custom delimiters as Unicode scalars, matched by UTF-8 bytes.
+            /// Units are excluded from returned lines.
+            /// An empty list never splits: the whole stream is one line.
+            case unicodeScalarSequence([Unicode.Scalar])
+        }
+
         @usableFromInline
         final class DescriptorState: @unchecked Sendable {
             let rawFd: Int32
             let maxLineLength: Int
             let backend: IO.Backend
+            /// Pre-encoded UTF-8 patterns; the full line-break set for `.lineBreaks`.
+            let separatorPatterns: [[UInt8]]
             private let isIterating = Atomic<Bool>(false)
 
-            init(rawFd: Int32, maxLineLength: Int, backend: IO.Backend) {
+            init(rawFd: Int32, maxLineLength: Int, backend: IO.Backend, separator: Separator) {
                 self.rawFd = rawFd
                 self.maxLineLength = maxLineLength
                 self.backend = backend
+                switch separator {
+                case .lineBreaks:
+                    // LF, VT, FF, CR, CR+LF, NEL, LS, PS. The matcher takes
+                    // the longest match, so CR+LF wins over lone CR.
+                    self.separatorPatterns = [
+                        [10], [11], [12], [13], [13, 10],
+                        [0xC2, 0x85], [0xE2, 0x80, 0xA8], [0xE2, 0x80, 0xA9],
+                    ]
+                case .unicodeScalarSequence(let scalars):
+                    // Encoded with the canonical scalar emitter; one small
+                    // array per scalar either way.
+                    var patterns: [[UInt8]] = []
+                    patterns.reserveCapacity(scalars.count)
+                    for scalar in scalars {
+                        var bytes: [UInt8] = []
+                        formatRune(scalar) { bytes.append($0) }
+                        patterns.append(bytes)
+                    }
+                    self.separatorPatterns = patterns
+                }
             }
 
             deinit {
@@ -38,8 +72,14 @@
 
         private let state: DescriptorState
 
-        public init(owningFd: Int32, maxLineLength: Int = 65_536, backend: IO.Backend = FS.File.backend) {
-            self.state = DescriptorState(rawFd: owningFd, maxLineLength: maxLineLength, backend: backend)
+        public init(
+            owningFd: Int32,
+            maxLineLength: Int = 65_536,
+            backend: IO.Backend = FS.File.backend,
+            separator: Separator = .lineBreaks
+        ) {
+            self.state = DescriptorState(
+                rawFd: owningFd, maxLineLength: maxLineLength, backend: backend, separator: separator)
         }
 
         public func makeAsyncIterator() -> AsyncIterator {
@@ -66,6 +106,24 @@
                 self.isEOF = false
             }
 
+            /// Length of the longest separator pattern matching at `index`, or nil.
+            /// Patterns were pre-encoded at init; empty patterns never match.
+            private func matchLength(after index: Int) -> Int? {
+                var best = 0
+                for pattern in state.separatorPatterns {
+                    guard !pattern.isEmpty, index + pattern.count <= limit else { continue }
+                    var matches = true
+                    for j in 0..<pattern.count where buffer[index + j] != pattern[j] {
+                        matches = false
+                        break
+                    }
+                    if matches {
+                        best = Swift.max(best, pattern.count)
+                    }
+                }
+                return best > 0 ? best : nil
+            }
+
             public func next() async throws(IO.Error) -> String? {
                 guard isAuthorized else {
                     throw IO.Error.busy
@@ -75,15 +133,22 @@
                 let maxLineLength = state.maxLineLength
 
                 while true {
-                    // 1. Search for newline in currently buffered bytes
-                    if let newlineIdx = buffer[cursor..<limit].firstIndex(of: 10) {  // \n
-                        var lineEnd = newlineIdx
-                        // Trim trailing \r if \r\n
-                        if lineEnd > cursor, buffer[lineEnd - 1] == 13 {
-                            lineEnd -= 1
+                    // 1. Search for a separator in currently buffered bytes.
+                    // Leftmost position wins; longest pattern wins ties (so
+                    // CR+LF matches as one unit, lone CR on its own).
+                    let match: (lineEnd: Int, nextCursor: Int)? = {
+                        var idx = cursor
+                        while idx < limit {
+                            if let len = matchLength(after: idx) {
+                                return (idx, idx + len)
+                            }
+                            idx += 1
                         }
-                        let lineBytes = Array(buffer[cursor..<lineEnd])
-                        cursor = newlineIdx + 1
+                        return nil
+                    }()
+                    if let match {
+                        let lineBytes = Array(buffer[cursor..<match.lineEnd])
+                        cursor = match.nextCursor
                         return String(decoding: lineBytes, as: UTF8.self)
                     }
 

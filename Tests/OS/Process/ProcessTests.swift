@@ -166,12 +166,7 @@ struct ProcessTests {
     func testVirtualIOCustomHandler() throws {
         let vIO = VirtualIO()
         vIO.registerProcessHandler(path: "/bin/my_tool") { io, args, env, stdinFd, stdoutFd, stderrFd in
-            if stdoutFd >= 0 {
-                let msg = Array("custom_tool_output\n".utf8)
-                msg.withUnsafeBytes { raw in
-                    _ = io.write(fd: stdoutFd, buf: raw.baseAddress!, count: raw.count)
-                }
-            }
+            writeText("custom_tool_output\n", to: stdoutFd, on: io)
             return 7
         }
         let backend = vIO.makeBackend()
@@ -479,5 +474,192 @@ struct ProcessTests {
         #expect(outText == "zero alloc\n")
         let errEmpty2 = err.isEmpty
         #expect(errEmpty2)
+    }
+
+    @Test("Configuration init resolves span-typed working directory")
+    func testConfigurationPathSpanWorkdir() throws {
+        let config = "/tmp".withPathSpan { ps in
+            Configuration(executable: .at("/bin/echo"), workingDirectory: ps)
+        }
+        #expect(config.workingDirectory == "/tmp")
+    }
+
+    @Test("Configuration init resolves inline-buffer working directory")
+    func testConfigurationPathBufferWorkdir() throws {
+        let config = Configuration(
+            executable: .at("/bin/echo"), workingDirectory: PathBuffer<64>("/tmp"))
+        #expect(config.workingDirectory == "/tmp")
+    }
+
+    @Test("runSync accepts inline-buffer working directory on host")
+    func testRunSyncPathBufferWorkdir() throws {
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: ["buffer", "workdir"],
+            workingDirectory: PathBuffer<64>("/tmp")
+        )
+        #expect(result.status == .exited(0))
+        #expect(result.utf8Output == "buffer workdir\n")
+    }
+
+    @Test("runSync accepts span-typed working directory on host")
+    func testRunSyncPathSpanWorkdir() throws {
+        let result = try "/tmp".withPathSpan { ps in
+            try Subprocess.runSync(
+                executable: .at("/bin/echo"),
+                arguments: ["span", "workdir"],
+                workingDirectory: ps
+            )
+        }
+        #expect(result.status == .exited(0))
+        #expect(result.utf8Output == "span workdir\n")
+    }
+
+    @Test("Sync mergeIntoStdout captures both streams in stdout")
+    func testSyncMergeIntoStdout() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vIO = VirtualIO(platform: platform)
+            vIO.registerProcessHandler(path: "/bin/both_probe") { io, _, _, _, stdoutFd, stderrFd in
+                writeText("out\n", to: stdoutFd, on: io)
+                writeText("err\n", to: stderrFd, on: io)
+                return 0
+            }
+            let result = try Subprocess.runSync(
+                executable: .at("/bin/both_probe"),
+                stdin: .null,
+                stdout: .pipe,
+                stderr: .mergeIntoStdout,
+                backend: vIO.makeBackend()
+            )
+            #expect(result.status.isSuccess)
+            #expect(result.standardOutput == Array("out\nerr\n".utf8))
+            #expect(result.standardError.isEmpty)
+        }
+    }
+
+    @Test("Staged stdin feeds the cat builtin on VirtualIO")
+    func testStagedStdinCatRoundtrip() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vIO = VirtualIO(platform: platform)
+            vIO.registerStdin(Array("staged input bytes".utf8), forPath: "/bin/cat")
+            let result = try Subprocess.runSync(
+                executable: .at("/bin/cat"),
+                stdin: .pipe,
+                backend: vIO.makeBackend()
+            )
+            #expect(result.status == .exited(0))
+            #expect(result.utf8Output == "staged input bytes")
+        }
+    }
+
+    @Test("Staged stdin survives 1-byte chunked reads")
+    func testStagedStdinChunked() throws {
+        let vIO = VirtualIO()
+        vIO.maxChunkSize = 1
+        vIO.registerStdin(Array("chunked".utf8), forPath: "/bin/cat")
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/cat"),
+            stdin: .pipe,
+            backend: vIO.makeBackend()
+        )
+        #expect(result.status == .exited(0))
+        #expect(result.utf8Output == "chunked")
+    }
+
+    @Test("Staged stdin composes with hold mode and sync teardown", .timeLimit(.minutes(1)))
+    func testStagedStdinHoldTeardown() throws {
+        let vIO = VirtualIO()
+        vIO.holdProcessesRunning = true
+        vIO.registerStdin(Array("held input".utf8), forPath: "/bin/cat")
+        let options = PlatformOptions(teardownSequence: [.kill])
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/cat"),
+            platformOptions: options,
+            stdin: .pipe,
+            backend: vIO.makeBackend()
+        )
+        // The builtin echoed the fixture before lingering; teardown killed it.
+        #expect(result.utf8Output == "held input")
+        #expect(result.status == .signaled(9))
+    }
+
+    @Test("Staged stdin persists across spawns until cleared")
+    func testStagedStdinPersistence() throws {
+        let vIO = VirtualIO()
+        vIO.registerStdin(Array("kept".utf8), forPath: "/bin/cat")
+        for _ in 0..<2 {
+            let result = try Subprocess.runSync(
+                executable: .at("/bin/cat"),
+                stdin: .pipe,
+                backend: vIO.makeBackend()
+            )
+            #expect(result.status == .exited(0))
+            #expect(result.utf8Output == "kept")
+        }
+        vIO.clearStdin(forPath: "/bin/cat")
+        let cleared = try Subprocess.runSync(
+            executable: .at("/bin/cat"),
+            stdin: .pipe,
+            backend: vIO.makeBackend()
+        )
+        #expect(cleared.status == .exited(0))
+        #expect(cleared.utf8Output.isEmpty)
+    }
+
+    @Test("Merge with inherited stdout falls back to inherit")
+    func testMergeIntoStdoutInheritFallback() throws {
+        var arena = Arena(capacity: 64 * 1_024)
+        var args = OwnedArgs(in: &arena)
+        "hi".withStringSpan { args.append($0) }
+        let env = OwnedEnv(in: &arena)
+        let vIO = VirtualIO()
+        // Default inherit stdout + merge stderr: nothing owned to duplicate.
+        var child = try Subprocess.spawn(
+            .at("/bin/echo"),
+            arguments: args,
+            environment: env,
+            stderr: .mergeIntoStdout,
+            backend: vIO.makeBackend()
+        )
+        #expect(try child.wait() == .exited(0))
+    }
+
+    @Test("currentStandardInput pins fd 0 without closing")
+    func testCurrentStandardInputPin() {
+        let input = FileDescriptorInput.currentStandardInput
+        #expect(input.rawFd == 0)
+        #expect(!input.closeAfterSpawningProcess)
+    }
+
+    @Test("Vector spawn accepts span-typed working directory on VirtualIO")
+    func testVectorSpawnPathSpanWorkdir() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            var arena = Arena(capacity: 64 * 1_024)
+            var args = OwnedArgs(in: &arena)
+            "hi".withStringSpan { args.append($0) }
+            let env = OwnedEnv(in: &arena)
+            let vIO = VirtualIO(platform: platform)
+            // wait() runs inside the span scope: ChildProcess is move-only
+            // and cannot be returned through the generic withPathSpan closure.
+            try "/tmp".withPathSpan { ps in
+                var child = try Subprocess.spawn(
+                    .at("/bin/echo"),
+                    arguments: args,
+                    environment: env,
+                    workingDirectory: ps,
+                    backend: vIO.makeBackend()
+                )
+                let status = try child.wait()
+                #expect(status == .exited(0))
+            }
+            var child = try Subprocess.spawn(
+                .at("/bin/echo"),
+                arguments: args,
+                environment: env,
+                workingDirectory: PathBuffer<64>("/tmp"),
+                backend: vIO.makeBackend()
+            )
+            #expect(try child.wait() == .exited(0))
+        }
     }
 }

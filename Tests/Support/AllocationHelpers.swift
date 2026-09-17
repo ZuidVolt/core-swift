@@ -1,9 +1,9 @@
 // Tests/Support/AllocationHelpers.swift
 //
-// Shared explicit-allocator test helpers: a C-convention counting allocator
-// that records every alloc/free it serves. Lets any heap/allocation suite
-// prove exact allocation costs (bounded counts, no hidden malloc, full
-// deallocation at deinit) without duplicating the proc in every file.
+// Shared test helpers: a C-convention counting allocator that records every
+// alloc/free it serves (lets any heap/allocation suite prove exact allocation
+// costs without duplicating the proc), plus single-call VirtualIO probe
+// writes (chunking-sensitive handlers keep their explicit write loops).
 
 import Core
 
@@ -75,5 +75,18 @@ func countingAllocProc(
         return fresh
     default:
         return nil
+    }
+}
+
+/// Writes text to a VirtualIO descriptor in one call. For probe handlers
+/// emitting canned output; negative fds are ignored so callers skip the
+/// `fd >= 0` guard.
+func writeText(_ text: String, to fd: Int32, on io: VirtualIO) {
+    guard fd >= 0 else { return }
+    let bytes = Array(text.utf8)
+    bytes.withUnsafeBytes { raw in
+        if let base = raw.baseAddress {
+            _ = io.write(fd: fd, buf: base, count: raw.count)
+        }
     }
 }
