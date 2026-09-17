@@ -122,6 +122,111 @@ struct ProcessHoldTests {
         }
     }
 
+    @Test("Sync teardown waits out trapped SIGTERM then kills")
+    func testTeardownSyncTimingTrapped() throws {
+        let vIO = VirtualIO()
+        vIO.holdProcessesRunning = true
+        vIO.trappedSignals = [15]
+        vIO.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+        let backend = vIO.makeBackend()
+        var child = try Subprocess.spawn(
+            Configuration(executable: .at("/bin/sleeper")),
+            backend: backend
+        )
+        let start = ContinuousClock.now
+        child.teardownSync(using: [
+            TeardownStep.send(
+                signal: .terminate, toProcessGroup: false, allowedDurationToNextStep: .milliseconds(60))
+        ])
+        let elapsed = ContinuousClock.now - start
+        #expect(elapsed >= .milliseconds(40))
+        let status = try child.wait()
+        #expect(status == .signaled(9))
+    }
+
+    @Test("runSync runs the teardown sequence for lingerers with null streams")
+    func testRunSyncTeardownLingeringChild() throws {
+        let vIO = VirtualIO()
+        vIO.holdProcessesRunning = true
+        vIO.trappedSignals = [15]
+        vIO.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+        let backend = vIO.makeBackend()
+        let options = PlatformOptions(teardownSequence: [
+            TeardownStep.send(
+                signal: .terminate, toProcessGroup: false, allowedDurationToNextStep: .milliseconds(60))
+        ])
+        // Null streams: no pipes, so the drain completes instantly and the
+        // lingering (held) child reaches wait-with-teardown directly.
+        let start = ContinuousClock.now
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/sleeper"),
+            platformOptions: options,
+            stdin: .null,
+            stdout: .null,
+            stderr: .null,
+            backend: backend
+        )
+        let elapsed = ContinuousClock.now - start
+        #expect(elapsed >= .milliseconds(40))
+        #expect(result.status == .signaled(9))
+    }
+
+    @Test("runSync teardown no-ops for children that already exited")
+    func testRunSyncTeardownExitedChild() throws {
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        let options = PlatformOptions(teardownSequence: [.kill])
+        let result = try Subprocess.runSync(
+            executable: .at("/bin/echo"),
+            arguments: ["done"],
+            platformOptions: options,
+            backend: backend
+        )
+        // Exited(0) proves the kill step never fired (guard on aliveness).
+        #expect(result.status == .exited(0))
+        #expect(result.utf8Output == "done\n")
+    }
+
+    @Test("Cancellation during body still honors teardown step durations", .timeLimit(.minutes(1)))
+    func testCancelHonorsTeardownDurations() async throws {
+        let vIO = VirtualIO()
+        vIO.holdProcessesRunning = true
+        vIO.trappedSignals = [15]
+        vIO.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+        let backend = vIO.makeBackend()
+        let options = PlatformOptions(teardownSequence: [
+            TeardownStep.send(
+                signal: .terminate, toProcessGroup: false, allowedDurationToNextStep: .milliseconds(60))
+        ])
+        // The body must be suspended in async work when cancel lands: after
+        // it returns, only the uncancellable sync wait() remains and no
+        // teardown trigger is left alive.
+        let start = ContinuousClock.now
+        let task = Task {
+            try await Subprocess.run(
+                .at("/bin/sleeper"),
+                platformOptions: options,
+                output: .discarded,
+                error: .discarded,
+                backend: backend
+            ) { _ in
+                try await Task.sleep(for: .seconds(60))
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+        task.cancel()
+        do {
+            _ = try await task.value
+            Issue.record("Expected CancellationError from the cancelled run")
+        } catch is CancellationError {
+        } catch {
+            Issue.record("Wrong error type: \(error)")
+        }
+        // 50ms sleep + 60ms TERM wait: instant teardown would land ~50ms.
+        #expect(ContinuousClock.now - start >= .milliseconds(90))
+        #expect(vIO.processes.isEmpty)
+    }
+
     @Test("Held process transitions: peek, WNOHANG, finish, reap")
     func testHoldStateTransitions() throws {
         let vIO = VirtualIO()

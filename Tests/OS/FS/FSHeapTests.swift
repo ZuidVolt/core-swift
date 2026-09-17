@@ -16,7 +16,7 @@ struct FSHeapTests {
         #expect(MemoryLayout<FS.File>.alignment == 4)
 
         // Ergonomic convenience alias
-        #expect(MemoryLayout<FD>.size == 4)
+        #expect(MemoryLayout<FS.File>.size == 4)
     }
 
     @Test("FS.BorrowedFile & BorrowedFD alias: exactly 4 bytes")
@@ -26,7 +26,7 @@ struct FSHeapTests {
         #expect(MemoryLayout<FS.BorrowedFile>.alignment == 4)
 
         // Ergonomic convenience alias
-        #expect(MemoryLayout<BorrowedFD>.size == 4)
+        #expect(MemoryLayout<FS.BorrowedFile>.size == 4)
     }
 
     @Test("FS.Dir: exactly 4 bytes")

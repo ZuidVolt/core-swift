@@ -19,7 +19,7 @@ import CoreCxx
     }
 
     extension OutputProtocol {
-        public var maxSize: Int { 16 * 1_024 * 1_024 }  // 16 MB default
+        public var maxSize: Int { 128 * 1_024 }  // 128 KiB default, matching upstream
 
         /// Backward compatibility helper for [UInt8].
         public func output(from bytes: [UInt8]) throws -> OutputType {
@@ -44,7 +44,14 @@ import CoreCxx
             allocator: Allocator
         ) async throws -> OutputType {
             var collected = List<UInt8>(allocator: allocator)
-            while collected.count < self.maxSize {
+            // Read one byte past the limit to distinguish "exactly full"
+            // from "overflowing", mirroring swift-subprocess: over-limit
+            // output throws outputLimitExceeded instead of truncating.
+            var maxLength = self.maxSize
+            if maxLength != .max {
+                maxLength += 1
+            }
+            while collected.count < maxLength {
                 var n = -1
                 var readErr: IO.Error?
                 withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
@@ -53,10 +60,10 @@ import CoreCxx
                     if res >= 0 {
                         n = res
                     } else {
-                        readErr = IO.Error.fromErrno()
+                        readErr = IO.Error.fromErrno(backend.getErrno())
                     }
                     if n > 0 {
-                        let toTake = min(n, self.maxSize - collected.count)
+                        let toTake = min(n, maxLength - collected.count)
                         let read = UnsafeBufferPointer(start: base, count: toTake)
                         collected.append(contentsOf: Span(_unsafeElements: read))
                     }
@@ -71,6 +78,12 @@ import CoreCxx
                     }
                     break
                 }
+            }
+            if collected.count > self.maxSize {
+                throw SubprocessError(
+                    code: .outputLimitExceeded,
+                    reason: "Subprocess produced more than the \(self.maxSize)-byte limit"
+                )
             }
             return try collected.withSpan { span in try self.output(from: ByteSpan(span)) }
         }
@@ -104,11 +117,11 @@ import CoreCxx
         public typealias OutputType = Void
 
         public let rawFd: Int32
-        public let closeWhenDone: Bool
+        public let closeAfterSpawningProcess: Bool
 
-        public init(rawFd: Int32, closeWhenDone: Bool = false) {
+        public init(rawFd: Int32, closeAfterSpawningProcess: Bool = false) {
             self.rawFd = rawFd
-            self.closeWhenDone = closeWhenDone
+            self.closeAfterSpawningProcess = closeAfterSpawningProcess
         }
     }
 
@@ -118,7 +131,7 @@ import CoreCxx
 
         public let maxSize: Int
 
-        public init(limit: Int = 16 * 1_024 * 1_024) {
+        public init(limit: Int = 128 * 1_024) {
             self.maxSize = limit
         }
 
@@ -135,7 +148,7 @@ import CoreCxx
 
         public let maxSize: Int
 
-        public init(limit: Int = 16 * 1_024 * 1_024, encoding: Encoding.Type = UTF8.self) {
+        public init(limit: Int = 128 * 1_024, encoding: Encoding.Type = UTF8.self) {
             self.maxSize = limit
         }
 
@@ -157,8 +170,12 @@ import CoreCxx
         public init() {}
     }
 
-    /// An error output type that redirects standard error into standard output.
-    public struct StandardErrorRedirectOutput: ErrorOutputProtocol {
+    /// An error output type that merges standard error into standard output.
+    ///
+    /// Direct analog to swift-subprocess `CombinedErrorOutput`: equivalent to
+    /// shell redirection like `2>&1`. Both streams write to the same pipe, so
+    /// a single stdout capture sees everything in write order.
+    public struct CombinedErrorOutput: ErrorOutputProtocol {
         public typealias OutputType = Void
 
         public init() {}
@@ -191,7 +208,7 @@ import CoreCxx
     extension OutputProtocol where Self == StringOutput<UTF8> {
         public static var string: Self { StringOutput() }
         public static func string(limit: Int) -> Self { StringOutput(limit: limit) }
-        public static func collect(as type: String.Type = String.self, limit: Int = 16 * 1_024 * 1_024) -> Self {
+        public static func collect(as type: String.Type = String.self, limit: Int = 128 * 1_024) -> Self {
             StringOutput(limit: limit)
         }
     }
@@ -199,7 +216,7 @@ import CoreCxx
     extension ErrorOutputProtocol where Self == StringOutput<UTF8> {
         public static var string: Self { StringOutput() }
         public static func string(limit: Int) -> Self { StringOutput(limit: limit) }
-        public static func collect(as type: String.Type = String.self, limit: Int = 16 * 1_024 * 1_024) -> Self {
+        public static func collect(as type: String.Type = String.self, limit: Int = 128 * 1_024) -> Self {
             StringOutput(limit: limit)
         }
     }
@@ -213,31 +230,31 @@ import CoreCxx
     }
 
     extension OutputProtocol where Self == FileDescriptorOutput {
-        public static func fileDescriptor(_ fd: Int32, closeWhenDone: Bool = false) -> Self {
-            FileDescriptorOutput(rawFd: fd, closeWhenDone: closeWhenDone)
+        public static func fileDescriptor(_ fd: Int32, closeAfterSpawningProcess: Bool = false) -> Self {
+            FileDescriptorOutput(rawFd: fd, closeAfterSpawningProcess: closeAfterSpawningProcess)
         }
         public static var currentStandardOutput: Self {
-            FileDescriptorOutput(rawFd: 1, closeWhenDone: false)
+            FileDescriptorOutput(rawFd: 1, closeAfterSpawningProcess: false)
         }
         public static var currentStandardError: Self {
-            FileDescriptorOutput(rawFd: 2, closeWhenDone: false)
+            FileDescriptorOutput(rawFd: 2, closeAfterSpawningProcess: false)
         }
     }
 
     extension ErrorOutputProtocol where Self == FileDescriptorOutput {
-        public static func fileDescriptor(_ fd: Int32, closeWhenDone: Bool = false) -> Self {
-            FileDescriptorOutput(rawFd: fd, closeWhenDone: closeWhenDone)
+        public static func fileDescriptor(_ fd: Int32, closeAfterSpawningProcess: Bool = false) -> Self {
+            FileDescriptorOutput(rawFd: fd, closeAfterSpawningProcess: closeAfterSpawningProcess)
         }
         public static var currentStandardOutput: Self {
-            FileDescriptorOutput(rawFd: 1, closeWhenDone: false)
+            FileDescriptorOutput(rawFd: 1, closeAfterSpawningProcess: false)
         }
         public static var currentStandardError: Self {
-            FileDescriptorOutput(rawFd: 2, closeWhenDone: false)
+            FileDescriptorOutput(rawFd: 2, closeAfterSpawningProcess: false)
         }
     }
 
-    extension ErrorOutputProtocol where Self == StandardErrorRedirectOutput {
-        public static var redirectedToStandardOutput: Self { StandardErrorRedirectOutput() }
+    extension ErrorOutputProtocol where Self == CombinedErrorOutput {
+        public static var combinedWithOutput: Self { CombinedErrorOutput() }
     }
 
 #endif

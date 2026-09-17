@@ -22,6 +22,11 @@ public enum Redirection: ~Copyable {
     case pipe
     /// Redirects the child stream to an existing open file handle.
     case file(FS.File)
+    /// Merges the child stream into the sibling standard output (2>&1).
+    /// Only meaningful for standard error: the spawn duplicates stdout's
+    /// child descriptor. If stdout was inherited (no owned descriptor),
+    /// stderr inherits too; otherwise both write to the same pipe or file.
+    case mergeIntoStdout
 }
 
 // MARK: - High-Level Async Input (#if !Embedded)
@@ -55,11 +60,11 @@ public enum Redirection: ~Copyable {
     /// An input type that reads from an open file descriptor.
     public struct FileDescriptorInput: InputProtocol {
         public let rawFd: Int32
-        public let closeWhenDone: Bool
+        public let closeAfterSpawningProcess: Bool
 
-        public init(rawFd: Int32, closeWhenDone: Bool = false) {
+        public init(rawFd: Int32, closeAfterSpawningProcess: Bool = false) {
             self.rawFd = rawFd
-            self.closeWhenDone = closeWhenDone
+            self.closeAfterSpawningProcess = closeAfterSpawningProcess
         }
 
         public func write(with writer: StandardInputWriter) {
@@ -81,17 +86,47 @@ public enum Redirection: ~Copyable {
         }
     }
 
-    /// An input type that writes a UTF-8 string.
-    public struct StringInput: InputProtocol {
-        public let string: String
-
-        public init(_ string: String) {
-            self.string = string
-        }
+    /// An input type that writes a string in the given encoding.
+    ///
+    /// Specify the encoding to use when converting the string to bytes.
+    /// The default encoding is UTF-8. Mirrors swift-subprocess `StringInput`:
+    /// ASCII, UTF-8, and UTF-16 transcode from the standard library; anything
+    /// else yields no bytes (same graceful degradation as upstream).
+    public struct StringInput<
+        InputString: StringProtocol & Sendable,
+        Encoding: Unicode.Encoding
+    >: InputProtocol {
+        private let string: InputString
 
         public func write(with writer: StandardInputWriter) async throws {
-            _ = try await writer.write(string)
+            guard let array = string.byteArray(using: Encoding.self) else {
+                return
+            }
+            _ = try await writer.write(array)
             try writer.finish()
+        }
+
+        internal init(string: InputString, encoding: Encoding.Type) {
+            self.string = string
+        }
+    }
+
+    extension StringProtocol {
+        /// Transcodes this string to bytes, or nil when unrepresentable.
+        func byteArray<Encoding: Unicode.Encoding>(using encoding: Encoding.Type) -> [UInt8]? {
+            if Encoding.self == Unicode.ASCII.self {
+                guard utf8.allSatisfy({ $0 < 0x80 }) else { return nil }
+                return Array(utf8)
+            }
+            if Encoding.self == UTF8.self {
+                return Array(utf8)
+            }
+            if Encoding.self == UTF16.self {
+                // Native endianness, matching upstream byte-exactly.
+                // Single bulk copy instead of per-unit closure calls.
+                return Array(utf16).withUnsafeBytes { Array($0) }
+            }
+            return nil
         }
     }
 
@@ -110,15 +145,33 @@ public enum Redirection: ~Copyable {
         }
     }
 
-    extension InputProtocol where Self == StringInput {
-        public static func string(_ string: String) -> Self {
-            StringInput(string)
+    extension InputProtocol {
+        /// Creates a subprocess input from a string (UTF-8).
+        public static func string<InputString: StringProtocol & Sendable>(
+            _ string: InputString
+        ) -> Self where Self == StringInput<InputString, UTF8> {
+            .init(string: string, encoding: UTF8.self)
+        }
+
+        /// Creates a subprocess input from a string in the given encoding.
+        public static func string<InputString: StringProtocol & Sendable, Encoding: Unicode.Encoding>(
+            _ string: InputString,
+            using encoding: Encoding.Type
+        ) -> Self where Self == StringInput<InputString, Encoding> {
+            .init(string: string, encoding: encoding)
         }
     }
 
     extension InputProtocol where Self == FileDescriptorInput {
-        public static func fileDescriptor(_ fd: Int32, closeWhenDone: Bool = false) -> Self {
-            FileDescriptorInput(rawFd: fd, closeWhenDone: closeWhenDone)
+        public static func fileDescriptor(_ fd: Int32, closeAfterSpawningProcess: Bool = false) -> Self {
+            FileDescriptorInput(rawFd: fd, closeAfterSpawningProcess: closeAfterSpawningProcess)
+        }
+
+        /// Creates a subprocess input that reads from the current process's standard input.
+        ///
+        /// The file descriptor isn't closed afterward.
+        public static var currentStandardInput: Self {
+            Self.fileDescriptor(0, closeAfterSpawningProcess: false)
         }
     }
 
@@ -166,7 +219,7 @@ public enum Redirection: ~Copyable {
                     if n >= 0 {
                         attemptCount = n
                     } else {
-                        attemptErr = IO.Error.fromErrno()
+                        attemptErr = IO.Error.fromErrno(backend.getErrno())
                     }
                 }
                 if attemptCount >= 0 {
@@ -218,6 +271,21 @@ public enum Redirection: ~Copyable {
             return try await write(Array(string.utf8).asByteSpan())
         }
 
+        /// Writes a string to the subprocess's standard input in the given encoding.
+        ///
+        /// Unrepresentable input yields zero bytes written (same graceful
+        /// degradation as upstream). The concrete `String` overload above
+        /// keeps winning for plain strings.
+        public func write<Encoding: Unicode.Encoding>(
+            _ string: some StringProtocol,
+            using encoding: Encoding.Type = UTF8.self
+        ) async throws(SubprocessError) -> Int {
+            if let array = string.byteArray(using: encoding) {
+                return try await self.write(array)
+            }
+            return 0
+        }
+
         /// Closes standard input so the subprocess sees EOF.
         public func finish() throws(SubprocessError) {
             let wasFinished = isFinished.exchange(true, ordering: .acquiringAndReleasing)
@@ -228,7 +296,7 @@ public enum Redirection: ~Copyable {
                 if rc < 0 {
                     throw SubprocessError(
                         code: .failedToWriteToSubprocess,
-                        underlyingError: IO.Error.fromErrno(),
+                        underlyingError: IO.Error.fromErrno(backend.getErrno()),
                         reason: "Failed to close child stdin"
                     )
                 }

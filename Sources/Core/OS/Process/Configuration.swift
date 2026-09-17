@@ -152,6 +152,28 @@ public struct Executable: Sendable, Hashable {
         try resolveExecutablePath(withPathValue: environment.pathValue())
     }
 
+    /// System default search directories used when `PATH` is unset.
+    public static var defaultSearchPaths: [String] {
+        ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/opt/homebrew/bin"]
+    }
+
+    /// Splits a `PATH` value into candidate directories, preserving order,
+    /// dropping duplicates and empty entries, and skipping non-absolute
+    /// (relative) entries — which can never be valid search roots.
+    /// A nil or empty value falls back to `defaultSearchPaths`.
+    public static func possibleExecutablePaths(in pathValue: String?) -> [String] {
+        guard let pathValue, !pathValue.isEmpty else {
+            return defaultSearchPaths
+        }
+        var dirs: [String] = []
+        var seen = Set<String>()
+        for entry in pathValue.split(separator: ":", omittingEmptySubsequences: true).map(String.init) {
+            guard entry.hasPrefix("/"), seen.insert(entry).inserted else { continue }
+            dirs.append(entry)
+        }
+        return dirs
+    }
+
     /// Resolves the executable path against the given environment `PATH`.
     public func resolveExecutablePath(withPathValue pathValue: String?) throws(SubprocessError) -> String {
         switch storage {
@@ -164,9 +186,6 @@ public struct Executable: Sendable, Hashable {
                 )
             }
             var pathBuf = PathBuffer<1_024>()
-            let defaultDirs: [StaticString] = [
-                "/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/opt/homebrew/bin",
-            ]
 
             func checkCandidate(dirBytes: UnsafeBufferPointer<UInt8>) -> String? {
                 pathBuf.removeAll()
@@ -187,39 +206,14 @@ public struct Executable: Sendable, Hashable {
                 return nil
             }
 
-            if let pathValue, !pathValue.isEmpty {
-                var str = pathValue
-                let found = str.withUTF8 { utf8Buf -> String? in
-                    guard let base = utf8Buf.baseAddress else { return nil }
-                    let total = utf8Buf.count
-                    var i = 0
-                    while i < total {
-                        while i < total, base[i] == UInt8(ascii: ":") {
-                            i += 1
-                        }
-                        if i == total { break }
-                        let start = i
-                        while i < total, base[i] != UInt8(ascii: ":") {
-                            i += 1
-                        }
-                        let len = i - start
-                        if len > 0, base[start] == UInt8(ascii: "/") {
-                            let dirPtr = UnsafeBufferPointer(start: base + start, count: len)
-                            if let matched = checkCandidate(dirBytes: dirPtr) {
-                                return matched
-                            }
-                        }
-                    }
-                    return nil
+            for dir in Self.possibleExecutablePaths(in: pathValue) {
+                var matched: String?
+                var dirString = dir
+                dirString.withUTF8 { utf8 in
+                    matched = checkCandidate(
+                        dirBytes: UnsafeBufferPointer(start: utf8.baseAddress, count: utf8.count))
                 }
-                if let found { return found }
-            } else {
-                for dir in defaultDirs {
-                    let buf = UnsafeBufferPointer(start: dir.utf8Start, count: dir.utf8CodeUnitCount)
-                    if let matched = checkCandidate(dirBytes: buf) {
-                        return matched
-                    }
-                }
+                if let matched { return matched }
             }
 
             throw SubprocessError(
@@ -421,6 +415,104 @@ public struct Environment: Sendable, Hashable {
         self.config = config
     }
 
+    /// Validates keys and values against POSIX rules, mirroring
+    /// swift-subprocess with identical reason strings: keys must not contain
+    /// `=` or NUL and must not begin with a digit; values must not contain
+    /// NUL; raw entries must contain `=` (a single trailing NUL terminator
+    /// is allowed and stripped before checking).
+    func validate() throws(SubprocessError) {
+        switch config {
+        case .inherit(let overrides):
+            for (key, value) in overrides {
+                try Self.validateKeyString(key.rawValue, label: "\(key)")
+                if let value {
+                    try Self.validateValueString(value, label: value)
+                }
+            }
+        case .custom(let dict):
+            for (key, value) in dict {
+                try Self.validateKeyString(key.rawValue, label: "\(key)")
+                try Self.validateValueString(value, label: value)
+            }
+        case .rawBytes(let entries):
+            for entry in entries {
+                try entry.withUnsafeBufferPointer { buf throws(SubprocessError) in
+                    try Self.validateRawEntry(buf)
+                }
+            }
+        }
+    }
+
+    /// Validates a key string. The local copy exists because
+    /// `String.withUTF8` is mutating and its closure cannot overlap access
+    /// to the same value (exclusivity); one helper pays that dance once.
+    static func validateKeyString(_ key: String, label: String) throws(SubprocessError) {
+        var keyString = key
+        try keyString.withUTF8 { utf8 throws(SubprocessError) in
+            try validateKeyBytes(
+                UnsafeBufferPointer(start: utf8.baseAddress, count: utf8.count),
+                label: label)
+        }
+    }
+
+    /// Validates a value string (same dance as `validateKeyString`).
+    static func validateValueString(_ value: String, label: String) throws(SubprocessError) {
+        var valueString = value
+        try valueString.withUTF8 { utf8 throws(SubprocessError) in
+            try validateValueBytes(
+                UnsafeBufferPointer(start: utf8.baseAddress, count: utf8.count),
+                label: label)
+        }
+    }
+
+    /// Validates one raw `KEY=VALUE` byte view (shared with vector spawn,
+    /// whose entries are blob ranges — no copy needed).
+    static func validateRawEntry(_ entry: UnsafeBufferPointer<UInt8>) throws(SubprocessError) {
+        let nul = UInt8(ascii: "\0")
+        let equals = UInt8(ascii: "=")
+        var bytes = entry[...]
+        if bytes.last == nul {
+            bytes = bytes.dropLast()
+        }
+        if bytes.contains(nul) {
+            throw SubprocessError(
+                code: .spawnFailed, underlyingError: nil,
+                reason: "Environment entry '\(String(decoding: bytes, as: UTF8.self))' must not contain null bytes.")
+        }
+        guard let equalsIndex = bytes.firstIndex(of: equals) else {
+            throw SubprocessError(
+                code: .spawnFailed, underlyingError: nil,
+                reason: "Environment entry '\(String(decoding: bytes, as: UTF8.self))' must contain '='.")
+        }
+        let keyLabel = String(decoding: bytes[bytes.startIndex..<equalsIndex], as: UTF8.self)
+        try Self.validateKeyString(keyLabel, label: keyLabel)
+    }
+
+    static func validateKeyBytes(_ keyBytes: UnsafeBufferPointer<UInt8>, label: String) throws(SubprocessError) {
+        let equals = UInt8(ascii: "=")
+        let nul = UInt8(ascii: "\0")
+        let digit0 = UInt8(ascii: "0")
+        let digit9 = UInt8(ascii: "9")
+        if keyBytes.contains(where: { $0 == equals || $0 == nul }) {
+            throw SubprocessError(
+                code: .spawnFailed, underlyingError: nil,
+                reason: "Environment key '\(label)' must not contain '=' or null bytes.")
+        }
+        if let first = keyBytes.first, (digit0...digit9).contains(first) {
+            throw SubprocessError(
+                code: .spawnFailed, underlyingError: nil,
+                reason: "Environment key '\(label)' must not begin with a digit.")
+        }
+    }
+
+    static func validateValueBytes(_ valueBytes: UnsafeBufferPointer<UInt8>, label: String) throws(SubprocessError) {
+        if valueBytes.contains(UInt8(ascii: "\0")) {
+            throw SubprocessError(
+                code: .spawnFailed, underlyingError: nil,
+                reason: "Environment value '\(label)' must not contain null bytes.")
+        }
+    }
+
     /// Inherits the environment from the current process.
     public static var inherit: Self {
         .init(config: .inherit([:]))
@@ -432,6 +524,7 @@ public struct Environment: Sendable, Hashable {
     }
 
     /// Inherits the environment from the current process with String overrides.
+    @_disfavoredOverload
     public static func inherit(_ overrides: [String: String]) -> Self {
         var dict: [Key: String?] = [:]
         for (k, v) in overrides {
@@ -451,6 +544,7 @@ public struct Environment: Sendable, Hashable {
     }
 
     /// Creates an environment with custom String key-value pairs.
+    @_disfavoredOverload
     public static func custom(_ values: [String: String]) -> Self {
         var dict: [Key: String] = [:]
         for (k, v) in values {
@@ -678,6 +772,52 @@ public struct Configuration: Sendable {
         self.workingDirectory = workingDirectory
         self.platformOptions = platformOptions
         self.allocator = allocator
+    }
+
+    /// Creates a configuration with a span-typed working directory.
+    ///
+    /// `PathSpan` is non-escapable and cannot be stored, so it is resolved to
+    /// an owned `String` immediately (mirroring `Executable.at(PathSpan)`).
+    /// Hosted-only like all `String`-forming span escapes.
+    public init(
+        executable: Executable,
+        arguments: Arguments = [],
+        environment: Environment = .inherit,
+        workingDirectory: borrowing PathSpan,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        allocator: Allocator? = nil
+    ) {
+        self.init(
+            executable: executable,
+            arguments: arguments,
+            environment: environment,
+            workingDirectory: workingDirectory.toString(),
+            platformOptions: platformOptions,
+            allocator: allocator
+        )
+    }
+
+    /// Creates a configuration with an owned inline-buffer working directory.
+    ///
+    /// Unlike `PathSpan`, `PathBuffer` is `Copyable` and crosses suspension
+    /// points, so this is the span-flavored spelling for async code. Stored
+    /// as an owned `String`; hosted-only like all `String`-forming escapes.
+    public init<let N: Int>(
+        executable: Executable,
+        arguments: Arguments = [],
+        environment: Environment = .inherit,
+        workingDirectory: PathBuffer<N>,
+        platformOptions: PlatformOptions = PlatformOptions(),
+        allocator: Allocator? = nil
+    ) {
+        self.init(
+            executable: executable,
+            arguments: arguments,
+            environment: environment,
+            workingDirectory: workingDirectory.toString(),
+            platformOptions: platformOptions,
+            allocator: allocator
+        )
     }
 
     /// Resolves the staging allocator for config-taking `run`/`runSync`/`spawn`:

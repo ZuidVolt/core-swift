@@ -18,9 +18,6 @@
     #elseif canImport(Glibc)
         import Glibc
     #endif
-
-    private typealias Process = Core.Subprocess
-
     @Suite("Process PlatformOptions & Teardown Integration Tests")
     struct ProcessPlatformOptionsTests {
 
@@ -31,7 +28,7 @@
             var options = PlatformOptions()
             options.processGroupID = 0
 
-            let result = try await Process.run(
+            let result = try await Subprocess.run(
                 executable: .at("/bin/sh"),
                 arguments: ["-c", "ps -o pid,pgid -p $$"],
                 platformOptions: options,
@@ -53,7 +50,7 @@
             var options = PlatformOptions()
             options.createSession = true
 
-            let result = try await Process.run(
+            let result = try await Subprocess.run(
                 executable: .at("/bin/sh"),
                 arguments: ["-c", "ps -o pid,pgid,tpgid -p $$"],
                 platformOptions: options,
@@ -84,7 +81,7 @@
                     posix_spawnattr_setflags(&spawnAttr, flags | Int16(POSIX_SPAWN_SETSID))
                 }
 
-                let result = try await Process.run(
+                let result = try await Subprocess.run(
                     executable: .at("/bin/sh"),
                     arguments: ["-c", "ps -o pid,pgid -p $$"],
                     platformOptions: options,
@@ -111,7 +108,7 @@
                     }
                 }
 
-                let result = try await Process.run(
+                let result = try await Subprocess.run(
                     executable: .at("/bin/pwd"),
                     platformOptions: options,
                     output: .string(limit: 1024)
@@ -150,7 +147,7 @@
 
         @Test("Manual Execution.teardown sequence delivers signals to running process")
         func testTeardownSequenceExecution() async throws {
-            let result = try await Process.run(
+            let result = try await Subprocess.run(
                 executable: .at("/bin/bash"),
                 arguments: [
                     "-c",
@@ -214,7 +211,7 @@
             options.userID = 9999
 
             do {
-                _ = try await Process.run(
+                _ = try await Subprocess.run(
                     executable: .at("/bin/echo"),
                     arguments: ["unprivileged"],
                     platformOptions: options,
@@ -241,7 +238,7 @@
                     var options = PlatformOptions()
                     options.createSession = true
                     options.teardownSequence = teardownSequence
-                    _ = try? await Process.run(
+                    _ = try? await Subprocess.run(
                         executable: .at("/bin/sh"),
                         arguments: ["-c", "echo ready; exec sleep 10"],
                         platformOptions: options,

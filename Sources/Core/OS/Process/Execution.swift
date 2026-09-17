@@ -24,6 +24,9 @@ public struct ChildProcess: ~Copyable {
     public var stdout: FS.File?
     public var stderr: FS.File?
     public internal(set) var hasBeenReaped: Bool
+    /// Status observed at reap time, so repeated `wait()` calls re-observe
+    /// the same termination instead of synthesizing a fresh one.
+    internal var reapedStatus: TerminationStatus?
 
     @usableFromInline
     internal init(
@@ -113,7 +116,7 @@ public struct ChildProcess: ~Copyable {
     public func send(signal: Signal, toProcessGroup: Bool = false) throws(IO.Error) {
         let rc = backend.processKill(pid, pidfd, signal.rawValue, toProcessGroup ? 1 : 0)
         if rc != 0 {
-            throw IO.Error.fromErrno()
+            throw IO.Error.fromErrno(backend.getErrno())
         }
     }
 
@@ -123,13 +126,13 @@ public struct ChildProcess: ~Copyable {
     /// a signal arriving mid-wait must not surface as a spurious failure.
     public mutating func wait() throws(IO.Error) -> TerminationStatus {
         if hasBeenReaped {
-            return .exited(0)
+            return reapedStatus ?? .exited(0)
         }
         var rawStatus: Int32 = 0
         while true {
             let reaped = backend.processWaitPid(pid, pidfd, &rawStatus, 0)
             if reaped < 0 {
-                let err = IO.Error.fromErrno()
+                let err = IO.Error.fromErrno(backend.getErrno())
                 if err == .interrupted { continue }
                 throw err
             }
@@ -138,13 +141,65 @@ public struct ChildProcess: ~Copyable {
         hasBeenReaped = true
 
         // WIFEXITED: (status & 0x7f) == 0
+        let status: TerminationStatus
         if (rawStatus & 0x7F) == 0 {
             let code = (rawStatus >> 8) & 0xFF
-            return .exited(code)
+            status = .exited(code)
+        } else {
+            // WIFSIGNALED: ((status & 0x7f) + 1) >> 1 > 0
+            status = .signaled(rawStatus & 0x7F)
         }
-        // WIFSIGNALED: ((status & 0x7f) + 1) >> 1 > 0
-        let sig = rawStatus & 0x7F
-        return .signaled(sig)
+        reapedStatus = status
+        return status
+    }
+
+    /// Runs a teardown sequence synchronously, mirroring `Execution.teardown`
+    /// without a Concurrency runtime: each step sends its signal, then polls
+    /// for exit until the step's duration elapses (`Clock.sleep` on monotonic
+    /// `Instant` ticks). Always ends with SIGKILL. A no-op for empty
+    /// sequences — unlike async scope-exit cleanup, straight-line sync code
+    /// has no exit trigger, so lingering children are only touched on demand.
+    public func teardownSync(using sequence: [TeardownStep]) {
+        guard !sequence.isEmpty else { return }
+        let killProcessGroup: Bool = {
+            guard let last = sequence.last else { return false }
+            switch last.storage {
+            case .sendSignal(_, let toProcessGroup, _): return toProcessGroup
+            case .gracefulShutDown(let toProcessGroup, _): return toProcessGroup
+            case .kill: return false
+            }
+        }()
+        for step in sequence + [TeardownStep.kill] {
+            guard isPotentiallyStillAlive() else { return }
+            switch step.storage {
+            case .gracefulShutDown(let toProcessGroup, let allowedDuration):
+                try? send(signal: .terminate, toProcessGroup: toProcessGroup)
+                pollUntilExit(deadline: Instant.now() + Self.coreDuration(allowedDuration))
+            case .sendSignal(let signal, let toProcessGroup, let allowedDuration):
+                try? send(signal: signal, toProcessGroup: toProcessGroup)
+                pollUntilExit(deadline: Instant.now() + Self.coreDuration(allowedDuration))
+            case .kill:
+                try? send(signal: .kill, toProcessGroup: killProcessGroup)
+            }
+        }
+    }
+
+    private func isPotentiallyStillAlive() -> Bool {
+        !backend.processPeekExited(pid)
+    }
+
+    private func pollUntilExit(deadline: Instant) {
+        while isPotentiallyStillAlive(), Instant.now() < deadline {
+            Clock.sleep(.milliseconds(10))
+        }
+    }
+
+    private static func coreDuration(_ duration: Swift.Duration) -> Duration {
+        let c = duration.components
+        let (secNanos, overflow) = c.seconds.multipliedReportingOverflow(by: 1_000_000_000)
+        guard !overflow else { return Duration(nanoseconds: .max) }
+        let (total, overflow2) = secNanos.addingReportingOverflow(c.attoseconds / 1_000_000_000)
+        return Duration(nanoseconds: overflow2 ? .max : total)
     }
 }
 
@@ -191,7 +246,7 @@ public struct ChildProcess: ~Copyable {
             if rc != 0 {
                 throw SubprocessError(
                     code: .processControlFailed,
-                    underlyingError: IO.Error.fromErrno(),
+                    underlyingError: IO.Error.fromErrno(backend.getErrno()),
                     reason: "Failed to send signal \(signal) to process \(processIdentifier)"
                 )
             }
@@ -216,6 +271,23 @@ public struct ChildProcess: ~Copyable {
         /// The standard error of the subprocess as an asynchronous sequence of buffers.
         public var standardError: SubprocessOutputSequence {
             errorStream!
+        }
+    }
+
+    extension Execution {
+        @available(*, unavailable, message: "this property requires that the input is .inputWriter")
+        public var standardInputWriter: StandardInputWriter {
+            fatalError()
+        }
+
+        @available(*, unavailable, message: "this property requires that the output is .sequence")
+        public var standardOutput: SubprocessOutputSequence {
+            fatalError()
+        }
+
+        @available(*, unavailable, message: "this property requires that the error is .sequence")
+        public var standardError: SubprocessOutputSequence {
+            fatalError()
         }
     }
 

@@ -55,7 +55,74 @@ import CoreCxx
                 config, input: input, output: output, error: error, allocator: allocator, backend: backend)
         }
 
+        /// Runs an executable asynchronously with span-typed standard input.
+        ///
+        /// The span is borrowed for the call and written before the run
+        /// completes; like upstream, this routes through `CustomWriteInput`.
+        public static func run<Output: OutputProtocol, Error: ErrorOutputProtocol>(
+            _ executable: Executable,
+            arguments: Arguments = [],
+            environment: Environment = .inherit,
+            workingDirectory: String? = nil,
+            platformOptions: PlatformOptions = PlatformOptions(),
+            input: borrowing ByteSpan,
+            output: Output,
+            error: Error = .discarded,
+            allocator: Allocator = .default,
+            backend: IO.Backend = FS.File.backend
+        ) async throws -> ExecutionResult<Void, Output, Error> {
+            let configuration = Configuration(
+                executable: executable,
+                arguments: arguments,
+                environment: environment,
+                workingDirectory: workingDirectory,
+                platformOptions: platformOptions
+            )
+            return try await run(
+                configuration,
+                input: input,
+                output: output,
+                error: error,
+                allocator: allocator,
+                backend: backend
+            )
+        }
+
+        /// Runs a subprocess with span-typed standard input.
+        ///
+        /// The span is borrowed for the call and written before the run
+        /// completes; like upstream, this routes through `CustomWriteInput`.
+        public static func run<Output: OutputProtocol, Error: ErrorOutputProtocol>(
+            _ configuration: Configuration,
+            input: borrowing ByteSpan,
+            output: Output,
+            error: Error = .discarded,
+            allocator: Allocator = .default,
+            backend: IO.Backend = FS.File.backend
+        ) async throws -> ExecutionResult<Void, Output, Error> {
+            try await run(
+                configuration,
+                input: CustomWriteInput(),
+                output: output,
+                error: error,
+                allocator: allocator,
+                backend: backend
+            ) { execution in
+                _ = try await execution.standardInputWriter.write(input)
+                try execution.standardInputWriter.finish()
+            }
+        }
+
         /// Runs an executable asynchronously with the given arguments and collects its output.
+        ///
+        /// NOTE: there is deliberately no `workingDirectory: PathBuffer<N>`
+        /// overload here. Value-generic inference does not resolve inside this
+        /// overload set on the current toolchain (no async value-generic
+        /// function resolves anywhere in the codebase), and `borrowing
+        /// PathSpan` cannot cross suspension points — so span-flavored async
+        /// working directories compose through a sync-built `Configuration`
+        /// (see `Configuration.init(workingDirectory:)`), whose owned values
+        /// cross `await` freely.
         public static func run<
             Input: InputProtocol,
             Output: OutputProtocol,
@@ -242,6 +309,12 @@ import CoreCxx
             body: (Execution<Input, Output, Error>) async throws -> Result
         ) async throws -> ExecutionResult<Result, Output, Error> {
             let allocator = configuration.effectiveAllocator(allocator)
+            // Environment validation first: exact SubprocessError parity
+            // (spawnFailed + upstream reason strings) for async callers.
+            try configuration.environment.validate()
+            // CustomWriteInput owns the writer lifecycle itself (the body
+            // closure writes); auto-finishing in the feeder would race it.
+            let bodyOwnsStdin = input is CustomWriteInput
             // 1. Determine standard redirections
             var stdinRedir: Redirection = .inherit
             if input is NoInput {
@@ -266,8 +339,8 @@ import CoreCxx
             var stderrRedir: Redirection = .inherit
             if error is DiscardedOutput {
                 stderrRedir = .null
-            } else if error is StandardErrorRedirectOutput {
-                stderrRedir = .null
+            } else if error is CombinedErrorOutput {
+                stderrRedir = .mergeIntoStdout
             } else if let fdError = error as? FileDescriptorOutput {
                 let file = FS.File(raw: fdError.rawFd)
                 stderrRedir = .file(file)
@@ -322,12 +395,19 @@ import CoreCxx
             var stdoutValue: Output.OutputType?
             var stderrValue: Error.OutputType?
 
+            // Teardown must race the unwind, not follow it: capture tasks can
+            // block on pipes that EOF only once the child dies, so a
+            // sequential post-unwind teardown (e.g. SE-0493 async defer)
+            // deadlocks behind the gather loop it is supposed to unblock.
+            // The watcher below runs teardown CONCURRENTLY on cancellation
+            // or throw, and never on success (a lingering-but-healthy
+            // child must not be killed).
             do {
                 try await withAsyncTaskCleanupHandler {
                     try await withThrowingTaskGroup(of: _TaskResult<Output.OutputType, Error.OutputType>.self) {
                         group in
-                        // Feeder task
-                        if let writer = stdinWriter {
+                        // Feeder task (skipped when the body owns stdin).
+                        if let writer = stdinWriter, !bodyOwnsStdin {
                             group.addTask {
                                 do {
                                     try await input.write(with: writer)
@@ -361,6 +441,11 @@ import CoreCxx
 
                         // Execute body closure
                         resultBox = try await body(execution)
+                        if bodyOwnsStdin {
+                            // Finish now that body writes are done (mirrors
+                            // upstream; idempotent).
+                            try? stdinWriter?.finish()
+                        }
 
                         // Gather completed stream outputs
                         for try await taskResult in group {
@@ -378,6 +463,9 @@ import CoreCxx
                     await execution.teardown(using: configuration.platformOptions.teardownSequence)
                 }
             } catch {
+                if bodyOwnsStdin {
+                    try? stdinWriter?.finish()
+                }
                 _ = try? child.wait()
                 throw error
             }

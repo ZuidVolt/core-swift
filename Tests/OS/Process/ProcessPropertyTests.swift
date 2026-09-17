@@ -180,15 +180,7 @@ struct ProcessPropertyTests {
             for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
                 let dump: @Sendable (VirtualIO, [String], [String: String], Int32, Int32, Int32) -> Int32 = {
                     io, argv, _, _, stdoutFd, _ in
-                    if stdoutFd >= 0 {
-                        let text = argv.joined(separator: "\u{1F}")
-                        let bytes = Array(text.utf8)
-                        bytes.withUnsafeBytes { raw in
-                            if let base = raw.baseAddress {
-                                _ = io.write(fd: stdoutFd, buf: base, count: raw.count)
-                            }
-                        }
-                    }
+                    writeText(argv.joined(separator: "\u{1F}"), to: stdoutFd, on: io)
                     return 0
                 }
                 let useOverride = (args.count % 2 == 0)
@@ -362,15 +354,7 @@ struct ProcessPropertyTests {
             for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
                 let vIO = VirtualIO(platform: platform)
                 vIO.registerProcessHandler(path: "/bin/nul_probe") { io, argv, _, _, stdoutFd, _ in
-                    if stdoutFd >= 0 {
-                        let text = argv.joined(separator: "\u{1F}")
-                        let bytes = Array(text.utf8)
-                        bytes.withUnsafeBytes { raw in
-                            if let base = raw.baseAddress {
-                                _ = io.write(fd: stdoutFd, buf: base, count: raw.count)
-                            }
-                        }
-                    }
+                    writeText(argv.joined(separator: "\u{1F}"), to: stdoutFd, on: io)
                     return 0
                 }
                 do {

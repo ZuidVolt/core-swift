@@ -442,7 +442,7 @@ struct FileDescriptorTests {
         #expect(try fd.metadata().size == 50)
     }
 
-    @Test("Descriptor duplication via F_DUPFD_CLOEXEC with independent scope and shared offset")
+    @Test("Descriptor duplication via F_DUPFS_CLOEXEC with independent scope and shared offset")
     func testFileDuplicate() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
@@ -757,29 +757,29 @@ struct FileDescriptorTests {
         #expect(eofOutcome.faults.contains(.unexpectedEOF))
     }
 
-    @Test("FD and BorrowedFD typealiases with static one-shot read/write")
-    func testFDStaticOneLiners() throws {
+    @Test("FS and BorrowedFS typealiases with static one-shot read/write")
+    func testFSStaticOneLiners() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
         // Static write of String
-        try FD.write(to: pathStr, contents: "{\"status\": \"ok\"}")
+        try FS.write(to: pathStr, contents: "{\"status\": \"ok\"}")
 
         // Static read to String
-        let text: String = try FD.readString(from: pathStr)
+        let text: String = try FS.readString(from: pathStr)
         #expect(text == "{\"status\": \"ok\"}")
 
         // Static read to [UInt8]
-        let bytes: [UInt8] = try FD.read(from: pathStr)
+        let bytes: [UInt8] = try FS.read(from: pathStr)
         #expect(bytes == Array("{\"status\": \"ok\"}".utf8))
 
         // Static read to List<UInt8>
-        let list: List<UInt8> = try FD.read(from: pathStr, allocator: .default)
+        let list: List<UInt8> = try FS.File.read(from: pathStr, allocator: .default)
         #expect(Array(list) == Array("{\"status\": \"ok\"}".utf8))
 
-        // BorrowedFD typealias check
-        let fd = try FD.open(path: pathStr, flags: .readOnly)
-        let borrowed: BorrowedFD = fd.asBorrowed()
+        // BorrowedFS typealias check
+        let fd = try FS.open(path: pathStr, flags: .readOnly)
+        let borrowed: FS.BorrowedFile = fd.asBorrowed()
         #expect(try borrowed.metadata().size == 16)
     }
 
@@ -805,7 +805,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FD.open(path: pathStr, flags: [.readWrite, .create])
+        let fd = try FS.open(path: pathStr, flags: [.readWrite, .create])
         #expect(try fd.position == 0)
 
         try fd.writeAll(from: "0123456789")
@@ -826,7 +826,7 @@ struct FileDescriptorTests {
         defer { cleanup(pathStr) }
 
         // Write multi-line text with Unix and Windows newlines
-        try FD.write(to: pathStr, contents: "First line\nSecond line\r\nThird line without trailing newline")
+        try FS.write(to: pathStr, contents: "First line\nSecond line\r\nThird line without trailing newline")
 
         let fd = try FS.open(path: pathStr, flags: .readOnly)
         var reader = fd.buffered()
@@ -874,7 +874,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FD.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         try fd.writeAll(from: "0123456789")
 
         // seekToEnd() should return the file length (10)
@@ -902,7 +902,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        // Test FS.Options.open(path: StringSpan) and FD.open(path: StringSpan)
+        // Test FS.Options.open(path: StringSpan) and FS.open(path: StringSpan)
         try pathStr.withStringSpan { pathSpan in
             let fd = try FS.Options().read().write().create().open(path: pathSpan)
 
@@ -931,15 +931,15 @@ struct FileDescriptorTests {
             #expect(readText == "Hello, Swift!")
         }
 
-        // Test static FD.write with StringSpan
+        // Test static FS.write with StringSpan
         let pathStr2 = tempPath()
         defer { cleanup(pathStr2) }
         try pathStr2.withStringSpan { pathSpan in
             try "Static StringSpan payload".withStringSpan { payload in
-                try FD.write(to: pathSpan, contents: payload)
+                try FS.File.write(to: pathSpan, contents: payload)
             }
         }
-        let readBack = try FD.readString(from: pathStr2)
+        let readBack = try FS.readString(from: pathStr2)
         #expect(readBack == "Static StringSpan payload")
     }
 
@@ -948,7 +948,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FD.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         try fd.writeAll(from: "AAAAABBBBBCCCCCDDDDD")
 
         // pwrite with StaticString at offset 5
@@ -994,7 +994,7 @@ struct FileDescriptorTests {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
 
-        let fd = try FD.create(path: pathStr)
+        let fd = try FS.File.create(path: pathStr)
         let s1: [UInt8] = Array("PART1|".utf8)
         let s2: [UInt8] = Array("PART2|".utf8)
         let s3: [UInt8] = Array("PART3|".utf8)
@@ -1245,7 +1245,7 @@ struct FileDescriptorTests {
         }
     }
 
-    @Test("Backwards-compatibility aliases: FS.File, FD, BorrowedFD, IO.Pipe, FS.Lock, IO.Error")
+    @Test("Backwards-compatibility aliases: FS.File, FS, BorrowedFS, IO.Pipe, FS.Lock, IO.Error")
     func testBackwardsCompatibilityAliases() throws {
         let pathStr = tempPath()
         defer { cleanup(pathStr) }
@@ -1258,8 +1258,8 @@ struct FileDescriptorTests {
         }
 
         do {
-            let fd2: FD = try FD.open(path: pathStr, flags: FS.Flags.readOnly)
-            let borrowed2: BorrowedFD = fd2.asBorrowed()
+            let fd2: FS.File = try FS.open(path: pathStr, flags: FS.Flags.readOnly)
+            let borrowed2: FS.BorrowedFile = fd2.asBorrowed()
             #expect(borrowed2.rawFd == fd2.rawFd)
         }
 

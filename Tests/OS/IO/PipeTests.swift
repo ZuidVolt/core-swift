@@ -90,4 +90,50 @@ struct PipeTests {
             }
         }
     }
+
+    // MARK: - Pipe Lifecycle Contract Tests (upstream AsyncIO conformance)
+
+    @Test("Write to pipe with closed read end fails with EPIPE")
+    func testWriteClosedReadEndEPIPE() {
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        var fds = [Int32](repeating: -1, count: 2)
+        fds.withUnsafeMutableBufferPointer { ptr in
+            #expect(backend.pipe(ptr.baseAddress, 0) == 0)
+        }
+        #expect(backend.close(fds[0]) == 0)
+        var byte: UInt8 = 0x41
+        let n = withUnsafeBytes(of: &byte) { raw in
+            backend.write(fds[1], raw.baseAddress!, 1)
+        }
+        #expect(n == -1)
+        #expect(IO.Error.fromErrno(backend.getErrno()) == .brokenPipe)
+        _ = backend.close(fds[1])
+    }
+
+    @Test("Dup'd read end keeps the pipe readable after original close")
+    func testDupReadEndSurvivesOriginalClose() {
+        let vIO = VirtualIO()
+        let backend = vIO.makeBackend()
+        var fds = [Int32](repeating: -1, count: 2)
+        fds.withUnsafeMutableBufferPointer { ptr in
+            #expect(backend.pipe(ptr.baseAddress, 0) == 0)
+        }
+        var byte: UInt8 = 0x42
+        _ = withUnsafeBytes(of: &byte) { raw in
+            backend.write(fds[1], raw.baseAddress!, 1)
+        }
+        let dupFd = backend.duplicate(fds[0])
+        #expect(dupFd >= 0)
+        #expect(backend.close(fds[0]) == 0)
+        #expect(backend.close(fds[1]) == 0)
+        var out: UInt8 = 0
+        let n = withUnsafeMutableBytes(of: &out) { raw in
+            backend.read(dupFd, raw.baseAddress!, 1)
+        }
+        #expect(n == 1)
+        #expect(out == 0x42)
+        _ = backend.close(dupFd)
+        #expect(vIO.descriptors.isEmpty)
+    }
 }

@@ -1229,6 +1229,3 @@ extension FS {
         #endif
     }
 }
-
-/// Backwards-compatibility alias for `FS.BorrowedFile`.
-public typealias BorrowedFD = FS.BorrowedFile
