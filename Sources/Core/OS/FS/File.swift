@@ -2,12 +2,6 @@
 
 import CoreCxx
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension FS {
     /// A unique, move-only handle owning an operating system file descriptor.
     ///
@@ -26,7 +20,7 @@ extension FS {
         public typealias Borrowed = FS.BorrowedFile
         public internal(set) var rawFd: Int32
 
-        #if !Embedded
+        #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
             /// The default process-wide host POSIX I/O backend.
             ///
             /// Set once at boot before spawning concurrent tasks (same contract
@@ -51,10 +45,6 @@ extension FS {
                 writev: hostWritev,
                 readv: hostReadv
             )
-
-            /// Task-local scoped I/O backend for concurrency isolation.
-            @TaskLocal
-            public static var localBackend: IO.Backend?
         #else
             /// The default process-wide I/O backend. Starts unconfigured on embedded firmware.
             public static nonisolated(unsafe) var defaultBackend = IO.Backend(
@@ -76,6 +66,12 @@ extension FS {
                 writev: unconfiguredWritev,
                 readv: unconfiguredReadv
             )
+        #endif
+
+        #if !Embedded
+            /// Task-local scoped I/O backend for concurrency isolation.
+            @TaskLocal
+            public static var localBackend: IO.Backend?
         #endif
 
         /// The active I/O backend.

@@ -1,5 +1,12 @@
 #pragma once
 
+#if !defined(CORE_FREESTANDING) && defined(__STDC_HOSTED__) && __STDC_HOSTED__ != 0 &&             \
+    (defined(__APPLE__) || defined(__linux__)) && !defined(__arm__) && !defined(__ARM_EABI__)
+#define CORE_HAS_HOST_SERVICES 1
+#else
+#define CORE_HAS_HOST_SERVICES 0
+#endif
+
 // ============================================================================
 // 0. Validation Contract: C++ Never Traps, Swift Owns All Bounds Checking
 // ----------------------------------------------------------------------------

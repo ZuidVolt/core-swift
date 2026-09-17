@@ -148,7 +148,7 @@ let headerFiles =
     .filter { $0.hasSuffix(".hpp") || $0.hasSuffix(".h") }
     .map { "\(cxxIncludeDir)/\($0)" } ?? []
 
-var newestHeaderMTime: Date = .distantPast
+var newestHeaderMTime = getMTime(url: URL(fileURLWithPath: "Scripts/EmbeddedCheck.swift")) ?? .distantFuture
 for h in headerFiles {
     if let m = getMTime(url: URL(fileURLWithPath: h)), m > newestHeaderMTime {
         newestHeaderMTime = m
@@ -512,13 +512,6 @@ for target in embeddedTargets {
 // Compiles every Sources/Core/**/*.swift for the bare-metal targets below using
 // the same freestanding C++ headers the C++ stage validates.
 //
-// Master switch: set to `true` once a Swift ≥ 6.4 toolchain shipping
-// lib/swift/embedded/ is available. While `false`, the Swift stage is skipped
-// silently (no warning) and only the C++ checks run. When re-enabled, the
-// discovery gate below still enforces version ≥ 6.4 + embedded stdlib presence,
-// so an older embedded-capable toolchain (e.g. 6.3.x) can never slip through —
-// it fails with an explicit version error instead.
-//
 // Discovery order (when enabled):
 //   1. $SWIFT_EMBEDDED_SWIFTC (explicit override)
 //   2. /usr/bin/swiftc, then `which swiftc`
@@ -683,6 +676,12 @@ func swiftEmbeddedBaseArgs(triple: String) -> [String] {
     ]
 }
 
+if !swiftEmbeddedChecksEnabled {
+    print(
+        "Swift embedded checks DISABLED: only C++ freestanding checks are validated;"
+            + " full Core Embedded support is unverified.")
+}
+
 if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
     print("⚙ Swift embedded stage: \(tool.detail) (\(tool.swiftc))")
     let swiftSources = coreSwiftSources()
@@ -715,11 +714,13 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             [
                 "-Xcc", "-std=c++2b",
                 "-Xcc", "-ffreestanding",
+                "-Xcc", "-DCORE_FREESTANDING=1",
                 "-Xcc", "-fno-exceptions",
                 "-Xcc", "-fno-rtti",
                 "-Xcc", "-nostdinc++",
                 "-wmo", "-Osize",
                 "-D", "Embedded",
+                "-D", "CORE_FREESTANDING",
                 "-parse-as-library",
                 "-module-name", "Core",
                 "-cxx-interoperability-mode=default",
@@ -786,4 +787,4 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
 }
 
 // Compact, clean success output
-print("✔ checks passed!")
+print("C++ freestanding checks passed.")

@@ -1,6 +1,6 @@
 #include "core_platform.hpp"
 
-#if (defined(__APPLE__) || defined(__linux__)) && !defined(__ARM_EABI__) && !defined(__arm__)
+#if CORE_HAS_HOST_SERVICES
 
 #ifdef __APPLE__
 static constexpr u32 CR_MAP_ANON = 0x1000U;

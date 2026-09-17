@@ -254,7 +254,7 @@ extension IO {
             self.setNonBlockingHook = setNonBlocking
             self.writevHook = writev
             self.readvHook = readv
-            #if !Embedded
+            #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
                 self.openatHook = openat ?? hostOpenAt
                 self.unlinkHook = unlink ?? hostUnlink
                 self.renameHook = rename ?? hostRename
@@ -633,7 +633,7 @@ extension IO {
     }
 }
 
-#if !Embedded
+#if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
     @usableFromInline
     internal func hostOpen(
         _ context: UnsafeMutableRawPointer?,

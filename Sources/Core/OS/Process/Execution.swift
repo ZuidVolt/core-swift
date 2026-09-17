@@ -2,12 +2,6 @@
 
 import CoreCxx
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 // MARK: - ChildProcess (Low-Level & Embedded ~Copyable Process Handle)
 
 /// A move-only (`~Copyable`) handle owning a spawned child process.

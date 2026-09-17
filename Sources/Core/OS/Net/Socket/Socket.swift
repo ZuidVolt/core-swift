@@ -1,11 +1,5 @@
 // Sources/Core/OS/Net/Socket/Socket.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension Net {
     // MARK: - Enums
 

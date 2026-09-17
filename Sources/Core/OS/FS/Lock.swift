@@ -1,11 +1,5 @@
 // Sources/Core/OS/FileLock.swift
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 extension FS {
     /// A move-only, non-escapable RAII guard holding an advisory file lock.
     ///

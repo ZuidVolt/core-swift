@@ -387,7 +387,7 @@
 
             // MARK: - Lifecycle
 
-            public init(backend: IO.Backend = .host) throws(IO.Error) {
+            public init(backend: IO.Backend = FS.File.defaultBackend) throws(IO.Error) {
                 let ctx = try WorkerContext(backend: backend)
                 self.context = ctx
                 spawnReactorThread(context: ctx)
@@ -461,7 +461,11 @@
             public static var current: Driver?
 
             public static let shared: Driver = {
-                return try! Driver(backend: .host)
+                #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+                    return try! Driver(backend: .host)
+                #else
+                    panic("IO.Reactor.Driver.shared requires host services; install an explicit task-local driver")
+                #endif
             }()
         }
     }
