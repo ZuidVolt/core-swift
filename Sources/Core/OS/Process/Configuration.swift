@@ -421,18 +421,40 @@ public struct Environment: Sendable, Hashable {
     /// NUL; raw entries must contain `=` (a single trailing NUL terminator
     /// is allowed and stripped before checking).
     func validate() throws(SubprocessError) {
+        func validateKey(_ key: Key) throws(SubprocessError) {
+            let keyBytes = key.rawValue.utf8
+            if keyBytes.contains(where: { $0 == UInt8(ascii: "=") || $0 == 0 }) {
+                throw SubprocessError(
+                    code: .spawnFailed, underlyingError: nil,
+                    reason: "Environment key '\(key)' must not contain '=' or null bytes.")
+            }
+            if let first = keyBytes.first, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(first) {
+                throw SubprocessError(
+                    code: .spawnFailed, underlyingError: nil,
+                    reason: "Environment key '\(key)' must not begin with a digit.")
+            }
+        }
+
+        func validateValue(_ value: String) throws(SubprocessError) {
+            if value.utf8.contains(0) {
+                throw SubprocessError(
+                    code: .spawnFailed, underlyingError: nil,
+                    reason: "Environment value '\(value)' must not contain null bytes.")
+            }
+        }
+
         switch config {
         case .inherit(let overrides):
             for (key, value) in overrides {
-                try Self.validateKeyString(key.rawValue, label: "\(key)")
+                try validateKey(key)
                 if let value {
-                    try Self.validateValueString(value, label: value)
+                    try validateValue(value)
                 }
             }
         case .custom(let dict):
             for (key, value) in dict {
-                try Self.validateKeyString(key.rawValue, label: "\(key)")
-                try Self.validateValueString(value, label: value)
+                try validateKey(key)
+                try validateValue(value)
             }
         case .rawBytes(let entries):
             for entry in entries {
@@ -443,33 +465,13 @@ public struct Environment: Sendable, Hashable {
         }
     }
 
-    /// Validates a key string. The local copy exists because
-    /// `String.withUTF8` is mutating and its closure cannot overlap access
-    /// to the same value (exclusivity); one helper pays that dance once.
-    static func validateKeyString(_ key: String, label: String) throws(SubprocessError) {
-        var keyString = key
-        try keyString.withUTF8 { utf8 throws(SubprocessError) in
-            try validateKeyBytes(
-                UnsafeBufferPointer(start: utf8.baseAddress, count: utf8.count),
-                label: label)
-        }
-    }
-
-    /// Validates a value string (same dance as `validateKeyString`).
-    static func validateValueString(_ value: String, label: String) throws(SubprocessError) {
-        var valueString = value
-        try valueString.withUTF8 { utf8 throws(SubprocessError) in
-            try validateValueBytes(
-                UnsafeBufferPointer(start: utf8.baseAddress, count: utf8.count),
-                label: label)
-        }
-    }
-
     /// Validates one raw `KEY=VALUE` byte view (shared with vector spawn,
     /// whose entries are blob ranges — no copy needed).
     static func validateRawEntry(_ entry: UnsafeBufferPointer<UInt8>) throws(SubprocessError) {
         let nul = UInt8(ascii: "\0")
         let equals = UInt8(ascii: "=")
+        let digit0 = UInt8(ascii: "0")
+        let digit9 = UInt8(ascii: "9")
         var bytes = entry[...]
         if bytes.last == nul {
             bytes = bytes.dropLast()
@@ -484,32 +486,11 @@ public struct Environment: Sendable, Hashable {
                 code: .spawnFailed, underlyingError: nil,
                 reason: "Environment entry '\(String(decoding: bytes, as: UTF8.self))' must contain '='.")
         }
-        let keyLabel = String(decoding: bytes[bytes.startIndex..<equalsIndex], as: UTF8.self)
-        try Self.validateKeyString(keyLabel, label: keyLabel)
-    }
-
-    static func validateKeyBytes(_ keyBytes: UnsafeBufferPointer<UInt8>, label: String) throws(SubprocessError) {
-        let equals = UInt8(ascii: "=")
-        let nul = UInt8(ascii: "\0")
-        let digit0 = UInt8(ascii: "0")
-        let digit9 = UInt8(ascii: "9")
-        if keyBytes.contains(where: { $0 == equals || $0 == nul }) {
-            throw SubprocessError(
-                code: .spawnFailed, underlyingError: nil,
-                reason: "Environment key '\(label)' must not contain '=' or null bytes.")
-        }
+        let keyBytes = bytes[bytes.startIndex..<equalsIndex]
         if let first = keyBytes.first, (digit0...digit9).contains(first) {
             throw SubprocessError(
                 code: .spawnFailed, underlyingError: nil,
-                reason: "Environment key '\(label)' must not begin with a digit.")
-        }
-    }
-
-    static func validateValueBytes(_ valueBytes: UnsafeBufferPointer<UInt8>, label: String) throws(SubprocessError) {
-        if valueBytes.contains(UInt8(ascii: "\0")) {
-            throw SubprocessError(
-                code: .spawnFailed, underlyingError: nil,
-                reason: "Environment value '\(label)' must not contain null bytes.")
+                reason: "Environment key '\(String(decoding: keyBytes, as: UTF8.self))' must not begin with a digit.")
         }
     }
 

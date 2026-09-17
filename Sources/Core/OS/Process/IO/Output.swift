@@ -187,18 +187,7 @@ import CoreCxx
         public static var discarded: Self { DiscardedOutput() }
     }
 
-    extension ErrorOutputProtocol where Self == DiscardedOutput {
-        public static var discarded: Self { DiscardedOutput() }
-    }
-
     extension OutputProtocol where Self == BytesOutput {
-        public static var bytes: Self { BytesOutput() }
-        public static func bytes(limit: Int) -> Self { BytesOutput(limit: limit) }
-        public static var collect: Self { BytesOutput() }
-        public static func collect(limit: Int) -> Self { BytesOutput(limit: limit) }
-    }
-
-    extension ErrorOutputProtocol where Self == BytesOutput {
         public static var bytes: Self { BytesOutput() }
         public static func bytes(limit: Int) -> Self { BytesOutput(limit: limit) }
         public static var collect: Self { BytesOutput() }
@@ -213,35 +202,11 @@ import CoreCxx
         }
     }
 
-    extension ErrorOutputProtocol where Self == StringOutput<UTF8> {
-        public static var string: Self { StringOutput() }
-        public static func string(limit: Int) -> Self { StringOutput(limit: limit) }
-        public static func collect(as type: String.Type = String.self, limit: Int = 128 * 1_024) -> Self {
-            StringOutput(limit: limit)
-        }
-    }
-
     extension OutputProtocol where Self == SequenceOutput {
         public static var sequence: Self { SequenceOutput() }
     }
 
-    extension ErrorOutputProtocol where Self == SequenceOutput {
-        public static var sequence: Self { SequenceOutput() }
-    }
-
     extension OutputProtocol where Self == FileDescriptorOutput {
-        public static func fileDescriptor(_ fd: Int32, closeAfterSpawningProcess: Bool = false) -> Self {
-            FileDescriptorOutput(rawFd: fd, closeAfterSpawningProcess: closeAfterSpawningProcess)
-        }
-        public static var currentStandardOutput: Self {
-            FileDescriptorOutput(rawFd: 1, closeAfterSpawningProcess: false)
-        }
-        public static var currentStandardError: Self {
-            FileDescriptorOutput(rawFd: 2, closeAfterSpawningProcess: false)
-        }
-    }
-
-    extension ErrorOutputProtocol where Self == FileDescriptorOutput {
         public static func fileDescriptor(_ fd: Int32, closeAfterSpawningProcess: Bool = false) -> Self {
             FileDescriptorOutput(rawFd: fd, closeAfterSpawningProcess: closeAfterSpawningProcess)
         }
