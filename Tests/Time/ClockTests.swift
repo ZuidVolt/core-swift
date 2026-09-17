@@ -58,6 +58,25 @@ struct TimeTests {
         #expect(FS.File.defaultBackend.platform == IO.Platform.current)
     }
 
+    #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+        @Test("VirtualIO real waits do not advance the installed virtual clock")
+        func testVirtualIOHostWait() {
+            withVirtualClock {
+                let io = VirtualIO()
+                let reactor = io.reactorCreate(cloexec: 1)
+                var event = VirtualIO.VirtualReactor.Event(token: 0, flags: 0, error: 0)
+                let before = virtualNanos
+                let wallBefore = virtualWallNanos
+                let result = withUnsafeMutablePointer(to: &event) { pointer in
+                    io.reactorPoll(reactorFd: reactor, events: pointer, maxEvents: 1, timeoutNanos: 1)
+                }
+                #expect(result == 0)
+                #expect(virtualNanos == before)
+                #expect(virtualWallNanos == wallBefore)
+            }
+        }
+    #endif
+
     @Test("Duration unit constructors and accessors")
     func testDurationUnits() {
         #expect(Duration.seconds(5).nanoseconds == 5_000_000_000)

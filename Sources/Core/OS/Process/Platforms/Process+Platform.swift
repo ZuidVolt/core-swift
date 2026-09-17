@@ -31,20 +31,27 @@ extension Subprocess {
         backend: IO.Backend = FS.File.backend
     ) throws(IO.Error) -> ChildProcess {
         let allocator = configuration.effectiveAllocator(allocator)
+        let preparation = configuration.preparation
+        let environment: Environment
         // Environment validation maps to invalidArgument here: spawn's typed
         // throws(IO.Error) cannot carry SubprocessError (async run
         // pre-validates for exact fidelity).
         do {
             try configuration.environment.validate()
+            environment = try preparation?.environment(configuration.environment) ?? configuration.environment
+            if preparation != nil { try environment.validate() }
         } catch {
             throw IO.Error.invalidArgument
         }
         // 1. Resolve executable path
         let resolvedPath: String
         do {
-            resolvedPath = try configuration.executable.resolveExecutablePath(
-                withPathValue: configuration.environment.pathValue()
-            )
+            if let preparation {
+                resolvedPath = try configuration.executable.resolveExecutablePath(
+                    in: environment, preparation: preparation)
+            } else {
+                resolvedPath = try configuration.executable.resolveExecutablePath(in: environment)
+            }
         } catch {
             throw IO.Error.notFound
         }
@@ -112,7 +119,7 @@ extension Subprocess {
         var cEnvpBase: UnsafePointer<UnsafePointer<CChar>?>?
         var envBlock: PackedBlock?
 
-        switch configuration.environment.config {
+        switch environment.config {
         case .inherit(let overrides):
             if overrides.isEmpty {
                 cEnvpBase = nil  // Use host environ directly
@@ -164,12 +171,13 @@ extension Subprocess {
         }
 
         func packInheritedEnv(_ overrides: [Environment.Key: String?]) {
+            let borrowedEnvironment = HostProcessEnvironment.borrowedEnvironment()
             var entryCount = 0
             var envStrBytes = 0
             var seenKeys: [Environment.Key] = []
             seenKeys.reserveCapacity(overrides.count)
 
-            if let environPtr = core_get_environ() {
+            if let environPtr = borrowedEnvironment {
                 var cur = environPtr
                 while let entry = cur.pointee {
                     if let eq = strchr(entry, Int32(UInt8(ascii: "="))) {
@@ -212,7 +220,7 @@ extension Subprocess {
                 var envCursor = raw.advanced(by: envHeaderAligned).assumingMemoryBound(to: CChar.self)
                 var idx = 0
 
-                if let environPtr = core_get_environ() {
+                if let environPtr = borrowedEnvironment {
                     var cur = environPtr
                     while let entry = cur.pointee {
                         if let eq = strchr(entry, Int32(UInt8(ascii: "="))) {
@@ -315,6 +323,15 @@ extension Subprocess {
             }
         }
 
+        if cEnvpBase == nil {
+            switch environment.config {
+            case .inherit(let overrides) where overrides.isEmpty:
+                break
+            default:
+                throw IO.Error.fromErrno(12)
+            }
+        }
+
         let opts = configuration.platformOptions
         let workingDirectory = configuration.workingDirectory
 
@@ -327,6 +344,7 @@ extension Subprocess {
             streams: consume streams,
             workingDirectory: workingDirectory,
             platformOptions: opts,
+            strictExecutablePath: preparation != nil,
             backend: backend
         )
         // Lifetime anchor: envBlock is only ever freed, never read, so name
@@ -350,6 +368,7 @@ extension Subprocess {
         argv0Override: [UInt8]? = nil,
         workingDirectory: String? = nil,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .inherit,
         stdout: consuming Redirection = .inherit,
         stderr: consuming Redirection = .inherit,
@@ -373,17 +392,22 @@ extension Subprocess {
         } catch {
             throw IO.Error.invalidArgument
         }
-        // 1. Resolve executable path from vector PATH (fallback: host getenv, then defaults)
-        let pathKey: StaticString = "PATH"
-        let pathValue: String? =
-            pathKey.withStringSpan { key in
-                env.firstValue(forKey: key.asSpan())
-            } ?? getenv("PATH").map { String(cString: $0) }
         let resolvedPath: String
-        do {
-            resolvedPath = try executable.resolveExecutablePath(withPathValue: pathValue)
-        } catch {
-            throw IO.Error.notFound
+        switch executable.storage {
+        case .path(let path):
+            resolvedPath = path
+        case .executable:
+            let pathKey: StaticString = "PATH"
+            let pathValue =
+                pathKey.withStringSpan { key in
+                    env.firstValue(forKey: key.asSpan())
+                } ?? (preparation != nil ? preparation?.fallbackPathValue : HostProcessEnvironment.pathValue())
+            do {
+                resolvedPath = try executable.resolveExecutablePath(
+                    withPathValue: pathValue, executableProbe: preparation?.executableProbe)
+            } catch {
+                throw IO.Error.notFound
+            }
         }
 
         // 2. Setup standard stream pipes and file descriptors
@@ -448,7 +472,7 @@ extension Subprocess {
         var cEnvpBase: UnsafePointer<UnsafePointer<CChar>?>?
         var envBlock: PackedBlock?
         let envCount = env.count
-        if envCount > 0 {
+        if envCount > 0 || preparation != nil {
             let envpPtrBytes = (envCount + 1) * ptrStride
             var envStrBytes = 0
             env.withSpans { blob, offsets in
@@ -495,6 +519,7 @@ extension Subprocess {
             streams: consume streams,
             workingDirectory: workingDirectory,
             platformOptions: opts,
+            strictExecutablePath: preparation != nil,
             backend: backend
         )
         // Lifetime anchor: envBlock is only ever freed, never read, so name
@@ -515,6 +540,7 @@ extension Subprocess {
         argv0Override: [UInt8]? = nil,
         workingDirectory: borrowing PathSpan,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .inherit,
         stdout: consuming Redirection = .inherit,
         stderr: consuming Redirection = .inherit,
@@ -528,6 +554,7 @@ extension Subprocess {
             argv0Override: argv0Override,
             workingDirectory: workingDirectory.toString(),
             platformOptions: platformOptions,
+            preparation: preparation,
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,
@@ -548,6 +575,7 @@ extension Subprocess {
         argv0Override: [UInt8]? = nil,
         workingDirectory: PathBuffer<N>,
         platformOptions: PlatformOptions = PlatformOptions(),
+        preparation: ProcessPreparation? = nil,
         stdin: consuming Redirection = .inherit,
         stdout: consuming Redirection = .inherit,
         stderr: consuming Redirection = .inherit,
@@ -561,6 +589,7 @@ extension Subprocess {
             argv0Override: argv0Override,
             workingDirectory: workingDirectory.toString(),
             platformOptions: platformOptions,
+            preparation: preparation,
             stdin: stdin,
             stdout: stdout,
             stderr: stderr,
@@ -714,6 +743,7 @@ extension Subprocess {
         streams: consuming SpawnStreams,
         workingDirectory: String?,
         platformOptions opts: PlatformOptions,
+        strictExecutablePath: Bool = false,
         backend: IO.Backend
     ) throws(IO.Error) -> ChildProcess {
         var childPid: Int32 = -1
@@ -742,7 +772,8 @@ extension Subprocess {
             sgroups: nil,
             qos_class: Int32(opts.qualityOfService.rawValue),
             configurator: nil,
-            configurator_ctx: nil
+            configurator_ctx: nil,
+            strict_executable_path: strictExecutablePath ? 1 : 0
         )
 
         #if canImport(Darwin)

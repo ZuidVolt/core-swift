@@ -38,6 +38,7 @@ import CoreCxx
             environment: Environment = .inherit,
             workingDirectory: String? = nil,
             platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
             input: Input = .none,
             output: Output,
             error: Error = .discarded,
@@ -49,7 +50,8 @@ import CoreCxx
                 arguments: arguments,
                 environment: environment,
                 workingDirectory: workingDirectory,
-                platformOptions: platformOptions
+                platformOptions: platformOptions,
+                preparation: preparation
             )
             return try await run(
                 config, input: input, output: output, error: error, allocator: allocator, backend: backend)
@@ -65,6 +67,7 @@ import CoreCxx
             environment: Environment = .inherit,
             workingDirectory: String? = nil,
             platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
             input: borrowing ByteSpan,
             output: Output,
             error: Error = .discarded,
@@ -76,7 +79,8 @@ import CoreCxx
                 arguments: arguments,
                 environment: environment,
                 workingDirectory: workingDirectory,
-                platformOptions: platformOptions
+                platformOptions: platformOptions,
+                preparation: preparation
             )
             return try await run(
                 configuration,
@@ -133,6 +137,7 @@ import CoreCxx
             environment: Environment = .inherit,
             workingDirectory: String? = nil,
             platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
             input: Input = .none,
             output: Output,
             error: Error = .discarded,
@@ -145,6 +150,7 @@ import CoreCxx
                 environment: environment,
                 workingDirectory: workingDirectory,
                 platformOptions: platformOptions,
+                preparation: preparation,
                 input: input,
                 output: output,
                 error: error,
@@ -165,6 +171,7 @@ import CoreCxx
             environment: Environment = .inherit,
             workingDirectory: String? = nil,
             platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
             input: Input,
             output: Output,
             error: Error,
@@ -177,7 +184,8 @@ import CoreCxx
                 arguments: arguments,
                 environment: environment,
                 workingDirectory: workingDirectory,
-                platformOptions: platformOptions
+                platformOptions: platformOptions,
+                preparation: preparation
             )
             return try await run(
                 config,
@@ -201,6 +209,7 @@ import CoreCxx
             environment: Environment = .inherit,
             workingDirectory: String? = nil,
             platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
             output: Output,
             error: Error,
             allocator: Allocator = .default,
@@ -213,6 +222,7 @@ import CoreCxx
                 environment: environment,
                 workingDirectory: workingDirectory,
                 platformOptions: platformOptions,
+                preparation: preparation,
                 input: .none,
                 output: output,
                 error: error,
@@ -234,6 +244,7 @@ import CoreCxx
             environment: Environment = .inherit,
             workingDirectory: String? = nil,
             platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
             input: Input,
             output: Output,
             error: Error,
@@ -247,6 +258,7 @@ import CoreCxx
                 environment: environment,
                 workingDirectory: workingDirectory,
                 platformOptions: platformOptions,
+                preparation: preparation,
                 input: input,
                 output: output,
                 error: error,
@@ -267,6 +279,7 @@ import CoreCxx
             environment: Environment = .inherit,
             workingDirectory: String? = nil,
             platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
             output: Output,
             error: Error,
             allocator: Allocator = .default,
@@ -279,6 +292,7 @@ import CoreCxx
                 environment: environment,
                 workingDirectory: workingDirectory,
                 platformOptions: platformOptions,
+                preparation: preparation,
                 input: .none,
                 output: output,
                 error: error,

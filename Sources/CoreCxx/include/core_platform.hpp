@@ -136,7 +136,7 @@ CR_NODISCARD i32 core_reactor_poll(i32 reactor_fd, core_reactor_event_t* _Nonnul
 // ============================================================================
 
 /// Action descriptors for stdin, stdout, and stderr remapping during process spawn.
-typedef struct {
+typedef struct core_spawn_file_actions_t {
     i32 stdin_fd;                      // fd in parent to become child stdin (-1 to inherit)
     i32 stdout_fd;                     // fd in parent to become child stdout (-1 to inherit)
     i32 stderr_fd;                     // fd in parent to become child stderr (-1 to inherit)
@@ -152,6 +152,7 @@ typedef struct {
     i32 (*_Nullable configurator)(void* _Nullable ctx, void* _Nonnull spawn_attrs,
                                   void* _Nonnull file_actions) noexcept;
     void* _Nullable configurator_ctx; // Context pointer passed to configurator
+    i32 strict_executable_path = 0;
 } core_spawn_file_actions_t;
 
 /// Spawns a process with file descriptor redirection and optional working directory.

@@ -1,13 +1,7 @@
 // Sources/Core/OS/FS/BlockingExecutor.swift
 
-#if !Embedded
+#if !Embedded && !hasFeature(Embedded)
     import Synchronization
-
-    #if canImport(Darwin)
-        import Darwin
-    #elseif canImport(Glibc)
-        import Glibc
-    #endif
 
     extension FS {
         /// A dedicated thread pool executor for blocking file and disk I/O operations (SE-0417).
@@ -15,21 +9,28 @@
         /// Offloads blocking filesystem syscalls (`read`, `write`, `open`, `stat`, directory scanning)
         /// to dedicated worker threads, preventing NVMe and disk latency from starving the Swift cooperative thread pool.
         public final class BlockingExecutor: TaskExecutor, Sendable {
-            private final class Context: @unchecked Sendable {
+            internal final class Context: @unchecked Sendable {
                 var jobs: [UnownedJob] = []
                 var isRunning: Bool = true
-                var mutex = pthread_mutex_t()
-                var cond = pthread_cond_t()
+                var mutex = NativeSync.makeMutexStorage()
+                var cond = NativeSync.makeConditionStorage()
                 var unownedExecutor: UnownedTaskExecutor?
 
                 init() {
-                    pthread_mutex_init(&mutex, nil)
-                    pthread_cond_init(&cond, nil)
+                    let mutexError = NativeSync.initializeMutex(&mutex)
+                    guard mutexError == 0 else {
+                        panic("BlockingExecutor mutex initialization failed: \(mutexError)")
+                    }
+                    let conditionError = NativeSync.initializeCondition(&cond)
+                    guard conditionError == 0 else {
+                        NativeSync.destroyMutex(&mutex)
+                        panic("BlockingExecutor condition initialization failed: \(conditionError)")
+                    }
                 }
 
                 deinit {
-                    pthread_mutex_destroy(&mutex)
-                    pthread_cond_destroy(&cond)
+                    NativeSync.destroyMutex(&mutex)
+                    NativeSync.destroyCondition(&cond)
                 }
             }
 
@@ -37,35 +38,26 @@
             private let threadCount: Int
 
             public init(threads: Int = 4) {
+                guard threads > 0 else {
+                    panic("BlockingExecutor requires at least one worker")
+                }
                 let ctx = Context()
                 self.context = ctx
                 self.threadCount = threads
                 ctx.unownedExecutor = UnownedTaskExecutor(ordinary: self)
 
                 for _ in 0..<threads {
-                    let unmanagedCtx = Unmanaged.passRetained(ctx).toOpaque()
-                    var thr: pthread_t?
-                    #if canImport(Darwin)
-                        pthread_create(
-                            &thr, nil,
-                            { rawCtx in
-                                let c = Unmanaged<Context>.fromOpaque(rawCtx).takeRetainedValue()
-                                FS.BlockingExecutor.workerLoop(c)
-                                return nil
-                            }, unmanagedCtx)
-                    #elseif canImport(Glibc)
-                        var t: pthread_t = 0
-                        pthread_create(
-                            &t, nil,
-                            { rawCtx in
-                                let c = Unmanaged<Context>.fromOpaque(rawCtx!).takeRetainedValue()
-                                FS.BlockingExecutor.workerLoop(c)
-                                return nil
-                            }, unmanagedCtx)
-                        thr = t
-                    #endif
-                    if let thr {
-                        pthread_detach(thr)
+                    var handle: UInt = 0
+                    let error = Self.spawnWorker(context: ctx, handle: &handle)
+                    guard error == 0 else {
+                        shutdown()
+                        panic("BlockingExecutor thread creation failed: \(error)")
+                    }
+                    let detachError = NativeThread.detach(handle)
+                    guard detachError == 0 else {
+                        shutdown()
+                        _ = NativeThread.join(handle)
+                        panic("BlockingExecutor thread detach failed: \(detachError)")
                     }
                 }
             }
@@ -75,10 +67,23 @@
             }
 
             public func shutdown() {
-                pthread_mutex_lock(&context.mutex)
+                NativeSync.lock(&context.mutex)
                 context.isRunning = false
-                pthread_cond_broadcast(&context.cond)
-                pthread_mutex_unlock(&context.mutex)
+                NativeSync.broadcast(&context.cond)
+                NativeSync.unlock(&context.mutex)
+            }
+
+            internal static func spawnWorker(
+                context: Context, handle: inout UInt, create: NativeThread.Create = NativeThread.create
+            ) -> Int32 {
+                NativeThread.createRetaining(
+                    context, handle: &handle,
+                    entry: { raw in
+                        let pointer: UnsafeMutableRawPointer? = raw
+                        let context = Unmanaged<Context>.fromOpaque(pointer!).takeRetainedValue()
+                        FS.BlockingExecutor.workerLoop(context)
+                        return nil
+                    }, create: create)
             }
 
             private static func workerLoop(_ ctx: Context) {
@@ -86,18 +91,18 @@
                 while true {
                     var jobToRun: UnownedJob?
 
-                    pthread_mutex_lock(&ctx.mutex)
+                    NativeSync.lock(&ctx.mutex)
                     while ctx.jobs.isEmpty, ctx.isRunning {
-                        pthread_cond_wait(&ctx.cond, &ctx.mutex)
+                        NativeSync.wait(&ctx.cond, &ctx.mutex)
                     }
 
                     if !ctx.jobs.isEmpty {
                         jobToRun = ctx.jobs.removeFirst()
                     } else if !ctx.isRunning {
-                        pthread_mutex_unlock(&ctx.mutex)
+                        NativeSync.unlock(&ctx.mutex)
                         break
                     }
-                    pthread_mutex_unlock(&ctx.mutex)
+                    NativeSync.unlock(&ctx.mutex)
 
                     if let jobToRun {
                         jobToRun.runSynchronously(on: executor)
@@ -113,10 +118,10 @@
 
             public func enqueue(_ job: consuming ExecutorJob) {
                 let unowned = UnownedJob(job)
-                pthread_mutex_lock(&context.mutex)
+                NativeSync.lock(&context.mutex)
                 context.jobs.append(unowned)
-                pthread_cond_signal(&context.cond)
-                pthread_mutex_unlock(&context.mutex)
+                NativeSync.signal(&context.cond)
+                NativeSync.unlock(&context.mutex)
             }
 
             public static let shared = BlockingExecutor()

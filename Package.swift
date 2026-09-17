@@ -4,10 +4,27 @@ import Foundation
 import PackageDescription
 
 let coreFreestanding = ProcessInfo.processInfo.environment["CORE_FREESTANDING"] == "1"
+let coreHostThreads = ProcessInfo.processInfo.environment["CORE_ENABLE_HOST_THREADS"] == "1"
+let coreVMProvider = ProcessInfo.processInfo.environment["CORE_VM_PROVIDER"] ?? "auto"
+let coreVMProviderDefine: String?
+switch coreVMProvider {
+case "auto":
+    coreVMProviderDefine = nil
+case "external":
+    coreVMProviderDefine = "CORE_VM_PROVIDER_EXTERNAL"
+case "stub":
+    coreVMProviderDefine = "CORE_VM_PROVIDER_STUB"
+default:
+    fatalError("Invalid CORE_VM_PROVIDER '\(coreVMProvider)'; expected auto, external, or stub")
+}
 let capabilitySwiftSettings: [SwiftSetting] =
-    coreFreestanding
-    ? [.define("CORE_FREESTANDING"), .unsafeFlags(["-Xcc", "-DCORE_FREESTANDING=1"])] : []
-let capabilityCxxSettings: [CXXSetting] = coreFreestanding ? [.define("CORE_FREESTANDING", to: "1")] : []
+    (coreFreestanding
+        ? [.define("CORE_FREESTANDING"), .unsafeFlags(["-Xcc", "-DCORE_FREESTANDING=1"])] : [])
+    + (coreHostThreads ? [.define("CORE_ENABLE_HOST_THREADS")] : [])
+    + (coreVMProviderDefine.map { [.unsafeFlags(["-Xcc", "-D\($0)=1"])] } ?? [])
+let capabilityCxxSettings: [CXXSetting] =
+    (coreFreestanding ? [.define("CORE_FREESTANDING", to: "1")] : [])
+    + (coreVMProviderDefine.map { [.define($0, to: "1")] } ?? [])
 
 let baseSwiftSettings: [SwiftSetting] = [
     .swiftLanguageMode(.v6),
