@@ -78,8 +78,8 @@ test-asan *args:
 test-tsan *args:
     swift test -c release --quiet -Xswiftc -g -Xswiftc -fsanitize=thread {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
-proofs:
-    swift run --package-path Proofs
+proofs *args:
+    swift run --package-path Proofs Proofs -- {{ args }}
 
 test-all: test
 

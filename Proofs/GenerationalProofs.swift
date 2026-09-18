@@ -1,7 +1,4 @@
-import CZ3
 import SwiftZ3
-
-@testable import Core
 
 // Models Sources/Core/Memory/GenerationalPool.swift `remove(_:)`:
 //
@@ -29,81 +26,58 @@ enum GenerationalVerification: ProofSuite {
         ("Prove stale keys are rejected after remove + slot reuse", verifyStaleKeyRejection),
     ]
 
-    // Prove the generation successor has no fixed point (stale keys always die)
     static func verifySuccessorHasNoFixedPoint() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+        let (context, solver) = proofContext()
 
-        let gen = context.makeBitVector32Const(name: "gen")
-        let zero = context.makeBitVector32Val(0)
-        let one = context.makeBitVector32Val(1)
+        let gen = context.bv32("gen")
+        let zero = context.bv32(0)
+        let one = context.bv32(1)
 
-        let solver = context.makeSolver()
         let bumped = gen + one
 
         // Case A: wraparound branch (gen == UInt32.max, so bumped == 0, successor yields 1).
         // A fixed point here would require gen == 1 AND gen + 1 == 0.
-        solver.push()
-        solver.assert(bumped == zero)
-        solver.assert(one == gen)
-        verify(solver.check() == .unsatisfiable, "Found generation where wraparound successor equals its input")
-        solver.pop()
+        solver.refute(
+            (bumped == zero) && (one == gen),
+            "Found generation where wraparound successor equals its input")
 
         // Case B: common path (bumped != 0, successor yields bumped).
         // A fixed point would require gen + 1 == gen (mod 2^32), i.e. 1 == 0.
-        solver.push()
-        solver.assert(!(bumped == zero))
-        solver.assert(bumped == gen)
-        verify(solver.check() == .unsatisfiable, "Found generation where successor equals its input")
-        solver.pop()
+        solver.refute(
+            !(bumped == zero) && (bumped == gen), "Found generation where successor equals its input")
     }
 
-    // Prove the successor never yields generation zero
     static func verifySuccessorNeverZero() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+        let (context, solver) = proofContext()
 
-        let gen = context.makeBitVector32Const(name: "gen")
-        let zero = context.makeBitVector32Val(0)
-        let one = context.makeBitVector32Val(1)
+        let gen = context.bv32("gen")
+        let zero = context.bv32(0)
+        let one = context.bv32(1)
 
-        let solver = context.makeSolver()
         let bumped = gen + one
 
         // Case A: wraparound branch yields the constant 1, which is non-zero.
-        solver.push()
-        solver.assert(bumped == zero)
-        solver.assert(one == zero)
-        verify(solver.check() == .unsatisfiable, "Wraparound successor branch yields zero")
-        solver.pop()
+        solver.refute((bumped == zero) && (one == zero), "Wraparound successor branch yields zero")
 
         // Case B: common path yields bumped under the assumption bumped != 0.
-        solver.push()
-        solver.assert(!(bumped == zero))
-        solver.assert(bumped == zero)
-        verify(solver.check() == .unsatisfiable, "Common-path successor yields zero")
-        solver.pop()
+        solver.refute(!(bumped == zero) && (bumped == zero), "Common-path successor yields zero")
     }
 
-    // Prove stale keys are rejected after remove + slot reuse
     static func verifyStaleKeyRejection() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+        let (context, solver) = proofContext()
 
         // Live slot state at removal time; stale key holds (slotIndex, gen).
-        let slotIndex = context.makeBitVector32Const(name: "slotIndex")
-        let slotGen = context.makeBitVector32Const(name: "slotGen")
-        let keyIndex = context.makeBitVector32Const(name: "keyIndex")
-        let keyGen = context.makeBitVector32Const(name: "keyGen")
+        let slotIndex = context.bv32("slotIndex")
+        let slotGen = context.bv32("slotGen")
+        let keyIndex = context.bv32("keyIndex")
+        let keyGen = context.bv32("keyGen")
 
-        let zero = context.makeBitVector32Val(0)
-        let one = context.makeBitVector32Val(1)
-
-        let solver = context.makeSolver()
+        let zero = context.bv32(0)
+        let one = context.bv32(1)
 
         // Precondition: the stale key matched before removal (same slot, same generation).
-        solver.assert(keyIndex == slotIndex)
-        solver.assert(keyGen == slotGen)
+        solver.have(keyIndex == slotIndex)
+        solver.have(keyGen == slotGen)
 
         // Physical slot index is unchanged by remove + reinsert.
         let newSlotIndex = slotIndex
@@ -112,20 +86,15 @@ enum GenerationalVerification: ProofSuite {
         // Case A: wraparound (new generation is 1). The old key still carries
         // gen, and 1 == gen would require gen == 1 == UInt32.max... assert the
         // stale match and expect UNSAT.
-        solver.push()
-        solver.assert(bumped == zero)
         let newGenA = one
-        solver.assert(keyIndex == newSlotIndex && keyGen == newGenA)
-        verify(
-            solver.check() == .unsatisfiable, "Found stale key matching a recycled slot after generational wraparound")
-        solver.pop()
+        solver.refute(
+            (bumped == zero) && (keyIndex == newSlotIndex && keyGen == newGenA),
+            "Found stale key matching a recycled slot after generational wraparound")
 
         // Case B: common path (new generation is bumped != 0). Stale match would
         // require keyGen == bumped == keyGen + 1, contradicting successor-has-no-fixed-point.
-        solver.push()
-        solver.assert(!(bumped == zero))
-        solver.assert(keyIndex == newSlotIndex && keyGen == bumped)
-        verify(solver.check() == .unsatisfiable, "Found stale key matching a recycled slot")
-        solver.pop()
+        solver.refute(
+            !(bumped == zero) && (keyIndex == newSlotIndex && keyGen == bumped),
+            "Found stale key matching a recycled slot")
     }
 }
