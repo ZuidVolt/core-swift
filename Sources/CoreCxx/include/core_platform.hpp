@@ -178,6 +178,19 @@ CR_NODISCARD i32 core_process_peek_exited(i32 pid) noexcept;
 /// Returns the host process environment variable list (environ or _NSGetEnviron()).
 CR_NODISCARD const char* _Nullable const* _Nullable core_get_environ(void) noexcept;
 
+// ============================================================================
+// Platform Atomic Primitives (Freestanding & Embedded Safe)
+// ============================================================================
+
+/// Atomic 32-bit load with acquire memory ordering semantics.
+CR_NODISCARD u32 core_atomic_load32_acquire(const u32* _Nonnull ptr) noexcept;
+
+/// Atomic 32-bit store with release memory ordering semantics.
+void core_atomic_store32_release(u32* _Nonnull ptr, u32 val) noexcept;
+
+/// Full compiler and hardware memory barrier.
+void core_memory_barrier(void) noexcept;
+
 #ifdef __cplusplus
 }
 #endif

@@ -1069,3 +1069,32 @@ const char* _Nullable const* _Nullable core_get_environ(void) noexcept {
     return nullptr;
 }
 #endif
+
+u32 core_atomic_load32_acquire(const u32* _Nonnull ptr) noexcept {
+#if CORE_HAS_HOST_SERVICES
+    return __atomic_load_n(ptr, __ATOMIC_ACQUIRE);
+#else
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    u32 v = *ptr;
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    return v;
+#endif
+}
+
+void core_atomic_store32_release(u32* _Nonnull ptr, u32 val) noexcept {
+#if CORE_HAS_HOST_SERVICES
+    __atomic_store_n(ptr, val, __ATOMIC_RELEASE);
+#else
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    *ptr = val;
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+#endif
+}
+
+void core_memory_barrier(void) noexcept {
+#if CORE_HAS_HOST_SERVICES
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#else
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+#endif
+}
