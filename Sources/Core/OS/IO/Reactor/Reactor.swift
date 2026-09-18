@@ -128,8 +128,10 @@ extension IO {
             let backend = FS.File.backend
             let timeoutNanos: Int64 = timeout.map { max(0, $0.nanoseconds) } ?? -1
             let rawPtr = UnsafeMutableRawPointer(buffer.baseAddress!)
-            let count = backend.reactorPoll(rawFd, rawPtr, Int32(buffer.count), timeoutNanos)
+            let maxEvents = Int32(buffer.count)
+            let count = backend.reactorPoll(rawFd, rawPtr, maxEvents, timeoutNanos)
             if count >= 0 {
+                precondition(count <= maxEvents, "Reactor backend over-reported event count")
                 return Int(count)
             }
             throw backend.lastError()

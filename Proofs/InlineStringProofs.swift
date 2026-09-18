@@ -1,86 +1,66 @@
-import CZ3
 import SwiftZ3
-import Testing
 
-@testable import Core
+enum InlineStringVerification: ProofSuite {
+    static let suiteName = "InlineString & Formatter Formal Verification"
+    static let cases: [ProofCase] = [
+        ("Prove InlineString capacity and null-terminator memory bounds using Z3", verifyInlineStringCapacityBounds),
+        ("Prove safe two's-complement negation for Int64.min without overflow trap", verifyTwosComplementNegation),
+    ]
 
-@Suite("InlineString & Formatter Formal Verification")
-struct InlineStringVerification {
-
-    @Test("Prove InlineString capacity and null-terminator memory bounds using Z3")
-    func verifyInlineStringCapacityBounds() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+    static func verifyInlineStringCapacityBounds() {
+        let (context, solver) = proofContext()
 
         // Storage capacity C in 1...65536
-        let cap = context.makeBitVector64Const(name: "capacity")
-        let count = context.makeBitVector64Const(name: "count")
-        let appendLen = context.makeBitVector64Const(name: "appendLen")
+        let cap = context.bv64("capacity")
+        let count = context.bv64("count")
+        let appendLen = context.bv64("appendLen")
 
-        let zero = context.makeBitVector64Val(0)
-        let one = context.makeBitVector64Val(1)
-        let maxCap = context.makeBitVector64Val(65536)
-
-        let solver = context.makeSolver()
+        let zero = context.bv64(0)
+        let one = context.bv64(1)
+        let maxCap = context.bv64(65536)
 
         // Precondition 1: Capacity is non-zero and within reasonable embedded bounds [1, 65536]
-        solver.assert(cap.ugt(zero) && cap.ule(maxCap))
+        solver.have(cap > zero && cap <= maxCap)
 
         // Precondition 2: Usable capacity is C - 1
         let usableCap = cap - one
 
         // Precondition 3: Initial count is within [0, usableCap]
-        solver.assert(count.uge(zero) && count.ule(usableCap))
+        solver.have(count >= zero && count <= usableCap)
 
         // Precondition 4: appendLen is non-negative and count + appendLen <= usableCap
-        solver.assert(appendLen.uge(zero))
+        solver.have(appendLen >= zero)
         let newCount = count + appendLen
-        solver.assert(newCount.ule(usableCap))
+        solver.have(newCount <= usableCap)
 
         // Theorem 1: New count is always strictly less than physical storage capacity C
-        // To verify P, assert !P and expect UNSAT
-        solver.push()
-        solver.assert(!newCount.ult(cap))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where newCount >= physical capacity")
-        solver.pop()
+        solver.byContra(newCount < cap, "Found counterexample where newCount >= physical capacity")
 
         // Theorem 2: Null terminator written at index newCount is always strictly inside physical storage
-        solver.push()
         let nullTermIndex = newCount
-        solver.assert(!nullTermIndex.ult(cap))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where null terminator is written out of bounds")
-        solver.pop()
+        solver.byContra(nullTermIndex < cap, "Found counterexample where null terminator is written out of bounds")
     }
 
-    @Test("Prove safe two's-complement negation for Int64.min without overflow trap")
-    func verifyTwosComplementNegation() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+    static func verifyTwosComplementNegation() {
+        let (context, solver) = proofContext()
 
-        let x = context.makeBitVector64Const(name: "x")
-        let zero = context.makeBitVector64Val(0)
+        let x = context.bv64("x")
+        let zero = context.bv64(0)
 
         // Two's complement negation: 0 &- x
         let negX = zero - x
 
-        let solver = context.makeSolver()
-
         // Precondition: x is negative (most significant bit is 1)
-        let msbMask = context.makeBitVector64Val(0x8000_0000_0000_0000)
+        let msbMask = context.bv64(0x8000_0000_0000_0000)
         let isNegative = (x & msbMask) == msbMask
-        solver.assert(isNegative)
+        solver.have(isNegative)
 
         // Theorem 1: For any negative 64-bit integer, negX interpreted as unsigned is strictly non-zero
-        solver.push()
-        solver.assert(negX == zero)
-        #expect(solver.check() == .unsatisfiable, "Found negative x whose two's complement negation is zero")
-        solver.pop()
+        solver.refute(negX == zero, "Found negative x whose two's complement negation is zero")
 
         // Theorem 2: For x = Int64.min (0x8000_0000_0000_0000), negX is exactly 0x8000_0000_0000_0000
-        solver.push()
-        solver.assert(x == msbMask)
-        solver.assert(!(negX == msbMask))
-        #expect(solver.check() == .unsatisfiable, "Two's complement negation of Int64.min failed to yield 2^63")
-        solver.pop()
+        solver.refute(
+            (x == msbMask) && !(negX == msbMask),
+            "Two's complement negation of Int64.min failed to yield 2^63")
     }
 }
