@@ -1,6 +1,5 @@
 import CZ3
 import SwiftZ3
-import Testing
 
 @testable import Core
 
@@ -16,11 +15,20 @@ import Testing
 // arithmetic — the overflow-freedom the implementation silently relies on.
 // Any guard-logic regression (e.g. `<` weakened to `<=`) breaks these proofs.
 
-@Suite("Growth & Capacity Formal Verification")
-struct GrowthVerification {
+enum GrowthVerification: ProofSuite {
+    static let suiteName = "Growth & Capacity Formal Verification"
+    static let cases: [ProofCase] = [
+        ("Prove List doubling strictly grows capacity without 64-bit overflow", verifyDoublingStrictlyGrows),
+        ("Prove FixedList append preserves count in [0, MaxCapacity]", verifyFixedAppendPreservesBounds),
+        (
+            "Prove FixedList tryAppend preserves count in [0, MaxCapacity] on both branches",
+            verifyFixedTryAppendPreservesBounds
+        ),
+        ("Prove FixedList popLast and removeAll preserve count in [0, MaxCapacity]", verifyFixedRemovalPreservesBounds),
+    ]
 
-    @Test("Prove List doubling strictly grows capacity without 64-bit overflow")
-    func verifyDoublingStrictlyGrows() {
+    // Prove List doubling strictly grows capacity without 64-bit overflow
+    static func verifyDoublingStrictlyGrows() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -36,15 +44,12 @@ struct GrowthVerification {
         // Theorem: doubled > cap (no wraparound, strict monotonic growth).
         solver.push()
         solver.assert(!doubled.ugt(cap))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found capacity where doubling does not strictly grow"
-        )
+        verify(solver.check() == .unsatisfiable, "Found capacity where doubling does not strictly grow")
         solver.pop()
     }
 
-    @Test("Prove FixedList append preserves count in [0, MaxCapacity]")
-    func verifyFixedAppendPreservesBounds() {
+    // Prove FixedList append preserves count in [0, MaxCapacity]
+    static func verifyFixedAppendPreservesBounds() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -62,15 +67,12 @@ struct GrowthVerification {
         solver.assert(count.ult(max))
         let grown = count + context.makeBitVector64Val(1)
         solver.assert(!(grown.uge(zero) && grown.ule(max)))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found append transitioning count outside [0, MaxCapacity]"
-        )
+        verify(solver.check() == .unsatisfiable, "Found append transitioning count outside [0, MaxCapacity]")
         solver.pop()
     }
 
-    @Test("Prove FixedList tryAppend preserves count in [0, MaxCapacity] on both branches")
-    func verifyFixedTryAppendPreservesBounds() {
+    // Prove FixedList tryAppend preserves count in [0, MaxCapacity] on both branches
+    static func verifyFixedTryAppendPreservesBounds() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -88,10 +90,7 @@ struct GrowthVerification {
         solver.push()
         solver.assert(count.ult(max))
         solver.assert(!((count + one).uge(zero) && (count + one).ule(max)))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found tryAppend success transitioning count outside [0, MaxCapacity]"
-        )
+        verify(solver.check() == .unsatisfiable, "Found tryAppend success transitioning count outside [0, MaxCapacity]")
         solver.pop()
 
         // Rejection branch: count >= max (with count <= max, so count == max),
@@ -99,15 +98,12 @@ struct GrowthVerification {
         solver.push()
         solver.assert(!(count.ult(max)))
         solver.assert(!(count.uge(zero) && count.ule(max)))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found tryAppend rejection leaving count outside [0, MaxCapacity]"
-        )
+        verify(solver.check() == .unsatisfiable, "Found tryAppend rejection leaving count outside [0, MaxCapacity]")
         solver.pop()
     }
 
-    @Test("Prove FixedList popLast and removeAll preserve count in [0, MaxCapacity]")
-    func verifyFixedRemovalPreservesBounds() {
+    // Prove FixedList popLast and removeAll preserve count in [0, MaxCapacity]
+    static func verifyFixedRemovalPreservesBounds() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -125,19 +121,13 @@ struct GrowthVerification {
         solver.push()
         solver.assert(count.ugt(zero))
         solver.assert(!((count - one).uge(zero) && (count - one).ule(max)))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found popLast transitioning count outside [0, MaxCapacity]"
-        )
+        verify(solver.check() == .unsatisfiable, "Found popLast transitioning count outside [0, MaxCapacity]")
         solver.pop()
 
         // removeAll yields exactly 0, always in range for any max >= 0.
         solver.push()
         solver.assert(!(zero.uge(zero) && zero.ule(max)))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found removeAll leaving count outside [0, MaxCapacity]"
-        )
+        verify(solver.check() == .unsatisfiable, "Found removeAll leaving count outside [0, MaxCapacity]")
         solver.pop()
     }
 }

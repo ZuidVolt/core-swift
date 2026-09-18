@@ -1,15 +1,21 @@
 import CZ3
 import SwiftZ3
-import Testing
 
 @testable import Core
-@testable import CoreCxx
 
-@Suite("SwissTable & SIMD Hash Verification")
-struct HashVerification {
+enum HashVerification: ProofSuite {
+    static let suiteName = "SwissTable & SIMD Hash Verification"
+    static let cases: [ProofCase] = [
+        ("Prove H2 tag is disjoint from Empty, Sentinel, and Deleted control bytes", verifyH2TagDisjointness),
+        ("Prove power-of-two bitwise capacity masking equals modulo", verifyBitwiseCapacityMasking),
+        (
+            "Prove triangular probe sequence generates full permutation for 16-group table",
+            verifyTriangularProbingPermutation
+        ),
+    ]
 
-    @Test("Prove H2 tag is disjoint from Empty, Sentinel, and Deleted control bytes")
-    func verifyH2TagDisjointness() {
+    // Prove H2 tag is disjoint from Empty, Sentinel, and Deleted control bytes
+    static func verifyH2TagDisjointness() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -27,30 +33,30 @@ struct HashVerification {
         // Theorem 1: H2 is always <= 127
         solver.push()
         solver.assert(!h2.ule(maxH2))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where H2 > 127")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where H2 > 127")
         solver.pop()
 
         // Theorem 2: H2 can never equal CTRL_EMPTY (0x80)
         solver.push()
         solver.assert(h2 == ctrlEmpty)
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where H2 == CTRL_EMPTY")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where H2 == CTRL_EMPTY")
         solver.pop()
 
         // Theorem 3: H2 can never equal CTRL_SENTINEL (0xFE)
         solver.push()
         solver.assert(h2 == ctrlSentinel)
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where H2 == CTRL_SENTINEL")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where H2 == CTRL_SENTINEL")
         solver.pop()
 
         // Theorem 4: H2 can never equal CTRL_DELETED (0xFF)
         solver.push()
         solver.assert(h2 == ctrlDeleted)
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where H2 == CTRL_DELETED")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where H2 == CTRL_DELETED")
         solver.pop()
     }
 
-    @Test("Prove power-of-two bitwise capacity masking equals modulo")
-    func verifyBitwiseCapacityMasking() {
+    // Prove power-of-two bitwise capacity masking equals modulo
+    static func verifyBitwiseCapacityMasking() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -72,11 +78,11 @@ struct HashVerification {
 
         // Theorem: val & (capacity - 1) == val % capacity for all power-of-two capacities
         solver.assert(bitwiseResult != moduloResult)
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where bitwise mask != modulo")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where bitwise mask != modulo")
     }
 
-    @Test("Prove triangular probe sequence generates full permutation for 16-group table")
-    func verifyTriangularProbingPermutation() {
+    // Prove triangular probe sequence generates full permutation for 16-group table
+    static func verifyTriangularProbingPermutation() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -101,10 +107,9 @@ struct HashVerification {
             for j in (i + 1)..<16 {
                 solver.push()
                 solver.assert(positions[i] == positions[j])
-                #expect(
+                verify(
                     solver.check() == .unsatisfiable,
-                    "Found collision in triangular probing between step \(i) and step \(j)"
-                )
+                    "Found collision in triangular probing between step \(i) and step \(j)")
                 solver.pop()
             }
         }

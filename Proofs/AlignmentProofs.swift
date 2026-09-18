@@ -1,14 +1,15 @@
 import SwiftZ3
-import Testing
 
 @testable import Core
-@testable import CoreCxx
 
-@Suite("SMT Formal Verification")
-struct AlignmentVerification {
+enum AlignmentVerification: ProofSuite {
+    static let suiteName = "SMT Formal Verification"
+    static let cases: [ProofCase] = [
+        ("Prove branchless alignment theorems using Z3 64-bit BitVectors", verifyAlignmentMath)
+    ]
 
-    @Test("Prove branchless alignment theorems using Z3 64-bit BitVectors")
-    func verifyAlignmentMath() {
+    // Prove branchless alignment theorems using Z3 64-bit BitVectors
+    static func verifyAlignmentMath() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -39,21 +40,21 @@ struct AlignmentVerification {
         // To prove P, assert !P and verify UNSAT (no counterexample exists)
         solver.push()
         solver.assert(!aligned.uge(addr))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where aligned < addr")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where aligned < addr")
         solver.pop()
 
         // Theorem 2: Are the lowest k bits of aligned always zero (aligned is multiple of align)?
         solver.push()
         let lowBits = aligned & mask
         solver.assert(!(lowBits == zero))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where aligned is not a multiple of align")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where aligned is not a multiple of align")
         solver.pop()
 
         // Theorem 3: Is minimal padding strictly less than alignment?
         solver.push()
         let padding = aligned - addr
         solver.assert(!padding.ult(align))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where padding >= align")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where padding >= align")
         solver.pop()
 
         // Theorem 4: Equivalence to CoreCxx CRArena padding formula:
@@ -62,19 +63,22 @@ struct AlignmentVerification {
         let cxxAligned = addr + cxxPadding
         solver.push()
         solver.assert(!(cxxAligned == aligned))
-        #expect(
+        verify(
             solver.check() == .unsatisfiable,
-            "Found counterexample where CoreCxx padding does not match bit-mask alignment"
-        )
+            "Found counterexample where CoreCxx padding does not match bit-mask alignment")
         solver.pop()
     }
 }
 
-@Suite("SMT SAT Reachability & Boundary Proofs")
-struct AlignmentSATVerification {
+enum AlignmentSATVerification: ProofSuite {
+    static let suiteName = "SMT SAT Reachability & Boundary Proofs"
+    static let cases: [ProofCase] = [
+        ("Prove 64-bit overflow boundary condition is satisfiable", testOverflowBoundarySAT),
+        ("Prove non-power-of-two alignment failure is satisfiable", testNonPowerOfTwoFailureSAT),
+    ]
 
-    @Test("Prove 64-bit overflow boundary condition is satisfiable")
-    func testOverflowBoundarySAT() {
+    // Prove 64-bit overflow boundary condition is satisfiable
+    static func testOverflowBoundarySAT() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -96,12 +100,12 @@ struct AlignmentSATVerification {
         solver.assert(overflow)
 
         let status = solver.check()
-        #expect(status == .satisfiable, "Address overflow boundary must be satisfiable near 2^64")
-        #expect(solver.getModel() != nil, "Expected satisfying model for 64-bit overflow boundary")
+        verify(status == .satisfiable, "Address overflow boundary must be satisfiable near 2^64")
+        verify(solver.getModel() != nil, "Expected satisfying model for 64-bit overflow boundary")
     }
 
-    @Test("Prove non-power-of-two alignment failure is satisfiable")
-    func testNonPowerOfTwoFailureSAT() {
+    // Prove non-power-of-two alignment failure is satisfiable
+    static func testNonPowerOfTwoFailureSAT() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -129,10 +133,7 @@ struct AlignmentSATVerification {
         solver.assert(notAligned)
 
         let status = solver.check()
-        #expect(
-            status == .satisfiable,
-            "Must be satisfiable: proves naive bitmasking fails for non-power-of-two values"
-        )
-        #expect(solver.getModel() != nil, "Expected counterexample model for non-power-of-two alignment")
+        verify(status == .satisfiable, "Must be satisfiable: proves naive bitmasking fails for non-power-of-two values")
+        verify(solver.getModel() != nil, "Expected counterexample model for non-power-of-two alignment")
     }
 }

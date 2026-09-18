@@ -68,7 +68,6 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/x-sheep/swift-property-based.git", from: "2.0.0"),
-        .package(url: "https://github.com/LuizZak/swift-z3.git", branch: "master"),
         .package(url: "https://github.com/swiftlang/swift-subprocess.git", from: "1.0.0"),
     ],
     targets: [
@@ -90,16 +89,6 @@ let package = Package(
                 .product(name: "PropertyBased", package: "swift-property-based"),
             ],
             path: "Tests",
-            swiftSettings: testSettings
-        ),
-        .testTarget(
-            name: "Proofs",
-            dependencies: [
-                "Core",
-                "CoreCxx",
-                .product(name: "SwiftZ3", package: "swift-z3"),
-            ],
-            path: "Proofs",
             swiftSettings: testSettings
         ),
         .executableTarget(
