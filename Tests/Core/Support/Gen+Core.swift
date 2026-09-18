@@ -1012,7 +1012,9 @@ extension Gen where Value == SplitStreamOp {
 }
 
 extension Gen where Value == [SplitStreamOp] {
-    static func splitOps(count: ClosedRange<Int> = 1...15, maxPayloadSize: Int = 128) -> Generator<[SplitStreamOp], Shrink.None<[SplitStreamOp]>> {
+    static func splitOps(count: ClosedRange<Int> = 1...15, maxPayloadSize: Int = 128) -> Generator<
+        [SplitStreamOp], Shrink.None<[SplitStreamOp]>
+    > {
         Generator { rng in
             let n = Int.random(in: count, using: &rng)
             let opGen = Gen<SplitStreamOp>.splitOp(maxPayloadSize: maxPayloadSize)

@@ -24,7 +24,7 @@ public typealias WallNowHook = @convention(c) () -> Int64
 /// - Tests install a virtual clock via `Clock.withBackend`, which restores the
 ///   previous backend on scope exit (deterministic simulation for free:
 ///   virtual time advances only when the test says so).
-public struct ClockBackend: Copyable {
+public struct ClockBackend: Copyable, @unchecked Sendable {
     public var nowNanos: MonotonicNowHook
     public var sleepNanos: SleepNanosHook
     public var wallNanos: WallNowHook
@@ -99,23 +99,47 @@ public struct ClockBackend: Copyable {
 /// is installed at startup; swap only under serialized test scopes via
 /// `withBackend`. No locks anywhere on this path.
 public enum Clock {
+    #if !Embedded
+        /// Task-local scoped clock backend for concurrency isolation.
+        @TaskLocal
+        public static var localBackend: ClockBackend?
+    #endif
+
     #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
-        /// Active backend. Defaults to the host vDSO/clock path (~17ns/read).
-        public static nonisolated(unsafe) var backend = ClockBackend(
+        /// Default process-wide host clock backend.
+        public static nonisolated(unsafe) var defaultBackend = ClockBackend(
             nowNanos: hostMonotonicNanos,
             sleepNanos: hostSleepNanos,
             wallNanos: hostWallNanos,
             minimumResolution: hostClockResolution()
         )
     #else
-        /// Active backend. Starts unconfigured — install a hardware-timer
-        /// hook during device boot before any timing call can fire.
-        public static nonisolated(unsafe) var backend = ClockBackend(
+        /// Default process-wide clock backend. Starts unconfigured on embedded firmware.
+        public static nonisolated(unsafe) var defaultBackend = ClockBackend(
             nowNanos: unconfiguredMonotonicNanos,
             sleepNanos: unconfiguredSleepNanos,
             wallNanos: unconfiguredWallNanos
         )
     #endif
+
+    /// The active clock backend.
+    ///
+    /// When executing within a `withBackend` scope, returns the scoped Task-local
+    /// backend. Otherwise, returns the process-wide `defaultBackend`.
+    @inlinable
+    public static var backend: ClockBackend {
+        get {
+            #if !Embedded
+                if let local = localBackend {
+                    return local
+                }
+            #endif
+            return defaultBackend
+        }
+        set {
+            defaultBackend = newValue
+        }
+    }
 
     /// The minimum non-zero resolution between two `now()` calls, as reported
     /// by the backend (kernel `clock_getres` on hosted). Ticks closer than
@@ -129,10 +153,16 @@ public enum Clock {
     /// backend on exit. The virtual-time primitive for deterministic tests.
     @inlinable
     public static func withBackend<R>(_ newBackend: ClockBackend, _ body: () throws -> R) rethrows -> R {
-        let previous = Self.backend
-        Self.backend = newBackend
-        defer { Self.backend = previous }
-        return try body()
+        #if !Embedded
+            return try $localBackend.withValue(newBackend) {
+                try body()
+            }
+        #else
+            let previous = defaultBackend
+            defaultBackend = newBackend
+            defer { defaultBackend = previous }
+            return try body()
+        #endif
     }
 
     /// Sleeps at least `duration`. Zero/negative returns immediately (Go/Odin
