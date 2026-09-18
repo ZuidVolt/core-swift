@@ -168,6 +168,8 @@
 
                     guard count > 0 else { continue }
 
+                    precondition(count <= Int32(events.count), "Reactor backend over-reported event count")
+
                     var shouldDrainWake = false
                     for i in 0..<Int(count) {
                         if events[i].token == Self.wakeToken {

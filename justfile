@@ -67,15 +67,24 @@ check-cxx-embedded:
     "$BIN"
 
 test *args:
-    swift test --test-product CoreTests --quiet {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    swift test {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 test-release *args:
-    swift test -c release --test-product CoreTests --quiet {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    swift test -c release -Xswiftc -g {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
-prove *args:
-   swift test --test-product Proofs --quiet {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+test-asan *args:
+    swift test -c release --sanitize=address -Xswiftc -g {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
-test-all: test prove
+test-tsan *args:
+    swift test -c release --sanitize=thread -Xswiftc -g  {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+
+test-ub *args:
+    swift test -c release --sanitize=undefined -Xswiftc -g  {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+
+proofs *args:
+    swift run --package-path Proofs Proofs -- {{ args }}
+
+test-all: test
 
 check: build-debug format lint clang-tidy check-cxx-embedded
 
