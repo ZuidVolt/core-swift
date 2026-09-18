@@ -74,7 +74,9 @@ public enum IO {
                 throw .ioFailure
             }
 
-            totalCopied += n
+            let (advanced, overflow) = totalCopied.addingReportingOverflow(n)
+            guard !overflow else { throw Self.Error.ioFailure }
+            totalCopied = advanced
         }
 
         return totalCopied

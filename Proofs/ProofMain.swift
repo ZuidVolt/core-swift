@@ -153,6 +153,13 @@ struct ProofsMain {
             AlignmentSATVerification.self,
             GenerationalVerification.self,
             GrowthVerification.self,
+            LineSequenceVerification.self,
+            BufferedReaderVerification.self,
+            ReactorMaskVerification.self,
+            IOVerification.self,
+            ErrnoVerification.self,
+            VirtualIOVerification.self,
+            BackendVerification.self,
         ]
         let selected: [(suite: String, proof: ProofCase)] = suites.flatMap { suite in
             suite.cases.filter { matchesFilter(suite.suiteName, $0.name, options.filters) }.map {

@@ -60,7 +60,7 @@ extension IO {
         /// Consumes / discards up to `amt` bytes from the internal buffer.
         @inlinable
         public mutating func consume(_ amt: Int) {
-            cursor = min(cursor + max(0, amt), limit)
+            cursor += min(max(0, amt), limit - cursor)
         }
 
         @usableFromInline
@@ -269,7 +269,9 @@ extension IO {
                             list.append(contentsOf: span)
                         }
                     }
-                    total += available
+                    let (advanced, overflow) = total.addingReportingOverflow(available)
+                    guard !overflow else { throw IO.Error.ioFailure }
+                    total = advanced
                     cursor = limit
                 }
                 let n = try fillBuf()
