@@ -22,6 +22,21 @@
         public private(set) var uart0TxBuffer: [UInt8]
         public private(set) var uartRxOverrun: Bool
 
+        // GPIO simulation state
+        public internal(set) var pinLevels: [UInt32: Bool]
+        public internal(set) var pinOutputs: [UInt32: Bool]
+
+        // SIO FIFO simulation state (8-entry FIFO)
+        public internal(set) var sioRxQueue: [UInt32]
+        public internal(set) var sioTxQueue: [UInt32]
+        public var sioLoopback: Bool
+
+        // Watchdog simulation state
+        public internal(set) var watchdogTimeoutMicros: UInt32?
+        public internal(set) var watchdogFed: Bool
+        public internal(set) var watchdogCausedReboot: Bool
+        public internal(set) var watchdogBootReason: UInt32
+
         /// Capacity of the PL011 UART receive FIFO.
         public static let fifoCapacity: Int = PicoIO.fifoDepth
 
@@ -30,6 +45,15 @@
             self.uart0RxBuffer = []
             self.uart0TxBuffer = []
             self.uartRxOverrun = false
+            self.pinLevels = [:]
+            self.pinOutputs = [:]
+            self.sioRxQueue = []
+            self.sioTxQueue = []
+            self.sioLoopback = false
+            self.watchdogTimeoutMicros = nil
+            self.watchdogFed = false
+            self.watchdogCausedReboot = false
+            self.watchdogBootReason = 0
         }
 
         /// The current virtual monotonic time in nanoseconds.
@@ -88,6 +112,95 @@
         /// Inspects bytes written to UART0 as a UTF-8 string without clearing.
         public func peekUartOutputString() -> String {
             String(decoding: peekUartOutput(), as: UTF8.self)
+        }
+
+        // MARK: - GPIO Simulation
+
+        public static func setPinDirection(_ pin: UInt32, isOutput: Bool) {
+            activePlatform?.pinOutputs[pin] = isOutput
+        }
+
+        public static func setPinLevel(_ pin: UInt32, high: Bool) {
+            activePlatform?.pinLevels[pin] = high
+        }
+
+        public static func getPinLevel(_ pin: UInt32) -> Bool {
+            activePlatform?.pinLevels[pin] ?? false
+        }
+
+        public static func togglePin(_ pin: UInt32) {
+            guard let platform = activePlatform else { return }
+            let current = platform.pinLevels[pin] ?? false
+            platform.pinLevels[pin] = !current
+        }
+
+        // MARK: - SIO FIFO Simulation
+
+        public static var isSIOReadReady: Bool {
+            !(activePlatform?.sioRxQueue.isEmpty ?? true)
+        }
+
+        public static var isSIOWriteReady: Bool {
+            guard let platform = activePlatform else { return false }
+            if platform.sioLoopback {
+                return platform.sioRxQueue.count < 8
+            }
+            return platform.sioTxQueue.count < 8
+        }
+
+        public static func pushSIO(_ value: UInt32) {
+            guard let platform = activePlatform else { return }
+            platform.sioTxQueue.append(value)
+            if platform.sioLoopback, platform.sioRxQueue.count < 8 {
+                platform.sioRxQueue.append(value)
+            }
+        }
+
+        public static func popSIO() -> UInt32? {
+            guard let platform = activePlatform, !platform.sioRxQueue.isEmpty else { return nil }
+            return platform.sioRxQueue.removeFirst()
+        }
+
+        /// Injects a 32-bit value into the simulated SIO receive queue from an external core.
+        public func injectSIOInput(_ value: UInt32) {
+            if sioRxQueue.count < 8 {
+                sioRxQueue.append(value)
+            }
+        }
+
+        /// Drains values sent out by the local core into the simulated SIO transmit queue.
+        public func drainSIOOutput() -> [UInt32] {
+            let out = sioTxQueue
+            sioTxQueue.removeAll(keepingCapacity: true)
+            return out
+        }
+
+        // MARK: - Watchdog Simulation
+
+        public static func startWatchdog(timeoutMicros: UInt32) {
+            activePlatform?.watchdogTimeoutMicros = timeoutMicros
+            activePlatform?.watchdogFed = true
+        }
+
+        public static func feedWatchdog() {
+            activePlatform?.watchdogFed = true
+        }
+
+        public func resetWatchdogFed() {
+            watchdogFed = false
+        }
+
+        public static func triggerWatchdogReboot(reason: UInt32) {
+            activePlatform?.watchdogCausedReboot = true
+            activePlatform?.watchdogBootReason = reason
+        }
+
+        public static var watchdogCausedReboot: Bool {
+            activePlatform?.watchdogCausedReboot ?? false
+        }
+
+        public static var watchdogBootReason: UInt32 {
+            activePlatform?.watchdogBootReason ?? 0
         }
 
         /// Internal virtual read handler invoked by the I/O backend.

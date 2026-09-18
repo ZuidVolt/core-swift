@@ -123,10 +123,16 @@ public struct PicoPeripherals: ~Copyable {
 
     public var uart0: UART0
     public var uart1: UART1
+    public var pins: Pins
+    public var sio: SIOFifo
+    public var watchdog: Watchdog
 
     private init() {
         self.uart0 = UART0()
         self.uart1 = UART1()
+        self.pins = Pins()
+        self.sio = SIOFifo()
+        self.watchdog = Watchdog()
     }
 
     /// Acquires exclusive ownership of the hardware peripherals.
