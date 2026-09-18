@@ -979,6 +979,7 @@
                 clientSock.isNonBlocking = true
             }
             if let addr, let addrlen {
+                precondition(clientSock.peerAddress.count <= Int(UInt32.max))
                 let copyCount = min(Int(addrlen.pointee), clientSock.peerAddress.count)
                 if copyCount > 0 {
                     clientSock.peerAddress.withUnsafeBytes { raw in

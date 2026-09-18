@@ -598,7 +598,12 @@ extension FS {
                         if n == 0 { return }
                         let span = Span(_unsafeElements: UnsafeBufferPointer(start: chunkBuf.baseAddress, count: n))
                         list.append(contentsOf: span)
-                        total += n
+                        let (advanced, overflow) = total.addingReportingOverflow(n)
+                        guard !overflow else {
+                            loopResult = .failure(.ioFailure)
+                            return
+                        }
+                        total = advanced
                     case .failure(let err):
                         loopResult = .failure(err)
                         return
