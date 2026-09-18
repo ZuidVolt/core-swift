@@ -99,9 +99,15 @@ public enum CorePico {
         #endif
     }
 
-    /// Complete device bring-up: installs both hardware timer clock and UART0 standard I/O.
+    /// Configures `Core.Panic.handler` to report crash diagnostics over raw UART0 and pulse GPIO 25.
+    public static func installPanicHandler() {
+        PicoPanic.install()
+    }
+
+    /// Complete device bring-up: installs hardware timer clock, UART0 standard I/O, and panic handler.
     public static func install() {
         installClock()
         installStandardIO()
+        installPanicHandler()
     }
 }
