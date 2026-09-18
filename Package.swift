@@ -64,7 +64,11 @@ let package = Package(
         .library(
             name: "Core",
             targets: ["Core"]
-        )
+        ),
+        .library(
+            name: "CorePico",
+            targets: ["CorePico"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/x-sheep/swift-property-based.git", from: "2.0.0"),
@@ -82,13 +86,28 @@ let package = Package(
             dependencies: ["CoreCxx"],
             swiftSettings: coreSettings
         ),
+        .target(
+            name: "CorePico",
+            dependencies: ["Core"],
+            swiftSettings: coreSettings
+        ),
         .testTarget(
             name: "CoreTests",
             dependencies: [
                 "Core",
                 .product(name: "PropertyBased", package: "swift-property-based"),
             ],
-            path: "Tests",
+            path: "Tests/Core",
+            swiftSettings: testSettings
+        ),
+        .testTarget(
+            name: "CorePicoTests",
+            dependencies: [
+                "CorePico",
+                "Core",
+                .product(name: "PropertyBased", package: "swift-property-based"),
+            ],
+            path: "Tests/CorePico",
             swiftSettings: testSettings
         ),
         .executableTarget(
