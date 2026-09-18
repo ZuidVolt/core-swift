@@ -40,6 +40,15 @@
         /// Capacity of the PL011 UART receive FIFO.
         public static let fifoCapacity: Int = PicoIO.fifoDepth
 
+        public struct PanicEvent: Sendable, Equatable {
+            public let message: String?
+            public let file: String?
+            public let line: UInt32
+        }
+
+        public internal(set) var lastPanic: PanicEvent?
+        public internal(set) var virtualPendSVCount: Int
+
         public init(initialMicros: UInt64 = 0) {
             self.currentMicros = initialMicros
             self.uart0RxBuffer = []
@@ -54,6 +63,8 @@
             self.watchdogFed = false
             self.watchdogCausedReboot = false
             self.watchdogBootReason = 0
+            self.lastPanic = nil
+            self.virtualPendSVCount = 0
         }
 
         /// The current virtual monotonic time in nanoseconds.
@@ -201,6 +212,24 @@
 
         public static var watchdogBootReason: UInt32 {
             activePlatform?.watchdogBootReason ?? 0
+        }
+
+        // MARK: - Panic Simulation
+
+        public static func recordPanic(
+            message: UnsafePointer<CChar>?,
+            file: UnsafePointer<CChar>?,
+            line: UInt32
+        ) {
+            let msgStr = message.map { String(cString: $0) }
+            let fileStr = file.map { String(cString: $0) }
+            activePlatform?.lastPanic = PanicEvent(message: msgStr, file: fileStr, line: line)
+        }
+
+        // MARK: - Interrupt & PendSV Simulation
+
+        public static func triggerVirtualPendSV() {
+            activePlatform?.virtualPendSVCount += 1
         }
 
         /// Internal virtual read handler invoked by the I/O backend.
