@@ -75,8 +75,8 @@ struct PanicHookTests {
     func testStaticOverloadsByteIdentical() {
         let (records, _) = withRecorder {
             let dynamic: String = "same-text"
-            runtimeAssert(false, dynamic) // String path: formats via interpolation
-            runtimeAssert(false, "same-text") // Static path: stack assembly, zero heap
+            runtimeAssert(false, dynamic)  // String path: formats via interpolation
+            runtimeAssert(false, "same-text")  // Static path: stack assembly, zero heap
             runtimePrecondition(false, "same-pre")
             runtimePostcondition(positive: false, negative: true, "same-tiger")
         }
@@ -91,7 +91,8 @@ struct PanicHookTests {
     }
 
     @Test("passing checks record nothing and cost one branch")
-    func testPassingChecksSilent() {        let (records, value) = withRecorder {
+    func testPassingChecksSilent() {
+        let (records, value) = withRecorder {
             runtimePrecondition(true, "never")
             runtimePostcondition(positive: true, negative: true, "never")
             runtimeAssert(1 == 1, "never")

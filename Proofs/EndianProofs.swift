@@ -1,6 +1,5 @@
 import CZ3
 import SwiftZ3
-import Testing
 
 @testable import Core
 
@@ -11,11 +10,17 @@ import Testing
 // byte order silently corrupts every wire format built on top — these proofs
 // pin decode(encode(x)) == x bit-exactly for all inputs, both endiannesses.
 
-@Suite("Endianness Roundtrip Formal Verification")
-struct EndianVerification {
+enum EndianVerification: ProofSuite {
+    static let suiteName = "Endianness Roundtrip Formal Verification"
+    static let cases: [ProofCase] = [
+        ("Prove UInt32 little-endian decode(encode(x)) == x for all x", verifyLE32Roundtrip),
+        ("Prove UInt32 big-endian decode(encode(x)) == x for all x", verifyBE32Roundtrip),
+        ("Prove UInt16 little-endian decode(encode(x)) == x for all x", verifyLE16Roundtrip),
+        ("Prove UInt64 little-endian decode(encode(x)) == x for all x", verifyLE64Roundtrip),
+    ]
 
-    @Test("Prove UInt32 little-endian decode(encode(x)) == x for all x")
-    func verifyLE32Roundtrip() {
+    // Prove UInt32 little-endian decode(encode(x)) == x for all x
+    static func verifyLE32Roundtrip() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -41,15 +46,12 @@ struct EndianVerification {
 
         solver.push()
         solver.assert(!(y == x))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found UInt32 whose LE roundtrip differs from the input"
-        )
+        verify(solver.check() == .unsatisfiable, "Found UInt32 whose LE roundtrip differs from the input")
         solver.pop()
     }
 
-    @Test("Prove UInt32 big-endian decode(encode(x)) == x for all x")
-    func verifyBE32Roundtrip() {
+    // Prove UInt32 big-endian decode(encode(x)) == x for all x
+    static func verifyBE32Roundtrip() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -74,15 +76,12 @@ struct EndianVerification {
 
         solver.push()
         solver.assert(!(y == x))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found UInt32 whose BE roundtrip differs from the input"
-        )
+        verify(solver.check() == .unsatisfiable, "Found UInt32 whose BE roundtrip differs from the input")
         solver.pop()
     }
 
-    @Test("Prove UInt16 little-endian decode(encode(x)) == x for all x")
-    func verifyLE16Roundtrip() {
+    // Prove UInt16 little-endian decode(encode(x)) == x for all x
+    static func verifyLE16Roundtrip() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -100,15 +99,12 @@ struct EndianVerification {
 
         solver.push()
         solver.assert(!(y == x))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found UInt16 whose LE roundtrip differs from the input"
-        )
+        verify(solver.check() == .unsatisfiable, "Found UInt16 whose LE roundtrip differs from the input")
         solver.pop()
     }
 
-    @Test("Prove UInt64 little-endian decode(encode(x)) == x for all x")
-    func verifyLE64Roundtrip() {
+    // Prove UInt64 little-endian decode(encode(x)) == x for all x
+    static func verifyLE64Roundtrip() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -139,10 +135,7 @@ struct EndianVerification {
 
         solver.push()
         solver.assert(!(y == x))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found UInt64 whose LE roundtrip differs from the input"
-        )
+        verify(solver.check() == .unsatisfiable, "Found UInt64 whose LE roundtrip differs from the input")
         solver.pop()
     }
 }

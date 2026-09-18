@@ -1,14 +1,17 @@
 import CZ3
 import SwiftZ3
-import Testing
 
 @testable import Core
 
-@Suite("InlineString & Formatter Formal Verification")
-struct InlineStringVerification {
+enum InlineStringVerification: ProofSuite {
+    static let suiteName = "InlineString & Formatter Formal Verification"
+    static let cases: [ProofCase] = [
+        ("Prove InlineString capacity and null-terminator memory bounds using Z3", verifyInlineStringCapacityBounds),
+        ("Prove safe two's-complement negation for Int64.min without overflow trap", verifyTwosComplementNegation),
+    ]
 
-    @Test("Prove InlineString capacity and null-terminator memory bounds using Z3")
-    func verifyInlineStringCapacityBounds() {
+    // Prove InlineString capacity and null-terminator memory bounds using Z3
+    static func verifyInlineStringCapacityBounds() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -41,19 +44,19 @@ struct InlineStringVerification {
         // To verify P, assert !P and expect UNSAT
         solver.push()
         solver.assert(!newCount.ult(cap))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where newCount >= physical capacity")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where newCount >= physical capacity")
         solver.pop()
 
         // Theorem 2: Null terminator written at index newCount is always strictly inside physical storage
         solver.push()
         let nullTermIndex = newCount
         solver.assert(!nullTermIndex.ult(cap))
-        #expect(solver.check() == .unsatisfiable, "Found counterexample where null terminator is written out of bounds")
+        verify(solver.check() == .unsatisfiable, "Found counterexample where null terminator is written out of bounds")
         solver.pop()
     }
 
-    @Test("Prove safe two's-complement negation for Int64.min without overflow trap")
-    func verifyTwosComplementNegation() {
+    // Prove safe two's-complement negation for Int64.min without overflow trap
+    static func verifyTwosComplementNegation() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -73,14 +76,14 @@ struct InlineStringVerification {
         // Theorem 1: For any negative 64-bit integer, negX interpreted as unsigned is strictly non-zero
         solver.push()
         solver.assert(negX == zero)
-        #expect(solver.check() == .unsatisfiable, "Found negative x whose two's complement negation is zero")
+        verify(solver.check() == .unsatisfiable, "Found negative x whose two's complement negation is zero")
         solver.pop()
 
         // Theorem 2: For x = Int64.min (0x8000_0000_0000_0000), negX is exactly 0x8000_0000_0000_0000
         solver.push()
         solver.assert(x == msbMask)
         solver.assert(!(negX == msbMask))
-        #expect(solver.check() == .unsatisfiable, "Two's complement negation of Int64.min failed to yield 2^63")
+        verify(solver.check() == .unsatisfiable, "Two's complement negation of Int64.min failed to yield 2^63")
         solver.pop()
     }
 }

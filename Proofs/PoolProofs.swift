@@ -1,14 +1,20 @@
 import CZ3
 import SwiftZ3
-import Testing
 
 @testable import Core
 
-@Suite("Pool Allocator Formal Verification")
-struct PoolVerification {
+enum PoolVerification: ProofSuite {
+    static let suiteName = "Pool Allocator Formal Verification"
+    static let cases: [ProofCase] = [
+        (
+            "Prove that distinct pool blocks are strictly pairwise disjoint (no memory overlap)",
+            verifyPoolDisjointness
+        ),
+        ("Prove that all pool blocks preserve hardware alignment invariants", verifyPoolAlignmentPreservation),
+    ]
 
-    @Test("Prove that distinct pool blocks are strictly pairwise disjoint (no memory overlap)")
-    func verifyPoolDisjointness() {
+    // Prove that distinct pool blocks are strictly pairwise disjoint (no memory overlap)
+    static func verifyPoolDisjointness() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -33,10 +39,7 @@ struct PoolVerification {
         // Theorem 1: Consecutive blocks abut with exact equality (end_i == start_{i+1})
         solver.push()
         solver.assert(!(endI == startNext))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found counterexample where adjacent blocks do not abut exactly"
-        )
+        verify(solver.check() == .unsatisfiable, "Found counterexample where adjacent blocks do not abut exactly")
         solver.pop()
 
         // Theorem 2: For any non-adjacent block j at stride offset >= blockSize, end_i <= start_j
@@ -48,15 +51,13 @@ struct PoolVerification {
         // Assert !P: startJ < endI, expect UNSAT
         solver.push()
         solver.assert(startJ.ult(endI))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found counterexample where pool blocks overlap with stride >= blockSize"
-        )
+        verify(
+            solver.check() == .unsatisfiable, "Found counterexample where pool blocks overlap with stride >= blockSize")
         solver.pop()
     }
 
-    @Test("Prove that all pool blocks preserve hardware alignment invariants")
-    func verifyPoolAlignmentPreservation() {
+    // Prove that all pool blocks preserve hardware alignment invariants
+    static func verifyPoolAlignmentPreservation() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -94,10 +95,7 @@ struct PoolVerification {
         // To verify P, assert !P and expect UNSAT
         solver.push()
         solver.assert(!((blockAddr & mask) == zero))
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found counterexample where block address is not aligned"
-        )
+        verify(solver.check() == .unsatisfiable, "Found counterexample where block address is not aligned")
         solver.pop()
     }
 }

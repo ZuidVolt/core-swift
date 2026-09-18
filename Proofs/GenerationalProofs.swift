@@ -1,6 +1,5 @@
 import CZ3
 import SwiftZ3
-import Testing
 
 @testable import Core
 
@@ -19,11 +18,19 @@ import Testing
 // alias live data. Case-splits below avoid ite by analyzing the wraparound
 // branch (bumped == 0, i.e. gen == 0xFFFF_FFFF) separately from the common path.
 
-@Suite("Generational ABA Formal Verification")
-struct GenerationalVerification {
+enum GenerationalVerification: ProofSuite {
+    static let suiteName = "Generational ABA Formal Verification"
+    static let cases: [ProofCase] = [
+        (
+            "Prove the generation successor has no fixed point (stale keys always die)",
+            verifySuccessorHasNoFixedPoint
+        ),
+        ("Prove the successor never yields generation zero", verifySuccessorNeverZero),
+        ("Prove stale keys are rejected after remove + slot reuse", verifyStaleKeyRejection),
+    ]
 
-    @Test("Prove the generation successor has no fixed point (stale keys always die)")
-    func verifySuccessorHasNoFixedPoint() {
+    // Prove the generation successor has no fixed point (stale keys always die)
+    static func verifySuccessorHasNoFixedPoint() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -39,10 +46,7 @@ struct GenerationalVerification {
         solver.push()
         solver.assert(bumped == zero)
         solver.assert(one == gen)
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found generation where wraparound successor equals its input"
-        )
+        verify(solver.check() == .unsatisfiable, "Found generation where wraparound successor equals its input")
         solver.pop()
 
         // Case B: common path (bumped != 0, successor yields bumped).
@@ -50,15 +54,12 @@ struct GenerationalVerification {
         solver.push()
         solver.assert(!(bumped == zero))
         solver.assert(bumped == gen)
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found generation where successor equals its input"
-        )
+        verify(solver.check() == .unsatisfiable, "Found generation where successor equals its input")
         solver.pop()
     }
 
-    @Test("Prove the successor never yields generation zero")
-    func verifySuccessorNeverZero() {
+    // Prove the successor never yields generation zero
+    static func verifySuccessorNeverZero() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -73,25 +74,19 @@ struct GenerationalVerification {
         solver.push()
         solver.assert(bumped == zero)
         solver.assert(one == zero)
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Wraparound successor branch yields zero"
-        )
+        verify(solver.check() == .unsatisfiable, "Wraparound successor branch yields zero")
         solver.pop()
 
         // Case B: common path yields bumped under the assumption bumped != 0.
         solver.push()
         solver.assert(!(bumped == zero))
         solver.assert(bumped == zero)
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Common-path successor yields zero"
-        )
+        verify(solver.check() == .unsatisfiable, "Common-path successor yields zero")
         solver.pop()
     }
 
-    @Test("Prove stale keys are rejected after remove + slot reuse")
-    func verifyStaleKeyRejection() {
+    // Prove stale keys are rejected after remove + slot reuse
+    static func verifyStaleKeyRejection() {
         let config = Z3Config()
         let context = Z3Context(configuration: config)
 
@@ -121,10 +116,8 @@ struct GenerationalVerification {
         solver.assert(bumped == zero)
         let newGenA = one
         solver.assert(keyIndex == newSlotIndex && keyGen == newGenA)
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found stale key matching a recycled slot after generational wraparound"
-        )
+        verify(
+            solver.check() == .unsatisfiable, "Found stale key matching a recycled slot after generational wraparound")
         solver.pop()
 
         // Case B: common path (new generation is bumped != 0). Stale match would
@@ -132,10 +125,7 @@ struct GenerationalVerification {
         solver.push()
         solver.assert(!(bumped == zero))
         solver.assert(keyIndex == newSlotIndex && keyGen == bumped)
-        #expect(
-            solver.check() == .unsatisfiable,
-            "Found stale key matching a recycled slot"
-        )
+        verify(solver.check() == .unsatisfiable, "Found stale key matching a recycled slot")
         solver.pop()
     }
 }
