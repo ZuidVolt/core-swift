@@ -159,16 +159,18 @@ extension FixedList: Equatable where Element: Equatable {
 
 // MARK: - Swift Builtin Array Interop
 
-extension FixedList {
-    /// Converts the `BoundedList` into a standard Swift `Array`.
-    @inlinable
-    public func toArray() -> [Element] {
-        storage.toArray()
-    }
+#if !Embedded
+    extension FixedList {
+        /// Converts the `BoundedList` into a standard Swift `Array`.
+        @inlinable
+        public func toArray() -> [Element] {
+            storage.toArray()
+        }
 
-    /// Converts the `BoundedList` into a standard Swift `ContiguousArray`.
-    @inlinable
-    public func toContiguousArray() -> ContiguousArray<Element> {
-        storage.toContiguousArray()
+        /// Converts the `BoundedList` into a standard Swift `ContiguousArray`.
+        @inlinable
+        public func toContiguousArray() -> ContiguousArray<Element> {
+            storage.toContiguousArray()
+        }
     }
-}
+#endif

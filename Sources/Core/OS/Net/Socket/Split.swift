@@ -89,12 +89,6 @@ extension Net {
             self.socket = Net.Socket(raw: rawFd)
         }
 
-        /// Writes bytes asynchronously from a byte span.
-        @inlinable
-        public func write(from buffer: ByteSpan) async throws(IO.Error) -> Int {
-            try await socket.write(from: buffer)
-        }
-
         /// Non-blocking write from a byte span.
         @inlinable
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
@@ -108,6 +102,12 @@ extension Net {
         }
 
         #if !Embedded
+            /// Writes bytes asynchronously from a byte span.
+            @inlinable
+            public func write(from buffer: ByteSpan) async throws(IO.Error) -> Int {
+                try await socket.write(from: buffer)
+            }
+
             /// Writes bytes asynchronously from a byte array.
             @inlinable
             public func write(from array: [UInt8]) async throws(IO.Error) -> Int {
