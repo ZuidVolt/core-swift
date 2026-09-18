@@ -11,33 +11,19 @@ let package = Package(
         .watchOS(.v27),
     ],
     dependencies: [
-        .package(path: ".."),
-        .package(url: "https://github.com/LuizZak/swift-z3.git", branch: "master"),
+        .package(url: "https://github.com/LuizZak/swift-z3.git", branch: "master")
     ],
     targets: [
         .executableTarget(
             name: "Proofs",
             dependencies: [
-                .product(name: "Core", package: "core-swift"),
-                .product(name: "SwiftZ3", package: "swift-z3"),
+                .product(name: "SwiftZ3", package: "swift-z3")
             ],
             path: ".",
             swiftSettings: [
-                .swiftLanguageMode(.v6), .defaultIsolation(nil),
-                .enableUpcomingFeature("ExistentialAny"),
-                .enableUpcomingFeature("InternalImportsByDefault"),
-                .enableUpcomingFeature("MemberImportVisibility"),
-                .enableUpcomingFeature("InferIsolatedConformances"),
-                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
-                .enableUpcomingFeature("ImmutableWeakCaptures"),
-                .enableUpcomingFeature("NoncopyableGenerics"),
-                .enableUpcomingFeature("NonescapableTypes"),
-                .enableExperimentalFeature("Lifetimes"),
-                .enableExperimentalFeature("BorrowingSequence"),
-                .interoperabilityMode(.Cxx),
+                .swiftLanguageMode(.v6),
                 .treatAllWarnings(as: .error),
             ]
         )
-    ],
-    cxxLanguageStandard: .cxx2b
+    ]
 )

@@ -1,28 +1,24 @@
 import SwiftZ3
 
-@testable import Core
-
 enum AlignmentVerification: ProofSuite {
     static let suiteName = "SMT Formal Verification"
     static let cases: [ProofCase] = [
         ("Prove branchless alignment theorems using Z3 64-bit BitVectors", verifyAlignmentMath)
     ]
 
-    // Prove branchless alignment theorems using Z3 64-bit BitVectors
     static func verifyAlignmentMath() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+        let (context, solver) = proofContext()
 
         // 64-bit BitVector domain: symbolic address and power exponent k
-        let addr = context.makeBitVector64Const(name: "addr")
-        let k = context.makeBitVector64Const(name: "k")
+        let addr = context.bv64("addr")
+        let k = context.bv64("k")
 
         // Invariant bounds: alignment power k in 0...6 (alignments 1, 2, 4, 8, 16, 32, 64)
-        let zero = context.makeBitVector64Val(0)
-        let six = context.makeBitVector64Val(6)
-        let kRange = k.uge(zero) && k.ule(six)
+        let zero = context.bv64(0)
+        let six = context.bv64(6)
+        let kRange = k >= zero && k <= six
 
-        let one = context.makeBitVector64Val(1)
+        let one = context.bv64(1)
         let align = one << k
         let mask = align - one
 
@@ -30,43 +26,29 @@ enum AlignmentVerification: ProofSuite {
         let aligned = (addr + mask) & ~mask
 
         // Precondition: addr + mask does not overflow the 64-bit address space
-        let noOverflow = (addr + mask).uge(addr)
+        let noOverflow = (addr + mask) >= addr
 
-        let solver = context.makeSolver()
-        solver.assert(kRange)
-        solver.assert(noOverflow)
+        solver.have(kRange)
+        solver.have(noOverflow)
 
         // Theorem 1: Is aligned always >= addr (monotonic advance)?
-        // To prove P, assert !P and verify UNSAT (no counterexample exists)
-        solver.push()
-        solver.assert(!aligned.uge(addr))
-        verify(solver.check() == .unsatisfiable, "Found counterexample where aligned < addr")
-        solver.pop()
+        solver.byContra(aligned >= addr, "Found counterexample where aligned < addr")
 
         // Theorem 2: Are the lowest k bits of aligned always zero (aligned is multiple of align)?
-        solver.push()
         let lowBits = aligned & mask
-        solver.assert(!(lowBits == zero))
-        verify(solver.check() == .unsatisfiable, "Found counterexample where aligned is not a multiple of align")
-        solver.pop()
+        solver.byContra(lowBits == zero, "Found counterexample where aligned is not a multiple of align")
 
         // Theorem 3: Is minimal padding strictly less than alignment?
-        solver.push()
         let padding = aligned - addr
-        solver.assert(!padding.ult(align))
-        verify(solver.check() == .unsatisfiable, "Found counterexample where padding >= align")
-        solver.pop()
+        solver.byContra(padding < align, "Found counterexample where padding >= align")
 
         // Theorem 4: Equivalence to CoreCxx CRArena padding formula:
         // CoreCxx calculates: padding = (align - (addr & mask)) & mask
         let cxxPadding = (align - (addr & mask)) & mask
         let cxxAligned = addr + cxxPadding
-        solver.push()
-        solver.assert(!(cxxAligned == aligned))
-        verify(
-            solver.check() == .unsatisfiable,
+        solver.byContra(
+            cxxAligned == aligned,
             "Found counterexample where CoreCxx padding does not match bit-mask alignment")
-        solver.pop()
     }
 }
 
@@ -77,63 +59,57 @@ enum AlignmentSATVerification: ProofSuite {
         ("Prove non-power-of-two alignment failure is satisfiable", testNonPowerOfTwoFailureSAT),
     ]
 
-    // Prove 64-bit overflow boundary condition is satisfiable
     static func testOverflowBoundarySAT() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+        let (context, solver) = proofContext()
 
-        let addr = context.makeBitVector64Const(name: "addr")
-        let k = context.makeBitVector64Const(name: "k")
-        let zero = context.makeBitVector64Val(0)
-        let one = context.makeBitVector64Val(1)
-        let six = context.makeBitVector64Val(6)
+        let addr = context.bv64("addr")
+        let k = context.bv64("k")
+        let zero = context.bv64(0)
+        let one = context.bv64(1)
+        let six = context.bv64(6)
 
-        let kRange = k.uge(zero) && k.ule(six)
+        let kRange = k >= zero && k <= six
         let align = one << k
         let mask = align - one
 
         // Condition where addr + mask wraps around the 64-bit boundary
-        let overflow = (addr + mask).ult(addr)
+        let overflow = (addr + mask) < addr
 
-        let solver = context.makeSolver()
-        solver.assert(kRange)
-        solver.assert(overflow)
+        solver.have(kRange)
+        solver.have(overflow)
 
-        let status = solver.check()
-        verify(status == .satisfiable, "Address overflow boundary must be satisfiable near 2^64")
-        verify(solver.getModel() != nil, "Expected satisfying model for 64-bit overflow boundary")
+        solver.proveSat(
+            "Address overflow boundary must be satisfiable near 2^64",
+            "Expected satisfying model for 64-bit overflow boundary")
     }
 
-    // Prove non-power-of-two alignment failure is satisfiable
     static func testNonPowerOfTwoFailureSAT() {
-        let config = Z3Config()
-        let context = Z3Context(configuration: config)
+        let (context, solver) = proofContext()
 
-        let addr = context.makeBitVector64Const(name: "addr")
-        let n = context.makeBitVector64Const(name: "n")
-        let zero = context.makeBitVector64Val(0)
-        let one = context.makeBitVector64Val(1)
-        let hundred = context.makeBitVector64Val(100)
+        let addr = context.bv64("addr")
+        let n = context.bv64("n")
+        let zero = context.bv64(0)
+        let one = context.bv64(1)
+        let hundred = context.bv64(100)
 
         // n is not a power of two: (n & (n - 1)) != 0, and bounded in 2...100
         let notPowerOfTwo = !((n & (n - one)) == zero)
-        let inRange = n.ugt(one) && n.ule(hundred)
+        let inRange = n > one && n <= hundred
 
         // If someone naively attempts power-of-two bit masking with non-power-of-two n:
         let mask = n - one
         let naiveAligned = (addr + mask) & ~mask
 
         // Check if the resulting address fails to be a multiple of n (rem != 0)
-        let rem = context.makeBvURem(naiveAligned, n)
+        let rem = naiveAligned % n
         let notAligned = !(rem == zero)
 
-        let solver = context.makeSolver()
-        solver.assert(inRange)
-        solver.assert(notPowerOfTwo)
-        solver.assert(notAligned)
+        solver.have(inRange)
+        solver.have(notPowerOfTwo)
+        solver.have(notAligned)
 
-        let status = solver.check()
-        verify(status == .satisfiable, "Must be satisfiable: proves naive bitmasking fails for non-power-of-two values")
-        verify(solver.getModel() != nil, "Expected counterexample model for non-power-of-two alignment")
+        solver.proveSat(
+            "Must be satisfiable: proves naive bitmasking fails for non-power-of-two values",
+            "Expected counterexample model for non-power-of-two alignment")
     }
 }
