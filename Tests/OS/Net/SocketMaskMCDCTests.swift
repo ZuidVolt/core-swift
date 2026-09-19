@@ -43,6 +43,31 @@ struct SocketMaskMCDCTests {
             feasibleStates: states)
     }
 
+    static var requirementIDs: [String] {
+        ["NET-SOCK-MASK-01"]
+    }
+
+    @Test("Seeded operator faults are all killed")
+    func mutationKills() {
+        #expect(Self.mask(SockState(platform: .linux, code: 0)) == false)
+        #expect(Self.mask(SockState(platform: .darwin, code: 35)) == true)
+        Self.decision.verifyNonVacuous()
+        let pairs = Self.decision.maskingPairs()
+        let score = Self.decision.killScore(
+            mutants: [
+                MCDCMutant("single-code") { $0.code == 35 },
+                MCDCMutant("platform-only") { $0.platform == .darwin },
+                MCDCMutant("cross-merge") { $0.code == 35 || $0.code == 11 },
+                MCDCMutant("dropped-c37") { $0.code == 35 || $0.code == 36 },
+            ],
+            pairs: pairs,
+            states: Self.decision.statePairs())
+        if score.score != 1.0 {
+            Issue.record(Comment(rawValue: score.testDescription))
+        }
+        #expect(score.score == 1.0)
+    }
+
     @Test("Group search covers all seven conditions with shared vectors")
     func maskingPairs() {
         let pairs = Self.decision.maskingPairs()

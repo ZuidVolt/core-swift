@@ -20,6 +20,52 @@ struct LifecycleMCDCTests {
         ]
     }
 
+    static var requirementIDs: [String] {
+        ["FS-LIFE-EOF-01"]
+    }
+
+    @Test("Seeded operator faults are all killed")
+    func mutationKills() {
+        let states = Self.trace()
+        #expect(Self.decide(states[0]) == false)
+        #expect(states.contains(where: { Self.decide($0) }))
+        Self.decision(states).verifyNonVacuous()
+        let decision = Self.decision(states)
+        let pairs = decision.maskingPairs()
+        let score = decision.killScore(
+            mutants: [
+                MCDCMutant("forgot-eof") { $0.isOpen },
+                MCDCMutant("forgot-open") { !$0.isEOF },
+                MCDCMutant("exists-only") { $0.exists },
+            ],
+            pairs: pairs,
+            states: decision.statePairs())
+        if score.score != 1.0 {
+            Issue.record(Comment(rawValue: score.testDescription))
+        }
+        #expect(score.score == 1.0)
+    }
+
+    static func decide(_ s: TraceState) -> Bool {
+        s.readHadData
+    }
+
+    static func decision(_ states: [TraceState]) -> PredicateDecision<TraceState> {
+        PredicateDecision<TraceState>(
+            conditions: Self.conditions,
+            decide: decide,
+            feasibleStates: states)
+    }
+
+    static func pairCount() -> Int {
+        let states = trace()
+        return PredicateDecision<TraceState>(
+            conditions: conditions,
+            decide: { $0.readHadData },
+            feasibleStates: states
+        ).maskingPairs().count
+    }
+
     static func trace() -> [TraceState] {
         let vIO = VirtualIO()
         var states = [TraceState(exists: false, isOpen: false, isEOF: false, readsExhausted: false, readHadData: false)]
@@ -58,10 +104,7 @@ struct LifecycleMCDCTests {
     func lifecycleTrace() {
         let states = Self.trace()
         #expect(states.count == 5)
-        let decision = PredicateDecision<TraceState>(
-            conditions: Self.conditions,
-            decide: { $0.readHadData },
-            feasibleStates: states)
+        let decision = Self.decision(states)
         let pairs = decision.maskingPairs()
         #expect(pairs.count == 2)
         decision.verifyCoverage(pairs: pairs, states: decision.statePairs(), expectUncovered: [0, 1])

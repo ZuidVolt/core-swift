@@ -88,6 +88,10 @@ import Testing
 ///    algorithm — output is always re-audited), execute through real code,
 ///    and verify with verifyCoverage plus an ObservableDecision.
 /// 5. Record shielding with shieldingWitnesses; unkeepable sides are data.
+/// 6. Seed operator mutants and assert killScore == 1.0 (flip-sensitivity;
+///    polarity needs absolute anchors — see verifyNonVacuous).
+/// 7. Register behavior contracts as MCDCRequirement entries; the
+///    traceability test checks both directions.
 /// A truth assignment over n ordered conditions, printed compactly ("TFT").
 /// Vectors are total: every position holds a value. Partial assignments
 /// ("don't care" lanes) are out of scope — enumerate them instead.
@@ -457,6 +461,9 @@ enum PairSearch<State: Sendable>: Sendable {
 /// One atomic predicate over shared domain state: the single declaration
 /// point for name, coupling group, and projection. Omit `group` for an
 /// independent condition (defaults to its own name = singleton group).
+/// Group by independently-settable DOMAIN VARIABLES, not by role: predicates
+/// over jointly-set values (one hook call, one platform enum, one flags
+/// word) share one label even when they test different aspects.
 /// Co-declare conditions that read the same variable under one label;
 /// forgetting to group coupled predicates silently weakens coverage to
 /// per-bit obligations, which uncoveredConditions() will then report.
@@ -647,6 +654,49 @@ struct PredicateDecision<State: Sendable>: Sendable {
 
     func uncoveredConditions() -> [Int] {
         coverage().uncovered
+    }
+
+    func killScore(
+        mutants: [MCDCMutant<State>],
+        pairs: [IndependencePair],
+        states: [(ConditionVector, State)]
+    ) -> MutationScore {
+        var byVector: [ConditionVector: State] = [:]
+        for (vector, state) in states {
+            if byVector[vector] == nil {
+                byVector[vector] = state
+            }
+        }
+        var kills: [MutantKill] = []
+        var equivalent: [(name: String, reason: String)] = []
+        for mutant in mutants {
+            if let reason = mutant.equivalent {
+                equivalent.append((mutant.name, reason))
+                continue
+            }
+            var killing: IndependencePair? = nil
+            for pair in pairs {
+                guard
+                    let sa = byVector[pair.first],
+                    let sb = byVector[pair.second],
+                    decide(sa) != decide(sb),
+                    mutant.decide(sa) == mutant.decide(sb)
+                else { continue }
+                killing = pair
+                break
+            }
+            kills.append(MutantKill(name: mutant.name, killed: killing != nil, by: killing))
+        }
+        return MutationScore(kills: kills, equivalent: equivalent)
+    }
+
+    func verifyNonVacuous(sourceLocation: SourceLocation = #_sourceLocation) {
+        let outcomes = Set(feasibleStates.map(decide))
+        if outcomes.count < 2 {
+            MCDCVerify.coverage(
+                CoverageVerdict(notes: ["decision never varies over lanes; all coverage vacuous"]),
+                sourceLocation: sourceLocation)
+        }
     }
 
     func shieldingWitnesses() -> (keepFalse: [ShieldingWitness], keepTrue: [ShieldingWitness]) {
@@ -961,6 +1011,73 @@ enum MCDCStates {
             (0..<n).map { ((mask >> $0) & 1) == 1 }
         }
     }
+}
+
+/// A seeded fault: a plausible wrong predicate over the same state (dropped
+/// conjunct, confused field, wrong code). Killed when a test pair flips
+/// under the real decision but not under the mutant. `equivalent` marks
+/// observationally-indistinguishable-on-lanes mutants with reason; they are
+/// reported, never silently skipped, and excluded from the denominator.
+struct MCDCMutant<State: Sendable>: Sendable {
+    let name: String
+    let decide: @Sendable (State) -> Bool
+    let equivalent: String?
+
+    init(_ name: String, equivalent: String? = nil, decide: @escaping @Sendable (State) -> Bool) {
+        self.name = name
+        self.decide = decide
+        self.equivalent = equivalent
+    }
+}
+
+/// Per-mutant outcome: which pair killed it, if any.
+struct MutantKill: Sendable, CustomTestStringConvertible {
+    let name: String
+    let killed: Bool
+    let by: IndependencePair?
+
+    var testDescription: String {
+        if let by {
+            return "\(name): killed by \(by)"
+        }
+        return "\(name): SURVIVED"
+    }
+}
+
+/// Mutation score over non-equivalent mutants. Scope: flip-sensitivity to
+/// dropped/confused conditions (Kapoor operator classes), NOT polarity —
+/// whole-decision negation flips identically and needs absolute anchors
+/// (see verifyNonVacuous plus per-suite canonical asserts).
+struct MutationScore: Sendable, CustomTestStringConvertible {
+    let kills: [MutantKill]
+    let equivalent: [(name: String, reason: String)]
+
+    var killedCount: Int { kills.filter { $0.killed }.count }
+
+    var score: Double {
+        guard !kills.isEmpty else { return 1.0 }
+        return Double(killedCount) / Double(kills.count)
+    }
+
+    var testDescription: String {
+        var lines = ["mutation \(killedCount)/\(kills.count) killed"]
+        for kill in kills where !kill.killed {
+            lines.append("  SURVIVED \(kill.name)")
+        }
+        for (name, reason) in equivalent {
+            lines.append("  equivalent \(name): \(reason)")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// A behavior contract tied to covering evidence. The registry lives with
+/// its check (MCDCTraceabilityTests): every ID needs evidence, every suite
+/// claim needs a registered ID.
+struct MCDCRequirement: Sendable {
+    let id: String
+    let behavior: String
+    let evidenceCount: @Sendable () -> Int
 }
 
 enum MCDCVerify {

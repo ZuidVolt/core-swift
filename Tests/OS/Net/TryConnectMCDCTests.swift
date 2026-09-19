@@ -57,15 +57,43 @@ struct TryConnectMCDCTests {
     static var decision: PredicateDecision<ConnState> {
         PredicateDecision<ConnState>(
             conditions: [
-                MCDCCondition("succeeded", group: "result") { $0.ret == 0 },
-                MCDCCondition("inProgress", group: "result") { [35, 36, 37].contains($0.errno) },
-                MCDCCondition("refused", group: "result") { $0.errno == 61 },
+                MCDCCondition("succeeded", group: "hook") { $0.ret == 0 },
+                MCDCCondition("c35", group: "hook") { $0.errno == 35 },
+                MCDCCondition("c36", group: "hook") { $0.errno == 36 },
+                MCDCCondition("c37", group: "hook") { $0.errno == 37 },
+                MCDCCondition("refused", group: "hook") { $0.errno == 61 },
             ],
             decide: decide,
             feasibleStates: states)
     }
 
-    @Test("Errno matrix pairs propagate to the outcome class")
+    static var requirementIDs: [String] {
+        ["NET-SOCK-CONN-01", "NET-SOCK-CONN-02"]
+    }
+
+    @Test("Seeded operator faults are all killed")
+    func mutationKills() {
+        #expect(Self.outcome(ConnState(ret: 0, errno: 0)) == .ready)
+        #expect(Self.outcome(ConnState(ret: -1, errno: 61)) == .threw)
+        Self.decision.verifyNonVacuous()
+        let pairs = Self.decision.maskingPairs()
+        let score = Self.decision.killScore(
+            mutants: [
+                MCDCMutant("ret-only") { $0.ret == 0 },
+                MCDCMutant("single-errno") { $0.errno == 35 },
+                MCDCMutant(
+                    "refused-as-negation",
+                    equivalent: "refused coincides with neither-ready-nor-wouldBlock on feasible lanes",
+                    decide: { $0.errno == 61 }
+                ),
+            ],
+            pairs: pairs,
+            states: Self.decision.statePairs())
+        if score.score != 1.0 {
+            Issue.record(Comment(rawValue: score.testDescription))
+        }
+        #expect(score.score == 1.0)
+    }
     func errnoMatrix() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == Self.decision.conditionCount)
@@ -92,6 +120,14 @@ struct TryConnectMCDCTests {
         } catch {
             return true
         }
+    }
+
+    static func parityShielding() -> (keepFalse: [ShieldingWitness], keepTrue: [ShieldingWitness]) {
+        PredicateDecision<PlatformProbe>(
+            conditions: [MCDCCondition("isDarwin") { $0.isDarwin }],
+            decide: { threwOn($0) },
+            feasibleStates: [PlatformProbe(isDarwin: true), PlatformProbe(isDarwin: false)]
+        ).shieldingWitnesses()
     }
 
     @Test("Darwin and Linux refusals hold the throw while platform varies")

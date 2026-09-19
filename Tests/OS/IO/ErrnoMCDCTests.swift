@@ -28,6 +28,31 @@ struct ErrnoMCDCTests {
             feasibleStates: states)
     }
 
+    static var requirementIDs: [String] {
+        ["IO-ERRNO-WB-01"]
+    }
+
+    @Test("Seeded operator faults are all killed")
+    func mutationKills() {
+        #expect(Self.decide(ErrnoState(code: 99, platform: .darwin)) == false)
+        #expect(Self.decide(ErrnoState(code: 35, platform: .darwin)) == true)
+        Self.decision.verifyNonVacuous()
+        let pairs = Self.decision.maskingPairs()
+        let score = Self.decision.killScore(
+            mutants: [
+                MCDCMutant("forgot-platform") { $0.code == 35 },
+                MCDCMutant("forgot-code") { $0.platform == .darwin },
+                MCDCMutant("merged-codes") { $0.code == 35 || $0.code == 11 },
+                MCDCMutant("wrong-code") { $0.code == 61 },
+            ],
+            pairs: pairs,
+            states: Self.decision.statePairs())
+        if score.score != 1.0 {
+            Issue.record(Comment(rawValue: score.testDescription))
+        }
+        #expect(score.score == 1.0)
+    }
+
     @Test("Coupled code and platform groups cover every condition")
     func maskingPairs() {
         let pairs = Self.decision.maskingPairs()

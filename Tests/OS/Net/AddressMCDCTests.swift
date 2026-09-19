@@ -61,7 +61,30 @@ struct AddressMCDCTests {
         s.contains("::") && emptyRuns(s) == 1
     }
 
-    @Test("Parser accept boundary covers every input feature")
+    static var requirementIDs: [String] {
+        ["NET-ADDR-01"]
+    }
+
+    @Test("Seeded operator faults are all killed")
+    func mutationKills() {
+        #expect(Self.decide("") == false)
+        #expect(Self.decide("::1") == true)
+        Self.decision.verifyNonVacuous()
+        let pairs = Self.decision.maskingPairs()
+        let score = Self.decision.killScore(
+            mutants: [
+                MCDCMutant("presence-only") { $0.contains("::") },
+                MCDCMutant("nonempty-only") { !$0.isEmpty },
+                MCDCMutant("length-heuristic") { $0.count > 10 },
+                MCDCMutant("stuck-true") { _ in true },
+            ],
+            pairs: pairs,
+            states: Self.decision.statePairs())
+        if score.score != 1.0 {
+            Issue.record(Comment(rawValue: score.testDescription))
+        }
+        #expect(score.score == 1.0)
+    }
     func parserBoundary() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == Self.decision.conditionCount)
