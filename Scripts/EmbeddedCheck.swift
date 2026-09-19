@@ -144,6 +144,13 @@ enum Target: String, CaseIterable, Sendable {
                 "__aeabi_", "__clz", "__ctz", "__popcount",
                 "__div", "__udiv", "__mod", "__umod", "__mul",
             ]
+            let exactAllowed = [
+                "time_us_64", "sleep_us", "uart_write_blocking", "uart_read_blocking",
+                "uart_is_readable", "uart_is_writable",
+            ]
+            if exactAllowed.contains(symbol) || exactAllowed.contains(where: { "_\($0)" == symbol }) {
+                return true
+            }
             return allowedPrefixes.contains { symbol.hasPrefix($0) || symbol.hasPrefix("_\($0)") }
         case .rv64:
             return false
@@ -691,6 +698,15 @@ func coreSwiftSources() -> [String] {
     return out.sorted()
 }
 
+func corePicoSwiftSources() -> [String] {
+    var out: [String] = []
+    guard let enumerator = fileManager.enumerator(atPath: "Sources/CorePico") else { return out }
+    for case let rel as String in enumerator where rel.hasSuffix(".swift") {
+        out.append("Sources/CorePico/\(rel)")
+    }
+    return out.sorted()
+}
+
 if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
     print("⚙ Swift embedded stage: \(tool.detail) (\(tool.swiftc))")
     let swiftSources = coreSwiftSources()
@@ -705,9 +721,14 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             let swiftTargetDir = "\(swiftCacheDir)/\(target.rawValue)"
             try? fileManager.createDirectory(atPath: swiftTargetDir, withIntermediateDirectories: true)
             let objPath = "\(swiftTargetDir)/Core.o"
+            let modulePath = "\(swiftTargetDir)/Core.swiftmodule"
 
             let rebuildNeeded = needsRebuild(
                 output: objPath,
+                inputs: swiftSources,
+                dependencyMTime: newestHeaderMTime
+            ) || needsRebuild(
+                output: modulePath,
                 inputs: swiftSources,
                 dependencyMTime: newestHeaderMTime
             )
@@ -750,6 +771,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                         "-cxx-interoperability-mode=default",
                         "-Xcc", "-fmodule-map-file=\(modulemap)",
                         "-I\(cxxIncludeDir)",
+                        "-emit-module", "-emit-module-path", modulePath,
                         "-o", objPath, "-c",
                     ] + swiftSources
 
@@ -777,7 +799,10 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                     res = runCommand(tool.swiftc, retryArgs)
                 }
 
-                if res.exitCode == 0 { touch(path: objPath) }
+                if res.exitCode == 0 {
+                    touch(path: objPath)
+                    touch(path: modulePath)
+                }
 
                 return BuildUnitResult(
                     target: target,
@@ -824,6 +849,76 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 "  ✓ Core Swift [\(res.target.rawValue)] compiled (\(res.fileCount) files → \(res.outputPath))")
         } else {
             print("  ✓ Core Swift [\(res.target.rawValue)] up to date (\(res.outputPath))")
+        }
+    }
+
+    // Secondary module compilation: CorePico for Raspberry Pi Pico (armv6m)
+    let picoSources = corePicoSwiftSources()
+    if !picoSources.isEmpty {
+        let picoTargetDir = "\(swiftCacheDir)/\(Target.pico.rawValue)"
+        let picoObjPath = "\(picoTargetDir)/CorePico.o"
+        let coreModulePath = "\(picoTargetDir)/Core.swiftmodule"
+
+        let picoRebuildNeeded = needsRebuild(
+            output: picoObjPath,
+            inputs: picoSources + [coreModulePath],
+            dependencyMTime: newestHeaderMTime
+        )
+
+        if picoRebuildNeeded {
+            var picoArgs = [
+                "-enable-experimental-feature", "Embedded",
+                "-enable-experimental-feature", "Lifetimes",
+                "-enable-experimental-feature", "NonescapableTypes",
+                "-target", Target.pico.swiftTriple,
+            ]
+            for flag in Target.pico.swiftExtraXccFlags { picoArgs += ["-Xcc", flag] }
+            picoArgs += [
+                "-Xfrontend", "-function-sections",
+                "-Xcc", "-std=c++2b",
+                "-Xcc", "-ffreestanding",
+                "-Xcc", "-DCORE_FREESTANDING=1",
+                "-Xcc", "-fno-exceptions",
+                "-Xcc", "-fno-rtti",
+                "-Xcc", "-nostdinc++",
+                "-wmo", "-Osize",
+                "-D", "Embedded",
+                "-D", "CORE_FREESTANDING",
+                "-parse-as-library",
+                "-module-name", "CorePico",
+                "-package-name", "Core",
+                "-cxx-interoperability-mode=default",
+                "-I\(picoTargetDir)",
+                "-Xcc", "-fmodule-map-file=\(modulemap)",
+                "-I\(cxxIncludeDir)",
+                "-o", picoObjPath, "-c",
+            ] + picoSources
+
+            let picoRes = runCommand(tool.swiftc, picoArgs)
+            if picoRes.exitCode != 0 {
+                reportFailure(
+                    title: "Swift Embedded CorePico Compilation Failed",
+                    target: .pico,
+                    targetDetail: "-target \(Target.pico.swiftTriple) "
+                        + Target.pico.swiftExtraXccFlags.joined(separator: " "),
+                    unit: "Sources/CorePico/**/*.swift (\(picoSources.count) files)",
+                    category: "Embedded Swift Compilation Failure",
+                    details: [
+                        "Swift compiler: \(tool.swiftc) (\(tool.detail))",
+                        "Target object: \(picoObjPath)",
+                        "Compiler exited with code \(picoRes.exitCode)",
+                    ],
+                    suggestions: [
+                        "Ensure Sources/CorePico uses only Embedded-safe constructs without class references.",
+                        "Verify Pico SDK C externs match @_silgen_name declarations.",
+                    ],
+                    rawOutput: picoRes.output
+                )
+            }
+            touch(path: picoObjPath)
+            print("  ✓ CorePico Swift [pico] compiled (\(picoSources.count) files → \(picoObjPath))")
+        } else {
+            print("  ✓ CorePico Swift [pico] up to date (\(picoObjPath))")
         }
     }
 }

@@ -84,14 +84,14 @@ test-ub *args:
 proofs *args:
     swift run --package-path Proofs Proofs -- {{ args }}
 
-test-all: test
+test-all: test proofs
 
 check: build-debug format lint clang-tidy check-cxx-embedded
 
 clean:
     swift package clean
+    swift package clean --package-path Proofs
 
 reset:
-    rm -rf .build Package.resolved
-    swift package reset
+    rm -rf .build Package.resolved Proofs/.build Proofs/Package.resolved
     swift package resolve
