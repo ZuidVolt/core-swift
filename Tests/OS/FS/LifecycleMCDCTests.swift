@@ -7,33 +7,42 @@ struct LifecycleMCDCTests {
         var exists: Bool
         var isOpen: Bool
         var isEOF: Bool
+        var readsExhausted: Bool
         var readHadData: Bool
     }
 
-    static let conditionNames = ["exists", "isOpen", "isEOF"]
-
-    static func project(_ s: TraceState) -> [Bool] {
-        [s.exists, s.isOpen, s.isEOF]
+    static var conditions: [MCDCCondition<TraceState>] {
+        [
+            MCDCCondition("exists") { $0.exists },
+            MCDCCondition("isOpen") { $0.isOpen },
+            MCDCCondition("isEOF") { $0.isEOF },
+            MCDCCondition("readsExhausted") { $0.readsExhausted },
+        ]
     }
 
     static func trace() -> [TraceState] {
         let vIO = VirtualIO()
-        var states = [TraceState(exists: false, isOpen: false, isEOF: false, readHadData: false)]
+        var states = [TraceState(exists: false, isOpen: false, isEOF: false, readsExhausted: false, readHadData: false)]
         do {
             try FS.File.withBackend(vIO.makeBackend()) {
                 let seed = try FS.File.open(path: "lc.txt", options: FS.Options.readWrite.create(true))
                 try seed.writeAll(from: "data")
-                states.append(TraceState(exists: true, isOpen: false, isEOF: false, readHadData: false))
+                states.append(
+                    TraceState(exists: true, isOpen: false, isEOF: false, readsExhausted: false, readHadData: false))
                 let file = try FS.File.open(path: "lc.txt", options: FS.Options.readOnly)
-                states.append(TraceState(exists: true, isOpen: true, isEOF: false, readHadData: false))
+                states.append(
+                    TraceState(exists: true, isOpen: true, isEOF: false, readsExhausted: false, readHadData: false))
                 var first = List<UInt8>()
                 let n1 = try file.read(into: &first, maxBytes: 1024)
-                states.append(TraceState(exists: true, isOpen: true, isEOF: true, readHadData: n1 > 0))
+                states.append(
+                    TraceState(exists: true, isOpen: true, isEOF: true, readsExhausted: false, readHadData: n1 > 0))
                 var second = List<UInt8>()
                 let n2 = try file.read(into: &second, maxBytes: 1024)
-                states.append(TraceState(exists: true, isOpen: true, isEOF: true, readHadData: n2 > 0))
+                states.append(
+                    TraceState(exists: true, isOpen: true, isEOF: true, readsExhausted: true, readHadData: n2 > 0))
                 try file.close()
-                states.append(TraceState(exists: true, isOpen: false, isEOF: false, readHadData: false))
+                states.append(
+                    TraceState(exists: true, isOpen: false, isEOF: false, readsExhausted: false, readHadData: false))
             }
         } catch {
             states = []
@@ -50,21 +59,18 @@ struct LifecycleMCDCTests {
         let states = Self.trace()
         #expect(states.count == 5)
         let decision = PredicateDecision<TraceState>(
-            conditionNames: Self.conditionNames,
-            project: Self.project,
+            conditions: Self.conditions,
             decide: { $0.readHadData },
             feasibleStates: states)
         let pairs = decision.maskingPairs()
-        #expect(pairs.count == 1)
-        #expect(decision.uncoveredConditions() == [0, 1])
-        let pair = pairs[0]
-        #expect(pair.conditionIndex == 2)
-        let (keepFalse, keepTrue) = decision.shieldingWitnesses()
-        #expect(keepFalse.count == 3)
-        #expect(keepTrue.isEmpty)
+        #expect(pairs.count == 2)
+        decision.verifyCoverage(pairs: pairs, states: decision.statePairs(), expectUncovered: [0, 1])
+        #expect(Set(pairs.map { $0.conditionIndex }) == [2, 3])
+        decision.verifyShielding(expectHoldingFalse: true, expectHoldingTrue: false)
+        let (keepFalse, _) = decision.shieldingWitnesses()
         let openShield = keepFalse.first(where: { $0.conditionIndex == 1 })!
         #expect(openShield.othersFixed)
-        #expect(openShield.first == ConditionVector([true, false, false]))
-        #expect(openShield.second == ConditionVector([true, true, false]))
+        #expect(openShield.first == ConditionVector([true, false, false, false]))
+        #expect(openShield.second == ConditionVector([true, true, false, false]))
     }
 }

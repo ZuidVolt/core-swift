@@ -30,9 +30,15 @@ struct SocketMaskMCDCTests {
 
     static var decision: PredicateDecision<SockState> {
         PredicateDecision<SockState>(
-            conditionNames: ["isDarwin", "c35", "c36", "c37", "c11", "c114", "c115"],
-            groups: [[0], [1, 2, 3, 4, 5, 6]],
-            project: project,
+            conditions: [
+                MCDCCondition("isDarwin", group: "platform") { $0.platform == .darwin },
+                MCDCCondition("c35", group: "code") { $0.code == 35 },
+                MCDCCondition("c36", group: "code") { $0.code == 36 },
+                MCDCCondition("c37", group: "code") { $0.code == 37 },
+                MCDCCondition("c11", group: "code") { $0.code == 11 },
+                MCDCCondition("c114", group: "code") { $0.code == 114 },
+                MCDCCondition("c115", group: "code") { $0.code == 115 },
+            ],
             decide: mask,
             feasibleStates: states)
     }
@@ -40,8 +46,8 @@ struct SocketMaskMCDCTests {
     @Test("Group search covers all seven conditions with shared vectors")
     func maskingPairs() {
         let pairs = Self.decision.maskingPairs()
-        #expect(pairs.count == 7)
-        #expect(Self.decision.uncoveredConditions().isEmpty)
+        #expect(pairs.count == Self.decision.conditionCount)
+        Self.decision.verifyCoverage(pairs: pairs, states: Self.decision.statePairs())
         for pair in pairs {
             guard
                 let sa = Self.states.first(where: { Self.project($0) == pair.first.values }),
@@ -50,12 +56,10 @@ struct SocketMaskMCDCTests {
                 Issue.record("Unmappable vector in emitted pair: \(pair)")
                 continue
             }
-            #expect(Self.mask(sa) != Self.mask(sb))
             let pa = Self.project(sa)
             let pb = Self.project(sb)
             #expect(pa[pair.conditionIndex] != pb[pair.conditionIndex])
-            let groups = [[0], [1, 2, 3, 4, 5, 6]]
-            let own = groups.first(where: { $0.contains(pair.conditionIndex) }) ?? [pair.conditionIndex]
+            let own = Self.decision.groupOf(pair.conditionIndex)
             for j in 0..<7 where !own.contains(j) {
                 #expect(pa[j] == pb[j])
             }
