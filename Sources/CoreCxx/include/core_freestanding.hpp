@@ -1,10 +1,24 @@
 #pragma once
 
-#if !defined(CORE_FREESTANDING) && defined(__STDC_HOSTED__) && __STDC_HOSTED__ != 0 &&             \
-    (defined(__APPLE__) || defined(__linux__)) && !defined(__arm__) && !defined(__ARM_EABI__)
+#if defined(CORE_HAS_HOST_OS) && CORE_HAS_HOST_OS != 0
+#define CORE_HAS_HOST_SERVICES 1
+#elif !defined(CORE_FREESTANDING) && defined(__STDC_HOSTED__) && __STDC_HOSTED__ != 0 &&           \
+    (defined(__APPLE__) || defined(__linux__))
 #define CORE_HAS_HOST_SERVICES 1
 #else
 #define CORE_HAS_HOST_SERVICES 0
+#endif
+
+#ifndef __clang__
+#ifndef _Nonnull
+#define _Nonnull
+#endif
+#ifndef _Nullable
+#define _Nullable
+#endif
+#ifndef _Null_unspecified
+#define _Null_unspecified
+#endif
 #endif
 
 // ============================================================================

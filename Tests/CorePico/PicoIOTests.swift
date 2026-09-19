@@ -9,9 +9,9 @@ struct PicoIOTests {
         let platform = PicoVirtualPlatform()
         try platform.run {
             try FS.File.standardOutput.writeAll(from: "Hello, Pico RP2040!\n")
-            #expect(platform.peekUartOutputString() == "Hello, Pico RP2040!\n")
-            #expect(platform.drainUartOutputString() == "Hello, Pico RP2040!\n")
-            #expect(platform.peekUartOutput().isEmpty)
+            #expect(platform.uart0.peekTxString() == "Hello, Pico RP2040!\n")
+            #expect(platform.uart0.drainTxString() == "Hello, Pico RP2040!\n")
+            #expect(platform.uart0.peekTx().isEmpty)
         }
     }
 
@@ -19,7 +19,7 @@ struct PicoIOTests {
     func testStandardInputReading() throws {
         let platform = PicoVirtualPlatform()
         try platform.run {
-            platform.injectUartInput("PicoInput")
+            platform.uart0.injectRx("PicoInput")
             var buffer = [UInt8](repeating: 0, count: 16)
             var bytesRead = 0
             try buffer.withUnsafeMutableBufferPointer { ptr in
@@ -36,7 +36,7 @@ struct PicoIOTests {
     func testBufferedReaderOverVirtualUART() throws {
         let platform = PicoVirtualPlatform()
         try platform.run {
-            platform.injectUartInput("Line 1\nLine 2\nLine 3\n")
+            platform.uart0.injectRx("Line 1\nLine 2\nLine 3\n")
             let stdin = FS.File.standardInput
             var reader = IO.BufferedReader<64>(stdin)
             var list = List<UInt8>()
@@ -64,19 +64,58 @@ struct PicoIOTests {
     @Test("PL011 32-byte FIFO overrun detection")
     func testFifoOverrunDetection() {
         let platform = PicoVirtualPlatform()
-        #expect(!platform.uartRxOverrun)
+        #expect(!platform.uart0.hasRxOverrun)
 
         // Inject exactly 32 bytes (boundary limit)
         let exact32 = [UInt8](repeating: 0x41, count: 32)
-        platform.injectUartInput(exact32)
-        #expect(!platform.uartRxOverrun)
+        platform.uart0.injectRx(exact32)
+        #expect(!platform.uart0.hasRxOverrun)
 
         // Inject 1 more byte (33 bytes > 32 FIFO depth -> overrun)
-        platform.injectUartInput([0x42])
-        #expect(platform.uartRxOverrun)
+        platform.uart0.injectRx([0x42])
+        #expect(platform.uart0.hasRxOverrun)
 
-        platform.clearOverrun()
-        #expect(!platform.uartRxOverrun)
+        platform.uart0.clearRxOverrun()
+        #expect(!platform.uart0.hasRxOverrun)
+    }
+
+    @Test("Dual-UART: UART1 communication on virtual platform")
+    func testDualUARTVirtualPlatform() {
+        PicoPeripherals.resetForTesting()
+        defer { PicoPeripherals.resetForTesting() }
+        let platform = PicoVirtualPlatform()
+        platform.run {
+            guard let peripherals = PicoPeripherals.take() else {
+                Issue.record("Failed to take peripherals")
+                return
+            }
+            defer { PicoPeripherals.resetForTesting() }
+
+            let writableBefore = peripherals.uart1.isWritable
+            #expect(writableBefore)
+            let readableBefore = peripherals.uart1.isReadable
+            #expect(!readableBefore)
+
+            // Write over UART1
+            let txBytes = Array("AT+PING\r\n".utf8)
+            txBytes.withByteSpan { span in
+                peripherals.uart1.write(span)
+            }
+            #expect(platform.uart1.drainTxString() == "AT+PING\r\n")
+
+            // Inject reply into UART1 RX
+            platform.uart1.injectRx("OK\r\n")
+            let readableAfter = peripherals.uart1.isReadable
+            #expect(readableAfter)
+
+            var rxBuf = [UInt8](repeating: 0, count: 16)
+            var n = 0
+            rxBuf.withMutableByteSpan { span in
+                n = peripherals.uart1.read(into: &span)
+            }
+            #expect(n == 4)
+            #expect(String(decoding: rxBuf[0..<n], as: UTF8.self) == "OK\r\n")
+        }
     }
 
     @Test("PicoPeripherals singleton take and consumption binding")

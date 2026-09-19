@@ -2,47 +2,57 @@ import Core
 
 #if Embedded
     @usableFromInline
-    @_silgen_name("time_us_64")
-    func timeUs64() -> UInt64
-
-    @usableFromInline
     @_silgen_name("sleep_us")
     func sleepUs(_ us: UInt64)
 
+    /// Direct register reading of RP2040 64-bit microsecond hardware timer.
+    /// Reading TIMELR latches TIMEHR automatically in RP2040 silicon.
     @usableFromInline
-    @_silgen_name("uart_write_blocking")
-    func uartWriteBlocking(
-        _ uart: UnsafeMutableRawPointer,
-        _ src: UnsafePointer<UInt8>,
-        _ len: Int
-    )
-
-    @usableFromInline
-    @_silgen_name("uart_read_blocking")
-    func uartReadBlocking(
-        _ uart: UnsafeMutableRawPointer,
-        _ dst: UnsafeMutablePointer<UInt8>,
-        _ len: Int
-    )
-
-    @usableFromInline
-    @_silgen_name("uart_is_readable")
-    func uartIsReadable(_ uart: UnsafeMutableRawPointer) -> Bool
-
-    @usableFromInline
-    @_silgen_name("uart_is_writable")
-    func uartIsWritable(_ uart: UnsafeMutableRawPointer) -> Bool
-
-    private func picoMonotonicNow() -> UInt64 {
-        timeUs64() &* 1_000
+    @inline(__always)
+    func rp2040TimeUs64() -> UInt64 {
+        let low = UInt64(PicoIO.read(PicoIO.timerBase + PicoIO.timerTimeLrOffset))
+        let high = UInt64(PicoIO.read(PicoIO.timerBase + PicoIO.timerTimeHrOffset))
+        return (high << 32) | low
     }
 
-    private func picoSleepNanos(_ nanos: UInt64) {
-        sleepUs(nanos / 1_000)
+    /// Pure Swift PL011 blocking transmission.
+    @usableFromInline
+    func picoUartWriteBlocking(_ base: UInt, _ src: UnsafePointer<UInt8>, _ len: Int) {
+        let frAddr = base + PicoIO.uartFrOffset
+        let drAddr = base + PicoIO.uartDrOffset
+        for i in 0..<len {
+            while (PicoIO.read(frAddr) & PicoIO.uartFrTxFull) != 0 {}
+            PicoIO.write(drAddr, UInt32(src[i]))
+        }
     }
 
-    private func picoWallNow() -> Int64 {
-        Int64(timeUs64() &* 1_000)
+    /// Pure Swift PL011 blocking reception.
+    @usableFromInline
+    func picoUartReadBlocking(_ base: UInt, _ dst: UnsafeMutablePointer<UInt8>, _ len: Int) {
+        let frAddr = base + PicoIO.uartFrOffset
+        let drAddr = base + PicoIO.uartDrOffset
+        for i in 0..<len {
+            while (PicoIO.read(frAddr) & PicoIO.uartFrRxEmpty) != 0 {}
+            dst[i] = UInt8(truncatingIfNeeded: PicoIO.read(drAddr))
+        }
+    }
+
+    /// Whether UART receive FIFO has at least one character available.
+    @usableFromInline
+    @inline(__always)
+    func picoUartIsReadable(_ base: UInt) -> Bool {
+        (PicoIO.read(base + PicoIO.uartFrOffset) & PicoIO.uartFrRxEmpty) == 0
+    }
+
+    /// Whether UART transmit FIFO has space available.
+    @usableFromInline
+    @inline(__always)
+    func picoUartIsWritable(_ base: UInt) -> Bool {
+        (PicoIO.read(base + PicoIO.uartFrOffset) & PicoIO.uartFrTxFull) == 0
+    }
+
+    private func picoWallTicks() -> Int64 {
+        Int64(bitPattern: rp2040TimeUs64())
     }
 
     private func picoWriteHook(
@@ -54,8 +64,7 @@ import Core
         guard let buf, count > 0 else { return 0 }
         guard fd == 1 || fd == 2 else { return -1 }
         let ptr = buf.assumingMemoryBound(to: UInt8.self)
-        guard let uartPtr = UnsafeMutableRawPointer(bitPattern: PicoIO.uart0Base) else { return -1 }
-        uartWriteBlocking(uartPtr, ptr, count)
+        picoUartWriteBlocking(PicoIO.uart0Base, ptr, count)
         return count
     }
 
@@ -68,8 +77,7 @@ import Core
         guard let buf, count > 0 else { return 0 }
         guard fd == 0 else { return -1 }
         let ptr = buf.assumingMemoryBound(to: UInt8.self)
-        guard let uartPtr = UnsafeMutableRawPointer(bitPattern: PicoIO.uart0Base) else { return -1 }
-        uartReadBlocking(uartPtr, ptr, count)
+        picoUartReadBlocking(PicoIO.uart0Base, ptr, count)
         return count
     }
 #endif
@@ -79,19 +87,22 @@ public enum CorePico {
     /// Configures `Core.Clock.backend` with the RP2040 64-bit hardware timer (`time_us_64`).
     public static func installClock() {
         #if Embedded
-            Clock.backend = ClockBackend(
-                nowNanos: picoMonotonicNow,
-                sleepNanos: picoSleepNanos,
-                wallNanos: picoWallNow,
+            Clock.backend = ClockBackend.microseconds(
+                nowTicks: rp2040TimeUs64,
+                sleepTicks: sleepUs,
+                wallTicks: picoWallTicks,
                 minimumResolution: PicoClock.minimumResolution
             )
         #endif
     }
 
     /// Configures `Core.FS.File.defaultBackend` to route `standardOutput` and `standardInput`
-    /// through RP2040 UART0.
+    /// through RP2040 UART0, ensuring GPIO 0 (TX) and GPIO 1 (RX) are multiplexed to UART mode.
     public static func installStandardIO() {
         #if Embedded
+            // Configure GPIO 0 (TX) and GPIO 1 (RX) to UART function (2)
+            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: 0), PicoIO.gpioFuncUart)
+            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: 1), PicoIO.gpioFuncUart)
             FS.File.defaultBackend = FS.File.defaultBackend.overriding(
                 read: picoReadHook,
                 write: picoWriteHook

@@ -13,12 +13,38 @@ concept trivially_copyable = __is_trivially_copyable(T);
 template <typename T>
 concept trivial_layout = __is_trivial(T);
 
-// Numeric concepts
-template <typename T>
-concept is_pointer = __is_pointer(T);
+// Numeric & pointer concepts
+template <typename T> struct core_is_ptr {
+    static constexpr bool value = false;
+};
+template <typename T> struct core_is_ptr<T*> {
+    static constexpr bool value = true;
+};
 
 template <typename T>
-concept unsigned_integer = __is_unsigned(T) && !same_as<T, bool>;
+concept is_pointer = core_is_ptr<T>::value;
+
+template <typename T> struct core_is_unsigned_int {
+    static constexpr bool value = false;
+};
+template <> struct core_is_unsigned_int<unsigned char> {
+    static constexpr bool value = true;
+};
+template <> struct core_is_unsigned_int<unsigned short> {
+    static constexpr bool value = true;
+};
+template <> struct core_is_unsigned_int<unsigned int> {
+    static constexpr bool value = true;
+};
+template <> struct core_is_unsigned_int<unsigned long> {
+    static constexpr bool value = true;
+};
+template <> struct core_is_unsigned_int<unsigned long long> {
+    static constexpr bool value = true;
+};
+
+template <typename T>
+concept unsigned_integer = core_is_unsigned_int<T>::value;
 
 // Allocator interface concept (compile-time duck typing)
 template <typename A>

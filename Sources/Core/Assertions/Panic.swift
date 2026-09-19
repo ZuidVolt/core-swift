@@ -78,7 +78,7 @@ internal func uninitializedPanicHook(
 /// Single-owner rule (same contract as `Allocator.default`): set once at boot,
 /// swap only under serialized test scopes. No locks are used anywhere on this path.
 public enum Panic {
-    #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+    #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
         /// The active panic handler. Defaults to trapping with the message.
         public static nonisolated(unsafe) var handler = PanicHandler(hook: defaultPanicHook)
     #else

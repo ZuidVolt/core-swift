@@ -1,4 +1,4 @@
-#if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+#if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
     #if canImport(Darwin)
         import Darwin
     #elseif os(Linux) && canImport(Glibc)

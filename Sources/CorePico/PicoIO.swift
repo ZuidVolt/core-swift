@@ -39,4 +39,97 @@ public enum PicoIO {
 
     /// Default UART baud rate.
     public static let defaultBaudRate: UInt32 = 115_200
+
+    // MARK: - PL011 UART Register Offsets & Bitmasks
+
+    /// PL011 Data Register offset.
+    public static let uartDrOffset: UInt = 0x00
+
+    /// PL011 Flag Register offset.
+    public static let uartFrOffset: UInt = 0x18
+
+    /// PL011 UARTFR TXFF (Transmit FIFO full) flag (bit 5).
+    public static let uartFrTxFull: UInt32 = 1 << 5
+
+    /// PL011 UARTFR RXFE (Receive FIFO empty) flag (bit 4).
+    public static let uartFrRxEmpty: UInt32 = 1 << 4
+
+    /// PL011 UARTFR BUSY (UART transmitting data) flag (bit 3).
+    public static let uartFrBusy: UInt32 = 1 << 3
+
+    // MARK: - SIO Register Offsets
+
+    /// SIO GPIO input register (raw pin level).
+    public static let sioGpioInOffset: UInt = 0x04
+
+    /// SIO GPIO output value register.
+    public static let sioGpioOutOffset: UInt = 0x10
+
+    /// SIO GPIO output set atomic register.
+    public static let sioGpioOutSetOffset: UInt = 0x14
+
+    /// SIO GPIO output clear atomic register.
+    public static let sioGpioOutClrOffset: UInt = 0x18
+
+    /// SIO GPIO output toggle (XOR) atomic register.
+    public static let sioGpioOutXorOffset: UInt = 0x1C
+
+    /// SIO GPIO output enable set atomic register.
+    public static let sioGpioOeSetOffset: UInt = 0x24
+
+    /// SIO GPIO output enable clear atomic register.
+    public static let sioGpioOeClrOffset: UInt = 0x28
+
+    // MARK: - Hardware Timer Register Offsets
+
+    /// Hardware Timer TIMEHR offset (upper 32-bits).
+    public static let timerTimeHrOffset: UInt = 0x08
+
+    /// Hardware Timer TIMELR offset (lower 32-bits, latches TIMEHR).
+    public static let timerTimeLrOffset: UInt = 0x0C
+
+    // MARK: - IO Bank 0 Function Selectors
+
+    /// Selects UART function on GPIO pad (function 2).
+    public static let gpioFuncUart: UInt32 = 2
+
+    /// Selects SIO function on GPIO pad (function 5).
+    public static let gpioFuncSio: UInt32 = 5
+
+    // MARK: - Register Address Helpers
+
+    /// Calculates the address of the IO_BANK0 GPIO control register for a given pin.
+    @inlinable
+    public static func ioBank0GpioCtrl(pin: UInt32) -> UInt {
+        ioBank0Base + UInt(pin * 8 + 4)
+    }
+
+    /// Calculates the address of the PADS_BANK0 pad configuration register for a given pin.
+    @inlinable
+    public static func padsBank0Gpio(pin: UInt32) -> UInt {
+        padsBank0Base + UInt(0x04 + pin * 4)
+    }
+
+    // MARK: - Zero-Branch MMIO Register Accessors
+
+    /// Returns a typed pointer to the hardware register at `address` without optional branching.
+    @inlinable
+    @inline(__always)
+    public static func reg(_ address: UInt) -> UnsafeMutablePointer<UInt32> {
+        UnsafeMutablePointer(bitPattern: address)!
+    }
+
+    /// Reads a 32-bit register value directly from hardware address without branching.
+    @inlinable
+    @inline(__always)
+    public static func read(_ address: UInt) -> UInt32 {
+        reg(address).pointee
+    }
+
+    /// Writes a 32-bit register value directly to hardware address without branching.
+    @inlinable
+    @inline(__always)
+    public static func write(_ address: UInt, _ value: UInt32) {
+        reg(address).pointee = value
+    }
 }

@@ -14,12 +14,9 @@ public struct SIOFifo: ~Copyable {
     @inlinable
     public var isReadReady: Bool {
         #if Embedded
-            if let ptr = UnsafePointer<UInt32>(bitPattern: PicoIO.sioFifoStatus) {
-                return (ptr.pointee & 0x01) != 0
-            }
-            return false
+            (PicoIO.read(PicoIO.sioFifoStatus) & 0x01) != 0
         #else
-            return PicoVirtualPlatform.isSIOReadReady
+            PicoVirtualPlatform.isSIOReadReady
         #endif
     }
 
@@ -27,12 +24,9 @@ public struct SIOFifo: ~Copyable {
     @inlinable
     public var isWriteReady: Bool {
         #if Embedded
-            if let ptr = UnsafePointer<UInt32>(bitPattern: PicoIO.sioFifoStatus) {
-                return (ptr.pointee & 0x02) != 0
-            }
-            return false
+            (PicoIO.read(PicoIO.sioFifoStatus) & 0x02) != 0
         #else
-            return PicoVirtualPlatform.isSIOWriteReady
+            PicoVirtualPlatform.isSIOWriteReady
         #endif
     }
 
@@ -43,9 +37,7 @@ public struct SIOFifo: ~Copyable {
     public func push(_ value: UInt32) -> Bool {
         guard isWriteReady else { return false }
         #if Embedded
-            if let ptr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioFifoWrite) {
-                ptr.pointee = value
-            }
+            PicoIO.write(PicoIO.sioFifoWrite, value)
         #else
             PicoVirtualPlatform.pushSIO(value)
         #endif
@@ -64,10 +56,7 @@ public struct SIOFifo: ~Copyable {
     public func pop() -> UInt32? {
         guard isReadReady else { return nil }
         #if Embedded
-            if let ptr = UnsafePointer<UInt32>(bitPattern: PicoIO.sioFifoRead) {
-                return ptr.pointee
-            }
-            return nil
+            return PicoIO.read(PicoIO.sioFifoRead)
         #else
             return PicoVirtualPlatform.popSIO()
         #endif

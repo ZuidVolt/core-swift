@@ -101,7 +101,18 @@ public enum WallClock {
     /// calls — always difference with the fallible APIs above.
     @inlinable
     public static func now() -> UnixMoment {
-        UnixMoment(epochNanos: Clock.backend.wallNanos())
+        let ticks = Clock.backend.wallTicks
+        let val = ticks()
+        switch Clock.backend.resolution {
+        case .nanoseconds:
+            return UnixMoment(epochNanos: val)
+        case .microseconds:
+            return UnixMoment(epochNanos: val &* 1_000)
+        case .milliseconds:
+            return UnixMoment(epochNanos: val &* 1_000_000)
+        case .custom(let freq):
+            return UnixMoment(epochNanos: (val &* 1_000_000_000) / Int64(freq))
+        }
     }
 }
 

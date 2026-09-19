@@ -18,13 +18,9 @@ public struct Watchdog: ~Copyable {
         let us = UInt32(min(max(timeout.nanoseconds / 1_000, 1), 0x7F_FFFF))
         #if Embedded
             // Load timer with 2 * us (RP2040 watchdog counts down at 2 ticks per µs)
-            if let loadPtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.watchdogBase + 0x04) {
-                loadPtr.pointee = us &* 2
-            }
+            PicoIO.write(PicoIO.watchdogBase + 0x04, us &* 2)
             // Enable watchdog timer
-            if let ctrlPtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.watchdogBase) {
-                ctrlPtr.pointee = (1 << 30) | (us &* 2)
-            }
+            PicoIO.write(PicoIO.watchdogBase, (1 << 30) | (us &* 2))
         #else
             PicoVirtualPlatform.startWatchdog(timeoutMicros: us)
         #endif
@@ -34,11 +30,8 @@ public struct Watchdog: ~Copyable {
     @inlinable
     public func feed() {
         #if Embedded
-            if let loadPtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.watchdogBase + 0x04),
-                let ctrlPtr = UnsafePointer<UInt32>(bitPattern: PicoIO.watchdogBase) {
-                let time = ctrlPtr.pointee & 0x00FF_FFFF
-                loadPtr.pointee = time
-            }
+            let time = PicoIO.read(PicoIO.watchdogBase) & 0x00FF_FFFF
+            PicoIO.write(PicoIO.watchdogBase + 0x04, time)
         #else
             PicoVirtualPlatform.feedWatchdog()
         #endif
@@ -50,13 +43,9 @@ public struct Watchdog: ~Copyable {
     public func reboot(reason: UInt32 = 0) -> Never {
         #if Embedded
             // Store reason code in scratch register 4 (survives watchdog reboot)
-            if let scratchPtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.watchdogScratch4) {
-                scratchPtr.pointee = reason
-            }
+            PicoIO.write(PicoIO.watchdogScratch4, reason)
             // Trigger immediate watchdog reset
-            if let ctrlPtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.watchdogBase) {
-                ctrlPtr.pointee = (1 << 31)
-            }
+            PicoIO.write(PicoIO.watchdogBase, 1 << 31)
             while true {}
         #else
             PicoVirtualPlatform.triggerWatchdogReboot(reason: reason)

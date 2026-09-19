@@ -20,6 +20,11 @@ private func virtualSleep(_ nanos: UInt64) {
     virtualWallNanos += Int64(nanos)
 }
 
+nonisolated(unsafe) var virtualMicros: UInt64 = 0
+private func virtualNowMicros() -> UInt64 { virtualMicros }
+private func virtualSleepMicros(_ us: UInt64) { virtualMicros += us }
+private func virtualWallMicros() -> Int64 { Int64(virtualMicros) }
+
 private func withVirtualClock<R>(resolution: Duration = .nanoseconds(1), _ body: () throws -> R) rethrows -> R {
     virtualNanos = 1_000_000_000
     virtualWallNanos = 1_700_000_000_000_000_000
@@ -448,5 +453,35 @@ struct TimeTests {
         let theirsAsOurs = Duration(nanoseconds: theirsNanos)
         let delta = ours > theirsAsOurs ? ours - theirsAsOurs : theirsAsOurs - ours
         #expect(delta < Duration.milliseconds(50))
+    }
+
+    @Test("Microsecond resolution backend processes ticks and durations natively")
+    func testMicrosecondClockBackend() {
+        virtualMicros = 500_000
+        let backend = ClockBackend.microseconds(
+            nowTicks: virtualNowMicros,
+            sleepTicks: virtualSleepMicros,
+            wallTicks: virtualWallMicros,
+            minimumResolution: .microseconds(1)
+        )
+        Clock.withBackend(backend) {
+            let t0 = Instant.now()
+            #expect(t0.rawTicks == 500_000)
+            #expect(t0.rawNanos == 500_000_000)
+
+            Clock.sleep(.microseconds(150))
+            #expect(virtualMicros == 500_150)
+
+            let t1 = Instant.now()
+            #expect(t1.ticksSince(t0) == 150)
+            #expect(t0.elapsedTicks() == 150)
+            #expect(t1.durationSince(t0) == Duration.microseconds(150))
+
+            let advanced = t0.advanced(by: .microseconds(50))
+            #expect(advanced.rawTicks == 500_050)
+
+            let wall = WallClock.now()
+            #expect(wall.epochNanos == 500_150_000)
+        }
     }
 }

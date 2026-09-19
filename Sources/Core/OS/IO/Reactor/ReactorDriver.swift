@@ -430,7 +430,7 @@
             public static var current: Driver?
 
             public static let shared: Driver = {
-                #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+                #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
                     return try! Driver(backend: .host)
                 #else
                     panic("IO.Reactor.Driver.shared requires host services; install an explicit task-local driver")

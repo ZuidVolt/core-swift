@@ -1,19 +1,27 @@
-// Sources/Core/Time/ClockBackend.swift
+/// Resolution and frequency scale of a clock backend.
+public enum ClockResolution: Sendable, BitwiseCopyable, Equatable, Hashable {
+    case nanoseconds  // 1 GHz (Darwin, Linux host OS)
+    case microseconds  // 1 MHz (RP2040, ESP32)
+    case milliseconds  // 1 kHz (Cortex-M SysTick)
+    case custom(frequencyHz: UInt64)
+}
 
-/// Reads the current monotonic time in nanoseconds. C-convention so firmware
+/// Reads the current monotonic time in ticks. C-convention so firmware
 /// can install a `SysTick`/timer-register reader with zero ARC.
 public typealias MonotonicNowHook = @convention(c) () -> UInt64
 
-/// Sleeps at least `nanos` nanoseconds. C-convention, same rationale.
-public typealias SleepNanosHook = @convention(c) (UInt64) -> Void
+/// Sleeps at least `ticks` units. C-convention, same rationale.
+public typealias SleepTicksHook = @convention(c) (UInt64) -> Void
+public typealias SleepNanosHook = SleepTicksHook
 
-/// Reads the current wall time as nanoseconds since the Unix epoch.
+/// Reads the current wall time as ticks since the Unix epoch.
 /// C-convention so firmware with an RTC can install a reader with zero ARC.
 /// May jump forwards or backwards (NTP steps, manual sets) — callers must
 /// use the fallible `UnixMoment` differencing, never assume monotonicity.
-public typealias WallNowHook = @convention(c) () -> Int64
+public typealias WallTicksHook = @convention(c) () -> Int64
+public typealias WallNowHook = WallTicksHook
 
-/// The installed timing backend: three function pointers plus opaque context.
+/// The installed timing backend: resolution plus function pointers and opaque context.
 ///
 /// Mirrors the `Panic.handler` / `Allocator.default` pattern:
 /// - On hosted targets this defaults to `clock_gettime(CLOCK_MONOTONIC)` /
@@ -25,11 +33,47 @@ public typealias WallNowHook = @convention(c) () -> Int64
 ///   previous backend on scope exit (deterministic simulation for free:
 ///   virtual time advances only when the test says so).
 public struct ClockBackend: Copyable, @unchecked Sendable {
-    public var nowNanos: MonotonicNowHook
-    public var sleepNanos: SleepNanosHook
-    public var wallNanos: WallNowHook
+    public var resolution: ClockResolution
+    public var nowTicks: MonotonicNowHook
+    public var sleepTicks: SleepTicksHook
+    public var wallTicks: WallTicksHook
     public var minimumResolution: Duration
     public var context: UnsafeMutableRawPointer?
+
+    @inlinable
+    public var nowNanos: MonotonicNowHook {
+        get { nowTicks }
+        set { nowTicks = newValue }
+    }
+
+    @inlinable
+    public var sleepNanos: SleepTicksHook {
+        get { sleepTicks }
+        set { sleepTicks = newValue }
+    }
+
+    @inlinable
+    public var wallNanos: WallTicksHook {
+        get { wallTicks }
+        set { wallTicks = newValue }
+    }
+
+    @inlinable
+    public init(
+        resolution: ClockResolution = .nanoseconds,
+        nowTicks: MonotonicNowHook,
+        sleepTicks: SleepTicksHook,
+        wallTicks: WallTicksHook,
+        minimumResolution: Duration = .microseconds(1),
+        context: UnsafeMutableRawPointer? = nil
+    ) {
+        self.resolution = resolution
+        self.nowTicks = nowTicks
+        self.sleepTicks = sleepTicks
+        self.wallTicks = wallTicks
+        self.minimumResolution = minimumResolution
+        self.context = context
+    }
 
     @inlinable
     public init(
@@ -39,11 +83,68 @@ public struct ClockBackend: Copyable, @unchecked Sendable {
         minimumResolution: Duration = .microseconds(1),
         context: UnsafeMutableRawPointer? = nil
     ) {
-        self.nowNanos = nowNanos
-        self.sleepNanos = sleepNanos
-        self.wallNanos = wallNanos
-        self.minimumResolution = minimumResolution
-        self.context = context
+        self.init(
+            resolution: .nanoseconds,
+            nowTicks: nowNanos,
+            sleepTicks: sleepNanos,
+            wallTicks: wallNanos,
+            minimumResolution: minimumResolution,
+            context: context
+        )
+    }
+
+    @inlinable
+    public static func nanoseconds(
+        nowTicks: MonotonicNowHook,
+        sleepTicks: SleepTicksHook,
+        wallTicks: WallTicksHook,
+        minimumResolution: Duration = .nanoseconds(1),
+        context: UnsafeMutableRawPointer? = nil
+    ) -> Self {
+        Self(
+            resolution: .nanoseconds,
+            nowTicks: nowTicks,
+            sleepTicks: sleepTicks,
+            wallTicks: wallTicks,
+            minimumResolution: minimumResolution,
+            context: context
+        )
+    }
+
+    @inlinable
+    public static func microseconds(
+        nowTicks: MonotonicNowHook,
+        sleepTicks: SleepTicksHook,
+        wallTicks: WallTicksHook,
+        minimumResolution: Duration = .microseconds(1),
+        context: UnsafeMutableRawPointer? = nil
+    ) -> Self {
+        Self(
+            resolution: .microseconds,
+            nowTicks: nowTicks,
+            sleepTicks: sleepTicks,
+            wallTicks: wallTicks,
+            minimumResolution: minimumResolution,
+            context: context
+        )
+    }
+
+    @inlinable
+    public static func milliseconds(
+        nowTicks: MonotonicNowHook,
+        sleepTicks: SleepTicksHook,
+        wallTicks: WallTicksHook,
+        minimumResolution: Duration = .milliseconds(1),
+        context: UnsafeMutableRawPointer? = nil
+    ) -> Self {
+        Self(
+            resolution: .milliseconds,
+            nowTicks: nowTicks,
+            sleepTicks: sleepTicks,
+            wallTicks: wallTicks,
+            minimumResolution: minimumResolution,
+            context: context
+        )
     }
 }
 
@@ -105,20 +206,22 @@ public enum Clock {
         public static var localBackend: ClockBackend?
     #endif
 
-    #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+    #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
         /// Default process-wide host clock backend.
         public static nonisolated(unsafe) var defaultBackend = ClockBackend(
-            nowNanos: hostMonotonicNanos,
-            sleepNanos: hostSleepNanos,
-            wallNanos: hostWallNanos,
+            resolution: .nanoseconds,
+            nowTicks: hostMonotonicNanos,
+            sleepTicks: hostSleepNanos,
+            wallTicks: hostWallNanos,
             minimumResolution: hostClockResolution()
         )
     #else
         /// Default process-wide clock backend. Starts unconfigured on embedded firmware.
         public static nonisolated(unsafe) var defaultBackend = ClockBackend(
-            nowNanos: unconfiguredMonotonicNanos,
-            sleepNanos: unconfiguredSleepNanos,
-            wallNanos: unconfiguredWallNanos
+            resolution: .nanoseconds,
+            nowTicks: unconfiguredMonotonicNanos,
+            sleepTicks: unconfiguredSleepNanos,
+            wallTicks: unconfiguredWallNanos
         )
     #endif
 
@@ -171,7 +274,25 @@ public enum Clock {
     @inlinable
     public static func sleep(_ duration: Duration) {
         if duration.nanoseconds <= 0 { return }
-        backend.sleepNanos(UInt64(bitPattern: duration.nanoseconds))
+        switch backend.resolution {
+        case .nanoseconds:
+            backend.sleepTicks(UInt64(bitPattern: duration.nanoseconds))
+        case .microseconds:
+            let us = duration.asMicros
+            if us > 0 {
+                backend.sleepTicks(UInt64(bitPattern: us))
+            }
+        case .milliseconds:
+            let ms = duration.asMillis
+            if ms > 0 {
+                backend.sleepTicks(UInt64(bitPattern: ms))
+            }
+        case .custom(let freq):
+            let ticks = (UInt64(bitPattern: duration.nanoseconds) &* freq) / 1_000_000_000
+            if ticks > 0 {
+                backend.sleepTicks(ticks)
+            }
+        }
     }
 
     /// Measures the elapsed time to execute `work` (stdlib `measure` parity).
@@ -195,9 +316,9 @@ public enum Clock {
     public static func accurateSleep(_ duration: Duration, spinThreshold: Duration = .milliseconds(1)) {
         if duration.nanoseconds <= 0 { return }
         let deadline = Instant.now().advanced(by: duration)
-        let bulk = duration.nanoseconds - spinThreshold.nanoseconds
-        if bulk > 0 {
-            backend.sleepNanos(UInt64(bitPattern: bulk))
+        let bulk = duration - spinThreshold
+        if bulk.nanoseconds > 0 {
+            sleep(bulk)
         }
         while Instant.now() < deadline {
             // Intentional busy-spin: do not yield, do not relax.

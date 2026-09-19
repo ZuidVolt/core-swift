@@ -1,0 +1,8 @@
+// Sources/CoreCxx/include/cassert
+#pragma once
+
+#if __has_include_next(<cassert>)
+#include_next <cassert>
+#else
+#include <assert.h>
+#endif

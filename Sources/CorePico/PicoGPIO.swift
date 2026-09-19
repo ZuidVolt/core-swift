@@ -48,7 +48,8 @@ public enum PullDown: PinPull {}
 public protocol PinMode: Sendable {}
 public enum Disabled: PinMode {}
 public enum Output: PinMode {}
-public struct Input<Pull: PinPull>: PinMode {}
+public protocol AnyInputMode: PinMode {}
+public struct Input<Pull: PinPull>: AnyInputMode {}
 public struct Function<F: Sendable>: PinMode {}
 
 public enum UARTFunction: Sendable {}
@@ -79,14 +80,11 @@ public struct Pin<ID: PinID, Mode: PinMode>: ~Copyable {
     public consuming func intoOutput() -> Pin<ID, Output> {
         #if Embedded
             // Select SIO function (5) in IO_BANK0_GPIO_CTRL
-            let ctrlAddr = PicoIO.ioBank0Base + UInt(ID.pinNumber * 8 + 4)
-            if let ptr = UnsafeMutablePointer<UInt32>(bitPattern: ctrlAddr) {
-                ptr.pointee = 5
-            }
+            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: ID.pinNumber), PicoIO.gpioFuncSio)
+            // Configure PADS_BANK0: IE = 1 (bit 6), OD = 0 (bit 7)
+            PicoIO.write(PicoIO.padsBank0Gpio(pin: ID.pinNumber), 1 << 6)
             // Set output enable in SIO_GPIO_OE_SET
-            if let ptr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x24) {
-                ptr.pointee = mask
-            }
+            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOeSetOffset, mask)
         #else
             PicoVirtualPlatform.setPinDirection(ID.pinNumber, isOutput: true)
         #endif
@@ -97,10 +95,18 @@ public struct Pin<ID: PinID, Mode: PinMode>: ~Copyable {
     @inlinable
     public consuming func intoInput<Pull: PinPull>(pull: Pull.Type = Pull.self) -> Pin<ID, Input<Pull>> {
         #if Embedded
-            // Clear output enable in SIO_GPIO_OE_CLR
-            if let ptr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x28) {
-                ptr.pointee = mask
+            // Select SIO function (5) in IO_BANK0_GPIO_CTRL
+            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: ID.pinNumber), PicoIO.gpioFuncSio)
+            // Configure PADS_BANK0: IE = 1 (bit 6), OD = 1 (bit 7), plus pull resistors
+            var padVal: UInt32 = (1 << 7) | (1 << 6)
+            if Pull.self == PullUp.self {
+                padVal |= (1 << 3)
+            } else if Pull.self == PullDown.self {
+                padVal |= (1 << 2)
             }
+            PicoIO.write(PicoIO.padsBank0Gpio(pin: ID.pinNumber), padVal)
+            // Clear output enable in SIO_GPIO_OE_CLR
+            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOeClrOffset, mask)
         #else
             PicoVirtualPlatform.setPinDirection(ID.pinNumber, isOutput: false)
         #endif
@@ -115,9 +121,7 @@ extension Pin where Mode == Output {
     @inlinable
     public func setHigh() {
         #if Embedded
-            if let ptr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x14) {
-                ptr.pointee = mask
-            }
+            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOutSetOffset, mask)
         #else
             PicoVirtualPlatform.setPinLevel(ID.pinNumber, high: true)
         #endif
@@ -127,9 +131,7 @@ extension Pin where Mode == Output {
     @inlinable
     public func setLow() {
         #if Embedded
-            if let ptr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x18) {
-                ptr.pointee = mask
-            }
+            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOutClrOffset, mask)
         #else
             PicoVirtualPlatform.setPinLevel(ID.pinNumber, high: false)
         #endif
@@ -139,9 +141,7 @@ extension Pin where Mode == Output {
     @inlinable
     public func toggle() {
         #if Embedded
-            if let ptr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x1C) {
-                ptr.pointee = mask
-            }
+            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOutXorOffset, mask)
         #else
             PicoVirtualPlatform.togglePin(ID.pinNumber)
         #endif
@@ -151,71 +151,27 @@ extension Pin where Mode == Output {
     @inlinable
     public var isHigh: Bool {
         #if Embedded
-            if let ptr = UnsafePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x10) {
-                return (ptr.pointee & mask) != 0
-            }
-            return false
+            (PicoIO.read(PicoIO.sioBase + PicoIO.sioGpioOutOffset) & mask) != 0
         #else
-            return PicoVirtualPlatform.getPinLevel(ID.pinNumber)
+            PicoVirtualPlatform.getPinLevel(ID.pinNumber)
         #endif
     }
 }
 
 // MARK: - Input Operations
 
-extension Pin where Mode == Input<PullNone> {
+extension Pin where Mode: AnyInputMode {
     /// Whether the physical input pin level is currently high.
     @inlinable
     public var isHigh: Bool {
         #if Embedded
-            if let ptr = UnsafePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x04) {
-                return (ptr.pointee & mask) != 0
-            }
-            return false
+            (PicoIO.read(PicoIO.sioBase + PicoIO.sioGpioInOffset) & mask) != 0
         #else
-            return PicoVirtualPlatform.getPinLevel(ID.pinNumber)
+            PicoVirtualPlatform.getPinLevel(ID.pinNumber)
         #endif
     }
 
     /// Whether the physical input pin level is currently low.
-    @inlinable
-    public var isLow: Bool {
-        !isHigh
-    }
-}
-
-extension Pin where Mode == Input<PullUp> {
-    @inlinable
-    public var isHigh: Bool {
-        #if Embedded
-            if let ptr = UnsafePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x04) {
-                return (ptr.pointee & mask) != 0
-            }
-            return false
-        #else
-            return PicoVirtualPlatform.getPinLevel(ID.pinNumber)
-        #endif
-    }
-
-    @inlinable
-    public var isLow: Bool {
-        !isHigh
-    }
-}
-
-extension Pin where Mode == Input<PullDown> {
-    @inlinable
-    public var isHigh: Bool {
-        #if Embedded
-            if let ptr = UnsafePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x04) {
-                return (ptr.pointee & mask) != 0
-            }
-            return false
-        #else
-            return PicoVirtualPlatform.getPinLevel(ID.pinNumber)
-        #endif
-    }
-
     @inlinable
     public var isLow: Bool {
         !isHigh

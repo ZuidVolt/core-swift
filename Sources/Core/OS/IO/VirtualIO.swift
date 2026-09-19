@@ -2432,4 +2432,260 @@
         }
         return mb.base.processPeekExited(pid) ? 1 : 0
     }
+
+    // MARK: - Virtual Serial Port & Character Stream Simulation
+
+    extension VirtualIO {
+        /// In-memory bidirectional serial/UART stream for simulating embedded peripheral communications.
+        public final class VirtualSerialPort: @unchecked Sendable {
+            public let name: String
+            public let baudRate: UInt32
+            public let rxCapacity: Int
+            public let txCapacity: Int
+            public var capacity: Int { rxCapacity }
+            public var platform: IO.Platform
+            public var eofOnEmpty: Bool
+
+            private let lock = Mutex<State>(State())
+
+            private struct State {
+                var rxQueue: [UInt8] = []
+                var txQueue: [UInt8] = []
+                var isClosed: Bool = false
+                var hasRxOverrun: Bool = false
+            }
+
+            public init(
+                name: String = "uart0",
+                baudRate: UInt32 = 115_200,
+                capacity: Int = 4_096,
+                rxCapacity: Int? = nil,
+                txCapacity: Int? = nil,
+                platform: IO.Platform = .current,
+                eofOnEmpty: Bool = false
+            ) {
+                self.name = name
+                self.baudRate = baudRate
+                self.rxCapacity = rxCapacity ?? capacity
+                self.txCapacity = txCapacity ?? max(capacity, 65_536)
+                self.platform = platform
+                self.eofOnEmpty = eofOnEmpty
+            }
+
+            /// Injects bytes into the RX queue (simulating incoming data from external hardware).
+            ///
+            /// If injected bytes exceed available capacity, sets `hasRxOverrun` to `true`
+            /// and discards excess bytes, matching physical UART FIFO hardware overflow behavior.
+            public func injectRx(_ bytes: [UInt8]) {
+                lock.withLock { state in
+                    let space = max(0, rxCapacity - state.rxQueue.count)
+                    if bytes.count > space {
+                        state.hasRxOverrun = true
+                    }
+                    let count = min(bytes.count, space)
+                    state.rxQueue.append(contentsOf: bytes.prefix(count))
+                }
+            }
+
+            /// Injects a UTF-8 string into the RX queue.
+            public func injectRx(_ string: String) {
+                injectRx(Array(string.utf8))
+            }
+
+            /// Whether an RX FIFO overrun condition has occurred.
+            public var hasRxOverrun: Bool {
+                lock.withLock { $0.hasRxOverrun }
+            }
+
+            /// Clears the RX FIFO overrun flag (analogous to writing to UARTECR on RP2040 PL011).
+            public func clearRxOverrun() {
+                lock.withLock { state in
+                    state.hasRxOverrun = false
+                }
+            }
+
+            /// Reads received bytes from the TX queue (data transmitted by firmware).
+            public func drainTx() -> [UInt8] {
+                lock.withLock { state in
+                    let bytes = state.txQueue
+                    state.txQueue.removeAll(keepingCapacity: true)
+                    return bytes
+                }
+            }
+
+            /// Drains transmitted bytes as a UTF-8 string.
+            public func drainTxString() -> String {
+                String(decoding: drainTx(), as: UTF8.self)
+            }
+
+            /// Inspects transmitted bytes without removing them from the TX queue.
+            public func peekTx() -> [UInt8] {
+                lock.withLock { $0.txQueue }
+            }
+
+            /// Inspects transmitted bytes as a UTF-8 string without removing them from the TX queue.
+            public func peekTxString() -> String {
+                String(decoding: peekTx(), as: UTF8.self)
+            }
+
+            /// Number of bytes currently pending in the RX FIFO.
+            public var availableRxBytes: Int {
+                lock.withLock { $0.rxQueue.count }
+            }
+
+            /// Number of bytes currently pending in the TX FIFO.
+            public var availableTxBytes: Int {
+                lock.withLock { $0.txQueue.count }
+            }
+
+            /// Clears all internal queues and resets flags.
+            public func reset() {
+                lock.withLock { state in
+                    state.rxQueue.removeAll(keepingCapacity: true)
+                    state.txQueue.removeAll(keepingCapacity: true)
+                    state.isClosed = false
+                    state.hasRxOverrun = false
+                }
+            }
+
+            /// Closes the serial port.
+            public func close() {
+                lock.withLock { $0.isClosed = true }
+            }
+
+            public func read(into buf: UnsafeMutablePointer<UInt8>, count: Int) -> Int {
+                lock.withLock { state in
+                    guard !state.isClosed else { return 0 }
+                    if state.rxQueue.isEmpty {
+                        return eofOnEmpty ? 0 : -1  // 0 = EOF, -1 = wouldBlock
+                    }
+                    let toRead = min(count, state.rxQueue.count)
+                    for i in 0..<toRead {
+                        buf[i] = state.rxQueue.removeFirst()
+                    }
+                    return toRead
+                }
+            }
+
+            public func write(from buf: UnsafePointer<UInt8>, count: Int) -> Int {
+                lock.withLock { state in
+                    guard !state.isClosed else { return -1 }
+                    let space = max(0, txCapacity - state.txQueue.count)
+                    let toWrite = min(count, space)
+                    guard toWrite > 0 else { return -1 }  // wouldBlock
+                    for i in 0..<toWrite {
+                        state.txQueue.append(buf[i])
+                    }
+                    return toWrite
+                }
+            }
+
+            public func writev(from iov: UnsafeRawPointer?, count: Int32) -> Int {
+                guard let iov, count > 0 else { return 0 }
+                let vecs = iov.assumingMemoryBound(to: IOVec.self)
+                var total = 0
+                for i in 0..<Int(count) {
+                    let v = vecs[i]
+                    guard let base = v.base, v.len > 0 else { continue }
+                    let ptr = base.assumingMemoryBound(to: UInt8.self)
+                    let w = write(from: ptr, count: v.len)
+                    if w < 0 { return total > 0 ? total : w }
+                    total += w
+                }
+                return total
+            }
+
+            public func readv(into iov: UnsafeMutableRawPointer?, count: Int32) -> Int {
+                guard let iov, count > 0 else { return 0 }
+                let vecs = iov.assumingMemoryBound(to: IOVec.self)
+                var total = 0
+                for i in 0..<Int(count) {
+                    let v = vecs[i]
+                    guard let base = v.base, v.len > 0 else { continue }
+                    let ptr = base.assumingMemoryBound(to: UInt8.self)
+                    let r = read(into: ptr, count: v.len)
+                    if r <= 0 { return total > 0 ? total : r }
+                    total += r
+                }
+                return total
+            }
+
+            /// Creates a standalone `IO.Backend` routing I/O through this virtual serial port.
+            public func makeBackend(platform: IO.Platform = .current) -> IO.Backend {
+                let ctx = Unmanaged.passUnretained(self).toOpaque()
+                var backend = IO.Backend(
+                    open: { _, _, _, _ in 0 },
+                    close: { ctx, _ in
+                        guard let ctx else { return 0 }
+                        let port = Unmanaged<VirtualSerialPort>.fromOpaque(ctx).takeUnretainedValue()
+                        port.close()
+                        return 0
+                    },
+                    read: { ctx, fd, buf, count in
+                        guard let ctx, let buf, count > 0 else { return 0 }
+                        guard fd == 0 else { return -1 }
+                        let port = Unmanaged<VirtualSerialPort>.fromOpaque(ctx).takeUnretainedValue()
+                        let ptr = buf.assumingMemoryBound(to: UInt8.self)
+                        return port.read(into: ptr, count: count)
+                    },
+                    write: { ctx, fd, buf, count in
+                        guard let ctx, let buf, count > 0 else { return 0 }
+                        guard fd == 1 || fd == 2 else { return -1 }
+                        let port = Unmanaged<VirtualSerialPort>.fromOpaque(ctx).takeUnretainedValue()
+                        let ptr = buf.assumingMemoryBound(to: UInt8.self)
+                        return port.write(from: ptr, count: count)
+                    },
+                    pread: { _, _, _, _, _ in -1 },
+                    pwrite: { _, _, _, _, _ in -1 },
+                    seek: { _, _, _, _ in -1 },
+                    sync: { _, _ in 0 },
+                    pipe: { _, _, _ in -1 },
+                    flock: { _, _, _ in 0 },
+                    stat: { _, _, _, _, _ in 0 },
+                    truncate: { _, _, _ in -1 },
+                    duplicate: { _, fd in fd },
+                    isNonBlocking: { _, _ in 1 },
+                    setNonBlocking: { _, _, _ in 0 },
+                    writev: { ctx, fd, iovs, count in
+                        guard let ctx, iovs != nil, count > 0 else { return 0 }
+                        guard fd == 1 || fd == 2 else { return -1 }
+                        let port = Unmanaged<VirtualSerialPort>.fromOpaque(ctx).takeUnretainedValue()
+                        return port.writev(from: iovs, count: count)
+                    },
+                    readv: { ctx, fd, iovs, count in
+                        guard let ctx, iovs != nil, count > 0 else { return 0 }
+                        guard fd == 0 else { return -1 }
+                        let port = Unmanaged<VirtualSerialPort>.fromOpaque(ctx).takeUnretainedValue()
+                        return port.readv(into: iovs, count: count)
+                    },
+                    openat: { _, _, _, _, _ in -1 },
+                    unlink: { _, _ in -1 },
+                    rename: { _, _, _ in -1 },
+                    getErrno: { ctx in
+                        guard let ctx else { return 35 }
+                        let port = Unmanaged<VirtualSerialPort>.fromOpaque(ctx).takeUnretainedValue()
+                        return port.platform == .darwin ? 35 : 11
+                    },
+                    socket: { _, _, _, _, _, _ in -1 },
+                    socketpair: { _, _, _, _, _, _, _ in -1 },
+                    bind: { _, _, _, _ in -1 },
+                    listen: { _, _, _ in -1 },
+                    accept: { _, _, _, _, _, _ in -1 },
+                    connect: { _, _, _, _ in -1 },
+                    shutdown: { _, _, _ in 0 },
+                    getsockname: { _, _, _, _ in -1 },
+                    getpeername: { _, _, _, _ in -1 },
+                    setsockopt: { _, _, _, _, _, _ in -1 },
+                    getsockopt: { _, _, _, _, _, _ in -1 },
+                    reactorCreate: { _, _ in -1 },
+                    reactorCtl: { _, _, _, _, _, _ in -1 },
+                    reactorPoll: { _, _, _, _, _ in 0 },
+                    platform: platform,
+                    context: ctx
+                )
+                backend.owner = self
+                return backend
+            }
+        }
+    }
 #endif

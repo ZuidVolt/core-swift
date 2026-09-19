@@ -3,7 +3,7 @@ import CorePico
 import PropertyBased
 import Testing
 
-@Suite("Pico Property-Based Tests")
+@Suite("Pico Property-Based Tests", .serialized)
 struct PicoPropertyTests {
 
     @Test("Arbitrary byte chunks round-trip identically through virtual UART0")
@@ -14,7 +14,7 @@ struct PicoPropertyTests {
                 payload.withSpan { span in
                     try? FS.File.standardOutput.writeAll(from: ByteSpan(span))
                 }
-                let captured = platform.drainUartOutput()
+                let captured = platform.uart0.drainTx()
                 #expect(captured == payload)
             }
         }

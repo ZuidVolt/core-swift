@@ -90,7 +90,7 @@ public struct Allocator: Copyable, @unchecked Sendable {
 
     // MARK: - Global & Default Allocator Architecture
 
-    #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+    #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
         /// The active default allocator for dynamic memory allocations.
         ///
         /// On standard platforms (macOS/Linux), this defaults to `Allocator.system` (libc `malloc`/`free`).
