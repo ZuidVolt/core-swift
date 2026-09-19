@@ -9,11 +9,7 @@ struct FlagsMCDCTests {
         var append: Bool
 
         static var all: [FlagState] {
-            [false, true].flatMap { r in
-                [false, true].flatMap { w in
-                    [false, true].map { a in FlagState(read: r, write: w, append: a) }
-                }
-            }
+            MCDCStates.cube(3).map { FlagState(read: $0[0], write: $0[1], append: $0[2]) }
         }
     }
 
@@ -26,14 +22,19 @@ struct FlagsMCDCTests {
         }
     }
 
-    static let conditionNames = ["read", "write", "append"]
-
-    static func project(_ s: FlagState) -> [Bool] {
-        [s.read, s.write, s.append]
-    }
-
     static func decide(_ s: FlagState) -> Bool {
         FS.Options().read(s.read).write(s.write).append(s.append).flags.contains(.readWrite)
+    }
+
+    static var decision: PredicateDecision<FlagState> {
+        PredicateDecision<FlagState>(
+            conditions: [
+                MCDCCondition("read") { $0.read },
+                MCDCCondition("write") { $0.write },
+                MCDCCondition("append") { $0.append },
+            ],
+            decide: decide,
+            feasibleStates: FlagState.all)
     }
 
     static func modeOutcome(read: Bool, write: Bool, append: Bool) -> ModeOutcome {
@@ -55,23 +56,16 @@ struct FlagsMCDCTests {
     func robinMinimalSuite() {
         let tree = BoolExpr.and([.condition(0), .or([.condition(1), .condition(2)])])
         #expect(tree.isSBE)
-        guard let built = RobinConstruction.generate(tree) else {
+        guard let rows = RobinConstruction.generate(tree) else {
             Issue.record("Robin construction refused SBE Flags shape")
             return
         }
-        #expect(built.rows.count == 4)
-        var colOf: [Int: Int] = [:]
-        for (c, o) in built.order.enumerated() { colOf[o] = c }
+        #expect(rows.count == 4)
         let eval: (ConditionVector) -> Bool = { tree.evaluate($0) }
-        for row in built.rows {
-            let state = FlagState(
-                read: row[colOf[0]!], write: row[colOf[1]!], append: row[colOf[2]!])
-            let vector = ConditionVector([state.read, state.write, state.append])
+        let vectors = rows.map { ConditionVector($0) }
+        for vector in vectors {
+            let state = FlagState(read: vector[0], write: vector[1], append: vector[2])
             #expect(Self.decide(state) == eval(vector))
-        }
-        var covered = Set<Int>()
-        let vectors = built.rows.map { row in
-            ConditionVector([row[colOf[0]!], row[colOf[1]!], row[colOf[2]!]])
         }
         var candidates: [IndependencePair] = []
         for v in vectors {
@@ -95,38 +89,20 @@ struct FlagsMCDCTests {
 
     @Test("Masking pairs execute through real Options with nothing uncovered")
     func maskingPairs() {
-        let decision = PredicateDecision<FlagState>(
-            conditionNames: Self.conditionNames,
-            project: Self.project,
-            decide: Self.decide,
-            feasibleStates: FlagState.all)
-        let pairs = decision.maskingPairs()
-        #expect(pairs.count == 3)
-        #expect(decision.uncoveredConditions().isEmpty)
-        let byVector = Dictionary(
-            uniqueKeysWithValues: FlagState.all.map {
-                (ConditionVector([$0.read, $0.write, $0.append]), $0)
-            })
-        decision.verifyPairs(pairs, states: byVector)
+        let pairs = Self.decision.maskingPairs()
+        #expect(pairs.count == Self.decision.conditionCount)
+        Self.decision.verifyCoverage(pairs: pairs, states: Self.decision.statePairs())
         let vectors = Set(pairs.flatMap { [$0.first, $0.second] })
         #expect(GenerationReport(conditionCount: 3, vectorCount: vectors.count).meetsMaskingMinimum)
     }
 
     @Test("Descriptor mode oracle propagates every independence pair")
     func modeOraclePropagates() {
-        let decision = PredicateDecision<FlagState>(
-            conditionNames: Self.conditionNames,
-            project: Self.project,
-            decide: Self.decide,
-            feasibleStates: FlagState.all)
-        let pairs = decision.maskingPairs()
+        let pairs = Self.decision.maskingPairs()
         let observable = ObservableDecision<FlagState, ModeOutcome>(
             decide: Self.decide,
             observe: { Self.modeOutcome(read: $0.read, write: $0.write, append: $0.append) })
-        let byVector = Dictionary(
-            uniqueKeysWithValues: FlagState.all.map {
-                (ConditionVector([$0.read, $0.write, $0.append]), $0)
-            })
-        observable.verifyPropagation(pairs, states: byVector)
+        Self.decision.verifyCoverage(
+            pairs: pairs, states: Self.decision.statePairs(), observable: observable)
     }
 }
