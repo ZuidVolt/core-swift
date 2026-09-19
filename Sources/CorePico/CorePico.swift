@@ -1,4 +1,4 @@
-import Core
+public import Core
 
 #if Embedded
     @usableFromInline
@@ -115,7 +115,23 @@ public enum CorePico {
         PicoPanic.install()
     }
 
+    /// Opt-in: initializes `Core.Allocator.default` using the platform heap (`malloc`/`free`).
+    ///
+    /// By default, `CorePico.install()` leaves `Allocator.default` zero-heap. Call this method
+    /// during boot if dynamic heap allocation is desired and `pico_malloc` is linked.
+    public static func installHeap() {
+        Allocator.default = .system
+    }
+
+    /// Opt-in: initializes `Core.Allocator.default` using a custom procedural allocator (e.g. `BufferArena`).
+    public static func installAllocator(_ allocator: Allocator) {
+        Allocator.default = allocator
+    }
+
     /// Complete device bring-up: installs hardware timer clock, UART0 standard I/O, and panic handler.
+    ///
+    /// Leaves `Allocator.default` strictly zero-heap by default. Use `installHeap()` or `installAllocator(_:)`
+    /// to opt into dynamic or static SRAM allocation.
     public static func install() {
         installClock()
         installStandardIO()

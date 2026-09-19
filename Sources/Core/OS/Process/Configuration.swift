@@ -209,7 +209,8 @@
                     pathBuf.removeAll()
                     guard pathBuf.tryAppendSpan(StringSpan(Span(_unsafeElements: dirBytes))) else { return nil }
                     if pathBuf.byteCount > 0,
-                        pathBuf.toPathSpan().asStringSpan()[pathBuf.byteCount - 1] != UInt8(ascii: "/") {
+                        pathBuf.toPathSpan().asStringSpan()[pathBuf.byteCount - 1] != UInt8(ascii: "/")
+                    {
                         _ = pathBuf.tryAppendByte(UInt8(ascii: "/"))
                     }
                     var exec = executableName
@@ -403,7 +404,8 @@
     /// A set of environment variables to use when running the subprocess.
     public struct Environment: Sendable, Hashable {
         public struct Key: Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible, Comparable, Codable,
-            LosslessStringConvertible {
+            LosslessStringConvertible
+        {
             public let rawValue: String
 
             public init(_ rawValue: String) {

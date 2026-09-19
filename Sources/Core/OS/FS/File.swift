@@ -123,7 +123,8 @@ extension FS {
             /// for async socket/reactor operations.
             @inlinable
             public static func withBackend<R>(_ newBackend: IO.Backend, _ body: () async throws -> R) async rethrows
-                -> R {
+                -> R
+            {
                 let driver = try? IO.Reactor.Driver(backend: newBackend)
                 return try await $localBackend.withValue(newBackend) {
                     try await IO.Reactor.Driver.$current.withValue(driver) {
@@ -909,7 +910,8 @@ extension FS {
         /// Vectored read into three mutable byte spans using atomic kernel `readv(2)` routed through `IO.Backend`.
         @inlinable
         public func readv(into b1: inout MutableByteSpan, _ b2: inout MutableByteSpan, _ b3: inout MutableByteSpan)
-            throws(IO.Error) -> Int {
+            throws(IO.Error) -> Int
+        {
             try asBorrowed().readv(into: &b1, &b2, &b3)
         }
 

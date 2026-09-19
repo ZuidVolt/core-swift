@@ -29,6 +29,23 @@
         // GPIO simulation state
         public internal(set) var pinLevels: [UInt32: Bool]
         public internal(set) var pinOutputs: [UInt32: Bool]
+        public internal(set) var pinFunctions: [UInt32: UInt32]
+
+        // PWM simulation state
+        public struct VirtualPWMSliceState: Sendable, Equatable {
+            public var enabled: Bool = false
+            public var phaseCorrect: Bool = false
+            public var divInt: UInt8 = 1
+            public var divFrac: UInt8 = 0
+            public var counter: UInt16 = 0
+            public var top: UInt16 = 0xFFFF
+            public var compareA: UInt16 = 0
+            public var compareB: UInt16 = 0
+
+            public init() {}
+        }
+
+        public internal(set) var pwmSlices: [UInt32: VirtualPWMSliceState]
 
         // SIO FIFO simulation state (8-entry FIFO)
         public internal(set) var sioRxQueue: [UInt32]
@@ -72,6 +89,8 @@
             )
             self.pinLevels = [:]
             self.pinOutputs = [:]
+            self.pinFunctions = [:]
+            self.pwmSlices = [:]
             self.sioRxQueue = []
             self.sioTxQueue = []
             self.sioLoopback = false
@@ -117,6 +136,50 @@
             guard let platform = activePlatform else { return }
             let current = platform.pinLevels[pin] ?? false
             platform.pinLevels[pin] = !current
+        }
+
+        public static func setPinFunction(_ pin: UInt32, function: UInt32) {
+            activePlatform?.pinFunctions[pin] = function
+        }
+
+        public static func getPinFunction(_ pin: UInt32) -> UInt32 {
+            activePlatform?.pinFunctions[pin] ?? 0
+        }
+
+        // MARK: - PWM Simulation
+
+        public static func setPWMWrap(slice: UInt32, top: UInt16) {
+            guard let platform = activePlatform else { return }
+            var s = platform.pwmSlices[slice] ?? VirtualPWMSliceState()
+            s.top = top
+            platform.pwmSlices[slice] = s
+        }
+
+        public static func setPWMCompare(slice: UInt32, channelA: UInt16?, channelB: UInt16?) {
+            guard let platform = activePlatform else { return }
+            var s = platform.pwmSlices[slice] ?? VirtualPWMSliceState()
+            if let a = channelA { s.compareA = a }
+            if let b = channelB { s.compareB = b }
+            platform.pwmSlices[slice] = s
+        }
+
+        public static func setPWMDivider(slice: UInt32, int: UInt8, frac: UInt8) {
+            guard let platform = activePlatform else { return }
+            var s = platform.pwmSlices[slice] ?? VirtualPWMSliceState()
+            s.divInt = int
+            s.divFrac = frac
+            platform.pwmSlices[slice] = s
+        }
+
+        public static func setPWMEnabled(slice: UInt32, enabled: Bool) {
+            guard let platform = activePlatform else { return }
+            var s = platform.pwmSlices[slice] ?? VirtualPWMSliceState()
+            s.enabled = enabled
+            platform.pwmSlices[slice] = s
+        }
+
+        public static func getPWMSlice(_ slice: UInt32) -> VirtualPWMSliceState {
+            activePlatform?.pwmSlices[slice] ?? VirtualPWMSliceState()
         }
 
         // MARK: - SIO FIFO Simulation

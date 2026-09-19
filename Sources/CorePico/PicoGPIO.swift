@@ -1,4 +1,4 @@
-import Core
+public import Core
 
 // MARK: - Pin Identifiers
 
@@ -112,11 +112,23 @@ public struct Pin<ID: PinID, Mode: PinMode>: ~Copyable {
         #endif
         return Pin<ID, Input<Pull>>()
     }
+
+    /// Transitions this pin into hardware PWM function mode (Function 4 on RP2040).
+    @inlinable
+    public consuming func intoPWM() -> Pin<ID, Function<PWMFunction>> {
+        #if Embedded
+            // Select PWM function (4) in IO_BANK0_GPIO_CTRL
+            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: ID.pinNumber), PicoIO.gpioFuncPwm)
+        #else
+            PicoVirtualPlatform.setPinFunction(ID.pinNumber, function: PicoIO.gpioFuncPwm)
+        #endif
+        return Pin<ID, Function<PWMFunction>>()
+    }
 }
 
 // MARK: - Output Operations
 
-extension Pin where Mode == Output {
+extension Pin: DigitalOutput where Mode == Output {
     /// Drives the GPIO pin high (logic 1) in a single clock cycle.
     @inlinable
     public func setHigh() {
@@ -147,6 +159,16 @@ extension Pin where Mode == Output {
         #endif
     }
 
+    /// Sets the output to high if `high` is true, or low if false.
+    @inlinable
+    public func set(_ high: Bool) {
+        if high {
+            setHigh()
+        } else {
+            setLow()
+        }
+    }
+
     /// Whether the output register for this pin is currently driven high.
     @inlinable
     public var isHigh: Bool {
@@ -160,7 +182,7 @@ extension Pin where Mode == Output {
 
 // MARK: - Input Operations
 
-extension Pin where Mode: AnyInputMode {
+extension Pin: DigitalInput where Mode: AnyInputMode {
     /// Whether the physical input pin level is currently high.
     @inlinable
     public var isHigh: Bool {

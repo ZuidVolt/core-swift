@@ -239,7 +239,8 @@ extension Net {
             }
             // Check for EINPROGRESS, EWOULDBLOCK / EAGAIN, or EALREADY
             if (backend.platform == .darwin && (code == 35 || code == 36 || code == 37))
-                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115)) {
+                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115))
+            {
                 return .wouldBlock
             }
             throw IO.Error.fromErrno(code, platform: backend.platform)
@@ -273,7 +274,8 @@ extension Net {
             let code = err
             // Still in progress / connecting
             if (backend.platform == .darwin && (code == 35 || code == 36 || code == 37))
-                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115)) {
+                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115))
+            {
                 return false
             }
             throw IO.Error.fromErrno(code, platform: backend.platform)

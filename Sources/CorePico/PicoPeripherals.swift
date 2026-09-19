@@ -28,6 +28,58 @@ public struct UART0: ~Copyable {
         #endif
     }
 
+    /// Writes a static string directly over UART0 (zero dynamic allocation).
+    @inlinable
+    public func write(_ string: StaticString) {
+        string.withUTF8Buffer { buf in
+            guard let base = buf.baseAddress else { return }
+            write(ByteSpan(Span(_unsafeStart: base, count: buf.count)))
+        }
+    }
+
+    /// Writes a zero-copy StringSpan directly over UART0.
+    @inlinable
+    public func write(_ span: StringSpan) {
+        write(ByteSpan(span.asSpan()))
+    }
+
+    /// Writes a String directly over UART0.
+    @inlinable
+    public func write(_ string: String) {
+        var str = string
+        str.withUTF8 { utf8 in
+            guard let base = utf8.baseAddress, !utf8.isEmpty else { return }
+            write(ByteSpan(Span(_unsafeStart: base, count: utf8.count)))
+        }
+    }
+
+    /// Writes a string followed by a newline directly over UART0.
+    @inlinable
+    public func printLine(_ string: String = "") {
+        write(string)
+        write("\n")
+    }
+
+    /// Writes a static string followed by a newline directly over UART0.
+    @inlinable
+    public func printLine(_ string: StaticString) {
+        write(string)
+        write("\n")
+    }
+
+    /// Writes a string span followed by a newline directly over UART0.
+    @inlinable
+    public func printLine(_ span: StringSpan) {
+        write(span)
+        write("\n")
+    }
+
+    /// Returns a `TextOutputStream` adapter for UART0.
+    @inlinable
+    public var stream: UARTStream {
+        UARTStream(baseAddress: baseAddress)
+    }
+
     /// Reads incoming bytes from UART0 into `buffer`, blocking until data arrives.
     @inlinable
     public func read(into buffer: inout MutableByteSpan) -> Int {
@@ -98,6 +150,58 @@ public struct UART1: ~Copyable {
         #endif
     }
 
+    /// Writes a static string directly over UART1 (zero dynamic allocation).
+    @inlinable
+    public func write(_ string: StaticString) {
+        string.withUTF8Buffer { buf in
+            guard let base = buf.baseAddress else { return }
+            write(ByteSpan(Span(_unsafeStart: base, count: buf.count)))
+        }
+    }
+
+    /// Writes a zero-copy StringSpan directly over UART1.
+    @inlinable
+    public func write(_ span: StringSpan) {
+        write(ByteSpan(span.asSpan()))
+    }
+
+    /// Writes a String directly over UART1.
+    @inlinable
+    public func write(_ string: String) {
+        var str = string
+        str.withUTF8 { utf8 in
+            guard let base = utf8.baseAddress, !utf8.isEmpty else { return }
+            write(ByteSpan(Span(_unsafeStart: base, count: utf8.count)))
+        }
+    }
+
+    /// Writes a string followed by a newline directly over UART1.
+    @inlinable
+    public func printLine(_ string: String = "") {
+        write(string)
+        write("\n")
+    }
+
+    /// Writes a static string followed by a newline directly over UART1.
+    @inlinable
+    public func printLine(_ string: StaticString) {
+        write(string)
+        write("\n")
+    }
+
+    /// Writes a string span followed by a newline directly over UART1.
+    @inlinable
+    public func printLine(_ span: StringSpan) {
+        write(span)
+        write("\n")
+    }
+
+    /// Returns a `TextOutputStream` adapter for UART1.
+    @inlinable
+    public var stream: UARTStream {
+        UARTStream(baseAddress: baseAddress)
+    }
+
     /// Reads incoming bytes from UART1 into `buffer`, blocking until data arrives.
     @inlinable
     public func read(into buffer: inout MutableByteSpan) -> Int {
@@ -142,6 +246,37 @@ public struct UART1: ~Copyable {
     }
 }
 
+/// A lightweight `TextOutputStream` handle over an RP2040 UART peripheral.
+@frozen
+public struct UARTStream: TextOutputStream, Sendable {
+    public let baseAddress: UInt
+
+    @inlinable
+    public init(baseAddress: UInt) {
+        self.baseAddress = baseAddress
+    }
+
+    @inlinable
+    public mutating func write(_ string: String) {
+        guard !string.isEmpty else { return }
+        var str = string
+        str.withUTF8 { utf8 in
+            guard let base = utf8.baseAddress, !utf8.isEmpty else { return }
+            #if Embedded
+                picoUartWriteBlocking(baseAddress, base, utf8.count)
+            #else
+                if let platform = PicoVirtualPlatform.activePlatform {
+                    if baseAddress == PicoIO.uart0Base {
+                        _ = platform.uart0.write(from: base, count: utf8.count)
+                    } else if baseAddress == PicoIO.uart1Base {
+                        _ = platform.uart1.write(from: base, count: utf8.count)
+                    }
+                }
+            #endif
+        }
+    }
+}
+
 /// Hardware Peripheral Access Controller (PAC) for Raspberry Pi Pico microcontrollers.
 ///
 /// Follows the single-ownership singleton pattern: peripherals can only be taken once
@@ -156,6 +291,7 @@ public struct PicoPeripherals: ~Copyable {
     public var pins: Pins
     public var sio: SIOFifo
     public var watchdog: Watchdog
+    public var pwm: PWM
 
     private init() {
         self.uart0 = UART0()
@@ -163,6 +299,7 @@ public struct PicoPeripherals: ~Copyable {
         self.pins = Pins()
         self.sio = SIOFifo()
         self.watchdog = Watchdog()
+        self.pwm = PWM()
     }
 
     /// Acquires exclusive ownership of the hardware peripherals.

@@ -389,7 +389,8 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     @inlinable
     public func tryRead<T: FixedWidthInteger>(_ type: T.Type, at offset: Int = 0, endianness: Endianness = .little)
-        -> T? {
+        -> T?
+    {
         let size = MemoryLayout<T>.size
         guard offset >= 0, offset + size <= count else { return nil }
         return read(type, at: offset, endianness: endianness)

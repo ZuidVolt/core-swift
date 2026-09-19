@@ -214,4 +214,33 @@ struct FSIOTests {
             }
         }
     }
+
+    @Test("FS.FileStream and printLine streaming operations")
+    func testFileStreamAndPrintLine() throws {
+        let dir = tempDir()
+        defer { cleanupDir(dir) }
+        let filePath = dir + "/stream_test.txt"
+
+        do {
+            var file = try FS.open(path: filePath, flags: [.readWrite, .create])
+            file.write("Hello ")
+            file.printLine("World")
+            file.printLine("Next line")
+        }
+
+        let content = try FS.readString(from: filePath)
+        #expect(content == "Hello World\nNext line\n")
+
+        // Test FileStream TextOutputStream compatibility
+        let streamPath = dir + "/text_output_stream.txt"
+        do {
+            let file = try FS.open(path: streamPath, flags: [.readWrite, .create])
+            var stream = file.stream
+            print("Formatted number: \(42)", to: &stream)
+            print("Hex: 0x\(String(255, radix: 16))", to: &stream)
+        }
+
+        let streamContent = try FS.readString(from: streamPath)
+        #expect(streamContent == "Formatted number: 42\nHex: 0xff\n")
+    }
 }
