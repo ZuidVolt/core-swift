@@ -160,6 +160,7 @@ struct ProofsMain {
             ErrnoVerification.self,
             VirtualIOVerification.self,
             BackendVerification.self,
+            SPSCVerification.self,
         ]
         let selected: [(suite: String, proof: ProofCase)] = suites.flatMap { suite in
             suite.cases.filter { matchesFilter(suite.suiteName, $0.name, options.filters) }.map {

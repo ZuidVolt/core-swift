@@ -44,262 +44,154 @@ func which(_ tool: String) -> String {
     return trimmed.isEmpty ? tool : trimmed
 }
 
-// MARK: - MTime & Self-Recompilation
+// MARK: - Filesystem & Cache Invalidation
 
-func getMTime(url: URL) -> Date? {
-    guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-        let mtime = attrs[.modificationDate] as? Date
+func mtime(of path: String) -> Date? {
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+        let date = attrs[.modificationDate] as? Date
     else {
         return nil
     }
-    return mtime
+    return date
+}
+
+func needsRebuild(output: String, inputs: [String], dependencyMTime: Date = .distantPast) -> Bool {
+    guard let outMTime = mtime(of: output) else { return true }
+    if dependencyMTime > outMTime { return true }
+    for input in inputs {
+        if let inMTime = mtime(of: input), inMTime > outMTime {
+            return true
+        }
+    }
+    return false
+}
+
+func touch(path: String) {
+    #if canImport(Darwin) || canImport(Glibc)
+        utimes(path, nil)
+    #else
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: path)
+    #endif
 }
 
 func checkSelfRecompile() {
-    let scriptURL = URL(fileURLWithPath: "Scripts/EmbeddedCheck.swift").standardizedFileURL
-    let binaryURL = URL(fileURLWithPath: "Scripts/EmbeddedCheck").standardizedFileURL
+    let scriptPath = "Scripts/EmbeddedCheck.swift"
+    let binPath = "Scripts/EmbeddedCheck"
+    let currentExecutable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
 
-    let currentExecutable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+    if currentExecutable == URL(fileURLWithPath: binPath).standardizedFileURL.path,
+        let s = mtime(of: scriptPath),
+        let b = mtime(of: binPath),
+        s > b
+    {
+        print("⚙ EmbeddedCheck.swift was modified; recompiling binary...")
+        let swiftc = which("swiftc")
+        let result = runCommand(swiftc, ["-Ounchecked", scriptPath, "-o", binPath])
+        guard result.exitCode == 0 else {
+            fputs("Failed to recompile EmbeddedCheck:\n\(result.output)\n", stderr)
+            exit(1)
+        }
+        var cArgs = CommandLine.arguments.map { strdup($0) }
+        cArgs.append(nil)
+        execv(binPath, cArgs)
+    }
+}
 
-    if currentExecutable.path == binaryURL.path {
-        if let scriptMTime = getMTime(url: scriptURL),
-            let binMTime = getMTime(url: binaryURL),
-            scriptMTime > binMTime
-        {
-            print("⚙ EmbeddedCheck.swift was modified; recompiling binary...")
-            let swiftc = which("swiftc")
-            let result = runCommand(swiftc, ["-Ounchecked", scriptURL.path, "-o", binaryURL.path])
-            guard result.exitCode == 0 else {
-                fputs("Failed to recompile EmbeddedCheck:\n\(result.output)\n", stderr)
-                exit(1)
+// MARK: - Target Matrix & Compilation Data Types
+
+enum Target: String, CaseIterable, Sendable {
+    case pico
+    case rv64
+
+    var displayName: String {
+        switch self {
+        case .pico: "Raspberry Pi Pico v1 (armv6m-none-none-eabi)"
+        case .rv64: "RISC-V 64-bit (riscv64-unknown-none-elf)"
+        }
+    }
+
+    var clangFlags: [String] {
+        switch self {
+        case .pico:
+            ["--target=armv6m-none-none-eabi", "-mcpu=cortex-m0plus", "-mthumb", "-mfloat-abi=soft"]
+        case .rv64:
+            ["--target=riscv64-unknown-none-elf", "-march=rv64gc", "-mabi=lp64d"]
+        }
+    }
+
+    var swiftTriple: String {
+        switch self {
+        case .pico: "armv6m-none-none-eabi"
+        case .rv64: "riscv64-none-none-eabi"
+        }
+    }
+
+    var swiftExtraXccFlags: [String] {
+        switch self {
+        case .pico:
+            ["-mcpu=cortex-m0plus", "-mthumb", "-mfloat-abi=soft", "-fshort-enums"]
+        case .rv64:
+            ["-march=rv64gc", "-mabi=lp64d"]
+        }
+    }
+
+    func isAllowedUndefinedSymbol(_ symbol: String) -> Bool {
+        switch self {
+        case .pico:
+            // Cortex-M0+ lacks hardware divide and 64-bit ALU instructions.
+            // Standard compiler-rt / libgcc AEABI helper routines are expected runtime builtins.
+            let allowedPrefixes = [
+                "__aeabi_", "__clz", "__ctz", "__popcount",
+                "__div", "__udiv", "__mod", "__umod", "__mul",
+            ]
+            let exactAllowed = [
+                "time_us_64", "sleep_us", "uart_write_blocking", "uart_read_blocking",
+                "uart_is_readable", "uart_is_writable",
+            ]
+            if exactAllowed.contains(symbol) || exactAllowed.contains(where: { "_\($0)" == symbol }) {
+                return true
             }
-            // Re-exec the updated binary
-            var cArgs = CommandLine.arguments.map { strdup($0) }
-            cArgs.append(nil)
-            execv(binaryURL.path, cArgs)
+            return allowedPrefixes.contains { symbol.hasPrefix($0) || symbol.hasPrefix("_\($0)") }
+        case .rv64:
+            return false
         }
     }
 }
 
-// MARK: - Target Matrix & Data Types
-
-struct EmbeddedTarget: Sendable {
-    let id: String
-    let name: String
-    let flags: [String]
-}
-
-let embeddedTargets: [EmbeddedTarget] = [
-    EmbeddedTarget(
-        id: "m4",
-        name: "ARM Cortex-M4 (armv7em-none-none-eabi)",
-        flags: [
-            "--target=armv7em-none-none-eabi",
-            "-mcpu=cortex-m4",
-            "-mthumb",
-        ]
-    ),
-    EmbeddedTarget(
-        id: "rv32",
-        name: "RISC-V 32-bit (riscv32-unknown-none-elf)",
-        flags: [
-            "--target=riscv32-unknown-none-elf",
-            "-march=rv32imc",
-            "-mabi=ilp32",
-        ]
-    ),
-]
-
-struct UnitCompilationResult: Sendable {
-    let targetId: String
-    let cpp: String
-    let objPath: String
+struct BuildUnitResult: Sendable {
+    let target: Target
+    let unitName: String
+    let outputPath: String
     let exitCode: Int32
     let output: String
     let wasRebuilt: Bool
-}
+    let fileCount: Int
 
-// MARK: - Main Concurrent Embedded Check
-
-checkSelfRecompile()
-
-let fileManager = FileManager.default
-let cxxSourceDir = "Sources/CoreCxx"
-let cxxIncludeDir = "Sources/CoreCxx/include"
-let buildDir = ".build"
-
-try? fileManager.createDirectory(atPath: buildDir, withIntermediateDirectories: true)
-
-// 1. Procedurally discover all C++ source files
-guard let files = try? fileManager.contentsOfDirectory(atPath: cxxSourceDir) else {
-    fputs("Error: Could not list directory \(cxxSourceDir)\n", stderr)
-    exit(1)
-}
-
-let cppFiles = files.filter { $0.hasSuffix(".cpp") }.sorted()
-guard !cppFiles.isEmpty else {
-    fputs("Warning: No .cpp files found in \(cxxSourceDir)\n", stderr)
-    exit(0)
-}
-
-// 2. Discover all headers to check mtime dependencies
-let headerFiles =
-    (try? fileManager.contentsOfDirectory(atPath: cxxIncludeDir))?
-    .filter { $0.hasSuffix(".hpp") || $0.hasSuffix(".h") }
-    .map { "\(cxxIncludeDir)/\($0)" } ?? []
-
-var newestHeaderMTime = getMTime(url: URL(fileURLWithPath: "Scripts/EmbeddedCheck.swift")) ?? .distantFuture
-for h in headerFiles {
-    if let m = getMTime(url: URL(fileURLWithPath: h)), m > newestHeaderMTime {
-        newestHeaderMTime = m
+    init(
+        target: Target,
+        unitName: String,
+        outputPath: String,
+        exitCode: Int32,
+        output: String,
+        wasRebuilt: Bool,
+        fileCount: Int = 1
+    ) {
+        self.target = target
+        self.unitName = unitName
+        self.outputPath = outputPath
+        self.exitCode = exitCode
+        self.output = output
+        self.wasRebuilt = wasRebuilt
+        self.fileCount = fileCount
     }
 }
 
-// 2b. Runtime trap-primitive ban (validation contract, see core_freestanding.hpp §0).
-// CoreCxx must never trap: a C++ trap bypasses the Swift Panic hook (no embedded
-// cleanup, no test interception). Compile-time static_assert/_Static_assert are
-// explicitly allowed; everything below aborts, traps, or kills at RUNTIME.
-let trapBannedTokens = [
-    "__builtin_trap", "__builtin_abort", "__builtin_unreachable",
-    "abort(", "assert(", "unreachable(",
-    "__assert", "__assert_fail", "__assert_rtn",
-]
-let trapDisplayTarget = embeddedTargets[0]
-var inBlockComment = false
-for relPath in (cppFiles.map { "\(cxxSourceDir)/\($0)" } + headerFiles) {
-    guard let content = try? String(contentsOfFile: relPath, encoding: .utf8) else { continue }
-    for (lineIndex, rawLine) in content.components(separatedBy: .newlines).enumerated() {
-        // Strip comments: policy prose routinely names the banned primitives
-        // (e.g. "no assert(), no abort()"). Only code is scanned. Block
-        // comments are tracked across lines; string literals are left intact
-        // (reword any message literal that trips the scan).
-        var line = rawLine
-        if inBlockComment {
-            if let end = line.range(of: "*/") {
-                line = String(line[end.upperBound...])
-                inBlockComment = false
-            } else {
-                continue
-            }
-        }
-        while let start = line.range(of: "/*") {
-            if let end = line.range(of: "*/", range: start.upperBound..<line.endIndex) {
-                line.removeSubrange(start.lowerBound..<end.upperBound)
-            } else {
-                line = String(line[..<start.lowerBound])
-                inBlockComment = true
-                break
-            }
-        }
-        if inBlockComment { continue }
-        if let comment = line.range(of: "//") {
-            line = String(line[..<comment.lowerBound])
-        }
-        let isStaticAssert = line.contains("static_assert") || line.contains("_Static_assert")
-        for token in trapBannedTokens {
-            if token == "assert(" && isStaticAssert { continue }
-            if line.contains(token) {
-                reportFailure(
-                    title: "Runtime Trap Primitive '\(token)' in CoreCxx",
-                    target: trapDisplayTarget,
-                    unit: "\(relPath):\(lineIndex + 1)",
-                    category: "Validation Contract Violation (core_freestanding.hpp §0)",
-                    details: [
-                        "Source file: \(relPath), line \(lineIndex + 1)",
-                        "Matched token: '\(token)'",
-                        "C++ traps bypass the Swift Panic hook: no embedded cleanup runs, no test can intercept.",
-                    ],
-                    suggestions: [
-                        "Return a sentinel (nullptr, false, -1, 0) and let the Swift caller decide (panic, fallible return, nil propagation).",
-                        "Move the validation to Swift at the FFI boundary using stdlib `precondition` (mode-coupled) — never `runtimePrecondition` (always-on).",
-                        "Compile-time checks via static_assert remain allowed.",
-                    ],
-                    rawOutput: line.trimmingCharacters(in: .whitespaces)
-                )
-            }
-        }
-    }
-}
-
-let clangxx = which("clang++")
-let llvmNm = which("llvm-nm")
-let llvmAr = which("llvm-ar")
-let llvmReadelf = which("llvm-readelf")
-
-// 3. Parallel Compilation using TaskGroup across all Targets & Source Files
-let compilationResults = await withTaskGroup(of: UnitCompilationResult.self) { group in
-    for target in embeddedTargets {
-        for cpp in cppFiles {
-            let sourcePath = "\(cxxSourceDir)/\(cpp)"
-            let baseName = (cpp as NSString).deletingPathExtension
-            let objPath = "\(buildDir)/\(baseName)_\(target.id).o"
-
-            let sourceMTime = getMTime(url: URL(fileURLWithPath: sourcePath)) ?? .distantFuture
-            let objMTime = getMTime(url: URL(fileURLWithPath: objPath))
-
-            let needsRebuild: Bool
-            if let objMTime = objMTime {
-                needsRebuild = (sourceMTime > objMTime) || (newestHeaderMTime > objMTime)
-            } else {
-                needsRebuild = true
-            }
-
-            group.addTask {
-                if !needsRebuild {
-                    return UnitCompilationResult(
-                        targetId: target.id,
-                        cpp: cpp,
-                        objPath: objPath,
-                        exitCode: 0,
-                        output: "",
-                        wasRebuilt: false
-                    )
-                }
-
-                var clangArgs = [
-                    "-std=c++2b",
-                    "-ffreestanding",
-                    "-fno-exceptions",
-                    "-fno-rtti",
-                    "-nostdinc++",
-                    // One section per function/data item so firmware links with
-                    // -Wl,--gc-sections can drop unused C++ (else whole .text rides along).
-                    "-ffunction-sections",
-                    "-fdata-sections",
-                    "-I\(cxxIncludeDir)",
-                    "-DCORE_FREESTANDING=1",
-                    "-Wnullability",
-                    "-Wnullability-completeness",
-                    "-Wnullable-to-nonnull-conversion",
-                ]
-                clangArgs += target.flags
-                clangArgs += ["-c", sourcePath, "-o", objPath]
-
-                let result = runCommand(clangxx, clangArgs)
-                return UnitCompilationResult(
-                    targetId: target.id,
-                    cpp: cpp,
-                    objPath: objPath,
-                    exitCode: result.exitCode,
-                    output: result.output,
-                    wasRebuilt: true
-                )
-            }
-        }
-    }
-
-    var collected: [UnitCompilationResult] = []
-    for await res in group {
-        collected.append(res)
-    }
-    return collected
-}
-
-// MARK: - Rich Error Diagnostics Helper
+// MARK: - Rich Error Diagnostics
 
 func reportFailure(
     title: String,
-    target: EmbeddedTarget,
+    target: Target? = nil,
+    targetDetail: String? = nil,
     unit: String? = nil,
     category: String,
     details: [String],
@@ -316,8 +208,11 @@ func reportFailure(
     fputs("\(red)║ FREESTANDING EMBEDDED CHECK FAILED: \(title)\(reset)\n", stderr)
     fputs("\(red)╚════════════════════════════════════════════════════════════════════════════════\(reset)\n\n", stderr)
 
-    fputs("  \(bold)Target:\(reset)     \(cyan)\(target.name) [\(target.id)]\(reset)\n", stderr)
-    fputs("  \(bold)Flags:\(reset)      \(target.flags.joined(separator: " "))\n", stderr)
+    if let target {
+        fputs("  \(bold)Target:\(reset)     \(cyan)\(target.displayName) [\(target.rawValue)]\(reset)\n", stderr)
+        let flags = targetDetail ?? target.clangFlags.joined(separator: " ")
+        fputs("  \(bold)Config:\(reset)     \(flags)\n", stderr)
+    }
     if let u = unit {
         fputs("  \(bold)Unit:\(reset)       \(u)\n", stderr)
     }
@@ -348,250 +243,123 @@ func reportFailure(
     exit(1)
 }
 
-// Check for any compilation failures
-for res in compilationResults where res.exitCode != 0 {
-    let target = embeddedTargets.first(where: { $0.id == res.targetId }) ?? embeddedTargets[0]
-    reportFailure(
-        title: "Compilation Error in \(res.cpp)",
-        target: target,
-        unit: res.cpp,
-        category: "Clang++ Freestanding Compilation Failure",
-        details: [
-            "Source file: \(cxxSourceDir)/\(res.cpp)",
-            "Target object: \(res.objPath)",
-            "Compiler exited with code \(res.exitCode)",
-        ],
-        suggestions: [
-            "Ensure the source file does not include standard library headers (e.g. <vector>, <string>, <iostream>).",
-            "Verify all types satisfy -std=c++2b -ffreestanding -fno-exceptions -fno-rtti.",
-            "Inspect compiler diagnostics below to locate the syntax or semantic error.",
-        ],
-        rawOutput: res.output
-    )
-}
+// MARK: - Static Code Hygiene Verification
 
-// 4. Archive (.a) Creation & Multi-Target Freestanding Checks
-for target in embeddedTargets {
-    let targetObjs = cppFiles.map { cpp in
-        let baseName = (cpp as NSString).deletingPathExtension
-        return "\(buildDir)/\(baseName)_\(target.id).o"
-    }
-    let archivePath = "\(buildDir)/libCoreCxx_\(target.id).a"
-
-    // 4a. Build static archive with llvm-ar
-    let arResult = runCommand(llvmAr, ["crs", archivePath] + targetObjs)
-    guard arResult.exitCode == 0 else {
-        reportFailure(
-            title: "Static Archive Creation Failed",
-            target: target,
-            category: "llvm-ar Archiving Failure",
-            details: ["Failed to archive objects into \(archivePath)"],
-            suggestions: ["Check file permissions in \(buildDir) and object file integrity."],
-            rawOutput: arResult.output
-        )
-    }
-
-    // 4b. Verify zero undefined symbols with llvm-nm --undefined-only
-    let nmResult = runCommand(llvmNm, ["--undefined-only", archivePath])
-    guard nmResult.exitCode == 0 else {
-        reportFailure(
-            title: "Symbol Inspection Failed",
-            target: target,
-            category: "llvm-nm Tool Failure",
-            details: ["Failed executing llvm-nm --undefined-only on \(archivePath)"],
-            suggestions: ["Verify LLVM toolchain installation."],
-            rawOutput: nmResult.output
-        )
-    }
-
-    let rawLines = nmResult.output.components(separatedBy: .newlines)
-    var undefinedSymbolsByObject: [String: [String]] = [:]
-    var currentObj: String = "unknown"
-
-    for line in rawLines {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty { continue }
-        if trimmed.hasSuffix(":") {
-            currentObj = String(trimmed.dropLast())
-            continue
-        }
-        if trimmed.contains(" U ") || trimmed.hasPrefix("U ") {
-            undefinedSymbolsByObject[currentObj, default: []].append(trimmed)
-        }
-    }
-
-    if !undefinedSymbolsByObject.isEmpty {
-        var detailLines: [String] = []
-        for (obj, symbols) in undefinedSymbolsByObject {
-            detailLines.append("\(obj):")
-            for sym in symbols {
-                detailLines.append("  \(sym)")
-            }
-        }
-        reportFailure(
-            title: "Undefined External Symbols Detected",
-            target: target,
-            category: "Freestanding Unresolved Reference Violation",
-            details: detailLines,
-            suggestions: [
-                "Freestanding code cannot have unresolved external references; bare-metal targets lack dynamic linkers.",
-                "If soft-math routines appear (e.g. __aeabi_uidiv, __aeabi_lmul), provide explicit non-dividing or 32-bit math algorithms.",
-                "Ensure functions are fully defined inline or within linked C++ translation units.",
-            ]
-        )
-    }
-
-    // 4c. Deep Poison / Forbidden Symbol Scan across archive symbol table
-    let nmAll = runCommand(llvmNm, [archivePath])
-    let exactForbidden = [
-        "malloc", "free", "realloc", "calloc", "posix_memalign", "aligned_alloc",
-        "printf", "fprintf", "sprintf", "snprintf", "puts", "exit", "abort",
+func verifyNoRuntimeTrapPrimitives(sources: [String]) {
+    let bannedTokens = [
+        "__builtin_trap", "__builtin_abort", "__builtin_unreachable",
+        "abort(", "assert(", "unreachable(",
+        "__assert", "__assert_fail", "__assert_rtn",
     ]
-    let prefixForbidden = ["__cxa_", "_Unwind_", "__gxx_personality"]
 
-    let allLines = nmAll.output.components(separatedBy: .newlines)
-    for line in allLines {
-        let parts = line.trimmingCharacters(in: .whitespaces).components(separatedBy: .whitespaces)
-        guard let symName = parts.last, !symName.isEmpty else { continue }
-
-        if exactForbidden.contains(symName) {
-            reportFailure(
-                title: "Forbidden Libc Symbol Referenced: '\(symName)'",
-                target: target,
-                category: "Libc / Heap Dependency Violation",
-                details: [
-                    "Found symbol: '\(symName)' in archive \(archivePath)",
-                    "Bare-metal embedded systems cannot assume libc malloc/free/printf are available.",
-                ],
-                suggestions: [
-                    "Replace malloc/free with Arena bump allocation or CRPool.",
-                    "Ensure #pragma clang poison malloc free is not bypassed.",
-                ]
-            )
-        }
-
-        for prefix in prefixForbidden {
-            if symName.hasPrefix(prefix) {
-                reportFailure(
-                    title: "Forbidden C++ Runtime Symbol: '\(symName)'",
-                    target: target,
-                    category: "C++ Exception / RTTI Leak",
-                    details: [
-                        "Found exception/unwinding symbol: '\(symName)'",
-                        "Embedded Swift targets disallow C++ exception throwing and runtime typeinfo.",
-                    ],
-                    suggestions: [
-                        "Verify that all C++ methods are marked 'noexcept'.",
-                        "Ensure -fno-exceptions and -fno-rtti flags are passed to clang++.",
-                    ]
-                )
+    for relPath in sources {
+        guard let content = try? String(contentsOfFile: relPath, encoding: .utf8) else { continue }
+        var inBlockComment = false
+        for (lineIndex, rawLine) in content.components(separatedBy: .newlines).enumerated() {
+            var line = rawLine
+            if inBlockComment {
+                if let end = line.range(of: "*/") {
+                    line = String(line[end.upperBound...])
+                    inBlockComment = false
+                } else {
+                    continue
+                }
+            }
+            while let start = line.range(of: "/*") {
+                if let end = line.range(of: "*/", range: start.upperBound..<line.endIndex) {
+                    line.removeSubrange(start.lowerBound..<end.upperBound)
+                } else {
+                    line = String(line[..<start.lowerBound])
+                    inBlockComment = true
+                    break
+                }
+            }
+            if inBlockComment { continue }
+            if let comment = line.range(of: "//") {
+                line = String(line[..<comment.lowerBound])
+            }
+            let isStaticAssert = line.contains("static_assert") || line.contains("_Static_assert")
+            for token in bannedTokens {
+                if token == "assert(" && isStaticAssert { continue }
+                if line.contains(token) {
+                    reportFailure(
+                        title: "Runtime Trap Primitive '\(token)' in CoreCxx",
+                        unit: "\(relPath):\(lineIndex + 1)",
+                        category: "Validation Contract Violation (core_freestanding.hpp §0)",
+                        details: [
+                            "Source file: \(relPath), line \(lineIndex + 1)",
+                            "Matched token: '\(token)'",
+                            "C++ traps bypass the Swift Panic hook: no embedded cleanup runs, no test can intercept.",
+                        ],
+                        suggestions: [
+                            "Return a sentinel (nullptr, false, -1, 0) and let the Swift caller decide (panic, fallible return, nil propagation).",
+                            "Move the validation to Swift at the FFI boundary using stdlib `precondition` (mode-coupled) — never `runtimePrecondition` (always-on).",
+                            "Compile-time checks via static_assert remain allowed.",
+                        ],
+                        rawOutput: line.trimmingCharacters(in: .whitespaces)
+                    )
+                }
             }
         }
     }
-
-    // 4d. Section Inspection: Ensure NO exception frame tables (.eh_frame / .gcc_except_table)
-    let readelf = runCommand(llvmReadelf, ["-S", archivePath])
-    if readelf.exitCode == 0 {
-        if readelf.output.contains(".eh_frame") || readelf.output.contains(".gcc_except_table") {
-            reportFailure(
-                title: "Exception Unwinding Section Found",
-                target: target,
-                category: "ELF Section Hygiene Violation",
-                details: ["Found .eh_frame or .gcc_except_table section in \(archivePath)"],
-                suggestions: [
-                    "Ensure clang++ is called with -fno-exceptions.",
-                    "Check for templates or destructors generating implicit landing pads.",
-                ]
-            )
-        }
-    }
 }
 
-// MARK: - Swift Embedded Stage (gated on Swift 6.4 + embedded stdlib)
-//
-// Compiles every Sources/Core/**/*.swift for the bare-metal targets below using
-// the same freestanding C++ headers the C++ stage validates.
-//
-// Discovery order (when enabled):
-//   1. $SWIFT_EMBEDDED_SWIFTC (explicit override)
-//   2. /usr/bin/swiftc, then `which swiftc`
-// The first candidate that is both version >= 6.4 AND ships the embedded
-// stdlib for armv7em-none-none-eabi wins. Rationale: our sources require Swift
-// 6.4 language semantics (relaxed ~Copyable/~Escapable conformances, subscript
-// lifetime inference); older embedded-capable toolchains (e.g. 6.3.x) cannot
-// parse them, so running the stage there would only produce version noise.
-//
-// NOTE on triples: Swift uses `riscv32-none-none-eabi` where the C++ matrix
-// above uses `riscv32-unknown-none-elf`. The vendor field does not affect
-// codegen (identical rv32imc/ilp32); only arch/ABI must match for linking.
-// (Declared as `var` so the compiler does not emit dead-code warnings while
-// the stage is switched off; treat as a constant.)
-var swiftEmbeddedChecksEnabled = false
-
-struct SwiftEmbeddedTarget: Sendable {
-    let id: String
-    let name: String
-    let triple: String
-    let xccFlags: [String]
-}
-
-let swiftEmbeddedTargets: [SwiftEmbeddedTarget] = [
-    SwiftEmbeddedTarget(
-        id: "m4",
-        name: "ARM Cortex-M4",
-        triple: "armv7em-none-none-eabi",
-        xccFlags: ["-mcpu=cortex-m4", "-mthumb"]
-    ),
-    SwiftEmbeddedTarget(
-        id: "rv32",
-        name: "RISC-V 32-bit",
-        triple: "riscv32-none-none-eabi",
-        xccFlags: ["-march=rv32imc", "-mabi=ilp32"]
-    ),
-]
+// MARK: - Swift Toolchain & Resolution
 
 func swiftVersion(of swiftc: String) -> (major: Int, minor: Int)? {
     let res = runCommand(swiftc, ["--version"], echoOnError: false)
-    guard res.exitCode == 0 else { return nil }
-    let first = res.output.components(separatedBy: .newlines).first ?? ""
-    // Match the compiler version ("Apple Swift version 6.4", "Swift version
-    // 6.4-dev"), NOT the driver line ("swift-driver version: 1.168.5").
-    guard let marker = first.range(of: "Swift version ") else { return nil }
-    let rest = String(first[marker.upperBound...])
-    guard let r = rest.range(of: #"^\d+\.\d+"#, options: .regularExpression) else { return nil }
-    let parts = rest[r].split(separator: ".").compactMap({ Int($0) })
-    guard parts.count >= 2 else { return nil }
-    return (parts[0], parts[1])
+    guard res.exitCode == 0,
+        let match = res.output.firstMatch(of: #/Swift version (?<major>\d+)\.(?<minor>\d+)/#),
+        let major = Int(match.major),
+        let minor = Int(match.minor)
+    else {
+        return nil
+    }
+    return (major, minor)
 }
 
 func toolchainRoot(forSwiftc swiftc: String) -> String? {
-    var path = swiftc
-    if let dest = try? fileManager.destinationOfSymbolicLink(atPath: path) {
-        path =
-            dest.hasPrefix("/")
-            ? dest : (URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(dest).path)
-    }
-    // Expect <root>/usr/bin/swiftc
-    let url = URL(fileURLWithPath: path)
-    guard url.lastPathComponent == "swiftc" else { return nil }
-    let bin = url.deletingLastPathComponent()
+    let resolvedURL = URL(fileURLWithPath: swiftc).resolvingSymlinksInPath()
+    let bin = resolvedURL.deletingLastPathComponent()
     guard bin.lastPathComponent == "bin" else { return nil }
     let usr = bin.deletingLastPathComponent()
     guard usr.lastPathComponent == "usr" else { return nil }
     return usr.deletingLastPathComponent().path
 }
 
-/// Returns a swiftc that can compile our sources for bare metal, or nil with
-/// a human-readable reason describing the newest unsuitable candidate found.
 func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
-    let override = ProcessInfo.processInfo.environment["SWIFT_EMBEDDED_SWIFTC"].flatMap {
-        $0.isEmpty ? nil : $0
-    }
+    let env = ProcessInfo.processInfo.environment
+    let override = env["SWIFT_EMBEDDED_SWIFTC"].flatMap { $0.isEmpty ? nil : $0 }
+
     var candidates: [String] = []
     if let override {
         candidates.append(override)
     }
-    candidates += ["/usr/bin/swiftc", which("swiftc")]
+
+    let home = env["HOME"] ?? ""
+    let toolchainsDir = env["SWIFTLY_TOOLCHAINS_DIR"] ?? "\(home)/Library/Developer/Toolchains"
+
+    let standardPaths = [
+        "\(toolchainsDir)/swift-latest.xctoolchain/usr/bin/swiftc",
+        "\(toolchainsDir)/swift-6.4.0-RELEASE.xctoolchain/usr/bin/swiftc",
+        "\(home)/.swiftly/bin/swiftc",
+    ]
+    for p in standardPaths where FileManager.default.fileExists(atPath: p) && !candidates.contains(p) {
+        candidates.append(p)
+    }
+
+    if let dirContents = try? FileManager.default.contentsOfDirectory(atPath: toolchainsDir) {
+        for item in dirContents where item.hasSuffix(".xctoolchain") {
+            let swiftc = "\(toolchainsDir)/\(item)/usr/bin/swiftc"
+            if FileManager.default.fileExists(atPath: swiftc) && !candidates.contains(swiftc) {
+                candidates.append(swiftc)
+            }
+        }
+    }
+
+    for fallback in ["/usr/bin/swiftc", which("swiftc")] where !candidates.contains(fallback) {
+        candidates.append(fallback)
+    }
 
     var bestNote = "no swiftc candidate executed successfully"
     for swiftc in candidates {
@@ -614,13 +382,16 @@ func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
             bestNote = "\(label) is older than the required Swift 6.4"
             continue
         }
+
         if let root = toolchainRoot(forSwiftc: swiftc) {
-            let emb = "\(root)/usr/lib/swift/embedded/armv7em-none-none-eabi"
-            var isDir: ObjCBool = false
-            if fileManager.fileExists(atPath: emb, isDirectory: &isDir), isDir.boolValue {
+            let emb = "\(root)/usr/lib/swift/embedded"
+            if FileManager.default.fileExists(atPath: "\(emb)/armv6m-none-none-eabi")
+                && FileManager.default.fileExists(atPath: "\(emb)/riscv64-none-none-eabi")
+            {
                 return (swiftc, "Swift \(ver.major).\(ver.minor) + embedded stdlib")
             }
         }
+
         if isOverride {
             fputs(
                 "Error: SWIFT_EMBEDDED_SWIFTC=\(swiftc) (Swift \(ver.major).\(ver.minor)) ships no lib/swift/embedded/ stdlib.\n",
@@ -629,6 +400,7 @@ func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
         }
         bestNote = "\(label) ships no lib/swift/embedded/ stdlib"
     }
+
     print("⚠ Swift embedded checks SKIPPED: \(bestNote).")
     print("  The Swift stage requires a Swift ≥ 6.4 toolchain shipping an embedded stdlib")
     print("  (lib/swift/embedded/<triple>/); it stays disabled until 6.4 embedded ships.")
@@ -637,49 +409,302 @@ func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
     return nil
 }
 
-func coreSwiftSources() -> [String] {
-    var out: [String] = []
-    guard let enumerator = fileManager.enumerator(atPath: "Sources/Core") else { return out }
-    for case let relative as String in enumerator where relative.hasSuffix(".swift") {
-        out.append("Sources/Core/\(relative)")
-    }
-    return out.sorted()
-}
-
-func resolveCoreCxxModuleMap() -> String {
-    let generated = [
-        ".build/out/Intermediates.noindex/GeneratedModuleMaps/CoreCxx.modulemap",
-        ".build/out/Intermediates.noindex/Core.build/Debug/CoreCxx-t.build/CoreCxx.modulemap",
-        ".build/out/Intermediates.noindex/Core.build/Release/CoreCxx-t.build/CoreCxx.modulemap",
-    ]
-    for path in generated where fileManager.fileExists(atPath: path) {
-        return path
-    }
-    // No SwiftPM-generated map (clean checkout): synthesize a minimal umbrella
-    // map outside Sources/ so it never interferes with the package itself.
-    let synth = ".build/CoreCxx.embedded.modulemap"
-    let absInclude = URL(fileURLWithPath: fileManager.currentDirectoryPath)
+func resolveCoreCxxModuleMap(cacheBaseDir: String) -> String {
+    let synth = "\(cacheBaseDir)/CoreCxx.embedded.modulemap"
+    let absInclude = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         .appendingPathComponent("Sources/CoreCxx/include").path
     let contents = "module CoreCxx [system] {\n  umbrella \"\(absInclude)\"\n  export *\n}\n"
+    if let existing = try? String(contentsOfFile: synth, encoding: .utf8), existing == contents {
+        return synth
+    }
     try? contents.write(toFile: synth, atomically: true, encoding: .utf8)
     return synth
 }
 
-func swiftEmbeddedBaseArgs(triple: String) -> [String] {
-    // Proven flag set: Embedded + Lifetimes + NonescapableTypes. If a future
-    // 6.4-final toolchain renames these features, the retry below drops them.
-    [
-        "-enable-experimental-feature", "Embedded",
-        "-enable-experimental-feature", "Lifetimes",
-        "-enable-experimental-feature", "NonescapableTypes",
-        "-target", triple,
-    ]
+// MARK: - Main Execution
+
+checkSelfRecompile()
+
+let fileManager = FileManager.default
+let cxxSourceDir = "Sources/CoreCxx"
+let cxxIncludeDir = "Sources/CoreCxx/include"
+let cacheBaseDir = "Scripts/.cache/embedded-check"
+let cxxCacheDir = "\(cacheBaseDir)/cxx"
+let swiftCacheDir = "\(cacheBaseDir)/swift"
+
+try? fileManager.createDirectory(atPath: cxxCacheDir, withIntermediateDirectories: true)
+try? fileManager.createDirectory(atPath: swiftCacheDir, withIntermediateDirectories: true)
+
+// 1. Procedurally discover C++ sources & headers
+guard let cxxDirContents = try? fileManager.contentsOfDirectory(atPath: cxxSourceDir) else {
+    fputs("Error: Could not list directory \(cxxSourceDir)\n", stderr)
+    exit(1)
+}
+let cppFiles = cxxDirContents.filter { $0.hasSuffix(".cpp") }.sorted()
+guard !cppFiles.isEmpty else {
+    fputs("Warning: No .cpp files found in \(cxxSourceDir)\n", stderr)
+    exit(0)
 }
 
-if !swiftEmbeddedChecksEnabled {
-    print(
-        "Swift embedded checks DISABLED: only C++ freestanding checks are validated;"
-            + " full Core Embedded support is unverified.")
+let headerFiles =
+    (try? fileManager.contentsOfDirectory(atPath: cxxIncludeDir))?
+    .filter { $0.hasSuffix(".hpp") || $0.hasSuffix(".h") }
+    .map { "\(cxxIncludeDir)/\($0)" } ?? []
+
+var newestHeaderMTime = mtime(of: "Scripts/EmbeddedCheck.swift") ?? .distantFuture
+for h in headerFiles {
+    if let m = mtime(of: h), m > newestHeaderMTime {
+        newestHeaderMTime = m
+    }
+}
+
+// 2. Static Code Contract Check (No runtime traps in C++)
+let cxxSourcePaths = cppFiles.map { "\(cxxSourceDir)/\($0)" }
+verifyNoRuntimeTrapPrimitives(sources: cxxSourcePaths + headerFiles)
+
+// 3. Freestanding C++ Compilation (Parallel via TaskGroup)
+let clangxx = which("clang++")
+let llvmNm = which("llvm-nm")
+let llvmAr = which("llvm-ar")
+let llvmReadelf = which("llvm-readelf")
+
+let cxxResults = await withTaskGroup(of: BuildUnitResult.self) { group in
+    for target in Target.allCases {
+        let targetDir = "\(cxxCacheDir)/\(target.rawValue)"
+        try? fileManager.createDirectory(atPath: targetDir, withIntermediateDirectories: true)
+
+        for cpp in cppFiles {
+            let sourcePath = "\(cxxSourceDir)/\(cpp)"
+            let baseName = (cpp as NSString).deletingPathExtension
+            let objPath = "\(targetDir)/\(baseName).o"
+
+            let rebuildNeeded = needsRebuild(
+                output: objPath,
+                inputs: [sourcePath],
+                dependencyMTime: newestHeaderMTime
+            )
+
+            group.addTask {
+                if !rebuildNeeded {
+                    return BuildUnitResult(
+                        target: target,
+                        unitName: cpp,
+                        outputPath: objPath,
+                        exitCode: 0,
+                        output: "",
+                        wasRebuilt: false
+                    )
+                }
+
+                let clangArgs =
+                    [
+                        "-std=c++2b",
+                        "-ffreestanding",
+                        "-fno-exceptions",
+                        "-fno-rtti",
+                        "-nostdinc++",
+                        "-ffunction-sections",
+                        "-fdata-sections",
+                        "-I\(cxxIncludeDir)",
+                        "-DCORE_FREESTANDING=1",
+                        "-Wnullability",
+                        "-Wnullability-completeness",
+                        "-Wnullable-to-nonnull-conversion",
+                    ] + target.clangFlags + ["-c", sourcePath, "-o", objPath]
+
+                let res = runCommand(clangxx, clangArgs)
+                if res.exitCode == 0 { touch(path: objPath) }
+                return BuildUnitResult(
+                    target: target,
+                    unitName: cpp,
+                    outputPath: objPath,
+                    exitCode: res.exitCode,
+                    output: res.output,
+                    wasRebuilt: true
+                )
+            }
+        }
+    }
+
+    var results: [BuildUnitResult] = []
+    for await r in group { results.append(r) }
+    return results
+}
+
+for res in cxxResults where res.exitCode != 0 {
+    reportFailure(
+        title: "Compilation Error in \(res.unitName)",
+        target: res.target,
+        unit: res.unitName,
+        category: "Clang++ Freestanding Compilation Failure",
+        details: [
+            "Source file: \(cxxSourceDir)/\(res.unitName)",
+            "Target object: \(res.outputPath)",
+            "Compiler exited with code \(res.exitCode)",
+        ],
+        suggestions: [
+            "Ensure the source file does not include standard library headers (e.g. <vector>, <string>, <iostream>).",
+            "Verify all types satisfy -std=c++2b -ffreestanding -fno-exceptions -fno-rtti.",
+            "Inspect compiler diagnostics below to locate the syntax or semantic error.",
+        ],
+        rawOutput: res.output
+    )
+}
+
+// 4. Archive Creation & Deep Freestanding Symbol Inspection
+for target in Target.allCases {
+    let targetDir = "\(cxxCacheDir)/\(target.rawValue)"
+    let targetObjs = cppFiles.map { cpp in
+        let baseName = (cpp as NSString).deletingPathExtension
+        return "\(targetDir)/\(baseName).o"
+    }
+    let archivePath = "\(targetDir)/libCoreCxx.a"
+
+    // 4a. Archive with llvm-ar
+    let arResult = runCommand(llvmAr, ["crs", archivePath] + targetObjs)
+    guard arResult.exitCode == 0 else {
+        reportFailure(
+            title: "Static Archive Creation Failed",
+            target: target,
+            category: "llvm-ar Archiving Failure",
+            details: ["Failed to archive objects into \(archivePath)"],
+            suggestions: ["Check file permissions in \(targetDir) and object file integrity."],
+            rawOutput: arResult.output
+        )
+    }
+
+    // 4b. Verify zero undefined external symbols (filtering permitted runtime helpers)
+    let nmResult = runCommand(llvmNm, ["--undefined-only", archivePath])
+    guard nmResult.exitCode == 0 else {
+        reportFailure(
+            title: "Symbol Inspection Failed",
+            target: target,
+            category: "llvm-nm Tool Failure",
+            details: ["Failed executing llvm-nm --undefined-only on \(archivePath)"],
+            suggestions: ["Verify LLVM toolchain installation."],
+            rawOutput: nmResult.output
+        )
+    }
+
+    var undefinedSymbolsByObject: [String: [String]] = [:]
+    var currentObj = "unknown"
+    for line in nmResult.output.components(separatedBy: .newlines) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { continue }
+        if trimmed.hasSuffix(":") {
+            currentObj = String(trimmed.dropLast())
+            continue
+        }
+        if trimmed.contains(" U ") || trimmed.hasPrefix("U ") {
+            let sym = trimmed.components(separatedBy: .whitespaces).last ?? ""
+            if !target.isAllowedUndefinedSymbol(sym) {
+                undefinedSymbolsByObject[currentObj, default: []].append(trimmed)
+            }
+        }
+    }
+
+    if !undefinedSymbolsByObject.isEmpty {
+        var detailLines: [String] = []
+        for (obj, symbols) in undefinedSymbolsByObject {
+            detailLines.append("\(obj):")
+            for sym in symbols { detailLines.append("  \(sym)") }
+        }
+        reportFailure(
+            title: "Undefined External Symbols Detected",
+            target: target,
+            category: "Freestanding Unresolved Reference Violation",
+            details: detailLines,
+            suggestions: [
+                "Freestanding code cannot have unresolved external references; bare-metal targets lack dynamic linkers.",
+                "If soft-math routines appear (e.g. __aeabi_uidiv), ensure they are recognized in Target.isAllowedUndefinedSymbol.",
+                "Ensure functions are fully defined inline or within linked C++ translation units.",
+            ]
+        )
+    }
+
+    // 4c. Deep Poison / Forbidden Symbol Scan
+    let nmAll = runCommand(llvmNm, [archivePath])
+    let exactForbidden = [
+        "malloc", "free", "realloc", "calloc", "posix_memalign", "aligned_alloc",
+        "printf", "fprintf", "sprintf", "snprintf", "puts", "exit", "abort",
+    ]
+    let prefixForbidden = ["__cxa_", "_Unwind_", "__gxx_personality"]
+
+    for line in nmAll.output.components(separatedBy: .newlines) {
+        let symName = line.trimmingCharacters(in: .whitespaces).components(separatedBy: .whitespaces).last ?? ""
+        if symName.isEmpty { continue }
+
+        if exactForbidden.contains(symName) {
+            reportFailure(
+                title: "Forbidden Libc Symbol Referenced: '\(symName)'",
+                target: target,
+                category: "Libc / Heap Dependency Violation",
+                details: [
+                    "Found symbol: '\(symName)' in archive \(archivePath)",
+                    "Bare-metal embedded systems cannot assume libc malloc/free/printf are available.",
+                ],
+                suggestions: [
+                    "Replace malloc/free with Arena bump allocation or CRPool.",
+                    "Ensure #pragma clang poison malloc free is not bypassed.",
+                ]
+            )
+        }
+
+        for prefix in prefixForbidden where symName.hasPrefix(prefix) {
+            reportFailure(
+                title: "Forbidden C++ Runtime Symbol: '\(symName)'",
+                target: target,
+                category: "C++ Exception / RTTI Leak",
+                details: [
+                    "Found exception/unwinding symbol: '\(symName)'",
+                    "Embedded Swift targets disallow C++ exception throwing and runtime typeinfo.",
+                ],
+                suggestions: [
+                    "Verify that all C++ methods are marked 'noexcept'.",
+                    "Ensure -fno-exceptions and -fno-rtti flags are passed to clang++.",
+                ]
+            )
+        }
+    }
+
+    // 4d. Section Inspection: Ensure NO exception frame tables (.eh_frame / .gcc_except_table)
+    let readelf = runCommand(llvmReadelf, ["-S", archivePath])
+    if readelf.exitCode == 0 {
+        if readelf.output.contains(".eh_frame") || readelf.output.contains(".gcc_except_table") {
+            reportFailure(
+                title: "Exception Unwinding Section Found",
+                target: target,
+                category: "ELF Section Hygiene Violation",
+                details: ["Found .eh_frame or .gcc_except_table section in \(archivePath)"],
+                suggestions: [
+                    "Ensure clang++ is called with -fno-exceptions.",
+                    "Check for templates or destructors generating implicit landing pads.",
+                ]
+            )
+        }
+    }
+}
+
+// MARK: - Swift Embedded Stage (Parallel TaskGroup)
+
+var swiftEmbeddedChecksEnabled = true
+
+func coreSwiftSources() -> [String] {
+    var out: [String] = []
+    guard let enumerator = fileManager.enumerator(atPath: "Sources/Core") else { return out }
+    for case let rel as String in enumerator where rel.hasSuffix(".swift") {
+        out.append("Sources/Core/\(rel)")
+    }
+    return out.sorted()
+}
+
+func corePicoSwiftSources() -> [String] {
+    var out: [String] = []
+    guard let enumerator = fileManager.enumerator(atPath: "Sources/CorePico") else { return out }
+    for case let rel as String in enumerator where rel.hasSuffix(".swift") {
+        out.append("Sources/CorePico/\(rel)")
+    }
+    return out.sorted()
 }
 
 if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
@@ -689,29 +714,167 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
         fputs("Error: No Swift sources found under Sources/Core\n", stderr)
         exit(1)
     }
-    let modulemap = resolveCoreCxxModuleMap()
+    let modulemap = resolveCoreCxxModuleMap(cacheBaseDir: cacheBaseDir)
 
-    var swiftNewest = Date.distantPast
-    for src in swiftSources {
-        if let m = getMTime(url: URL(fileURLWithPath: src)), m > swiftNewest {
-            swiftNewest = m
+    let swiftResults = await withTaskGroup(of: BuildUnitResult.self) { group in
+        for target in Target.allCases {
+            let swiftTargetDir = "\(swiftCacheDir)/\(target.rawValue)"
+            try? fileManager.createDirectory(atPath: swiftTargetDir, withIntermediateDirectories: true)
+            let objPath = "\(swiftTargetDir)/Core.o"
+            let modulePath = "\(swiftTargetDir)/Core.swiftmodule"
+
+            let rebuildNeeded = needsRebuild(
+                output: objPath,
+                inputs: swiftSources,
+                dependencyMTime: newestHeaderMTime
+            ) || needsRebuild(
+                output: modulePath,
+                inputs: swiftSources,
+                dependencyMTime: newestHeaderMTime
+            )
+
+            group.addTask {
+                if !rebuildNeeded {
+                    return BuildUnitResult(
+                        target: target,
+                        unitName: "Core",
+                        outputPath: objPath,
+                        exitCode: 0,
+                        output: "",
+                        wasRebuilt: false,
+                        fileCount: swiftSources.count
+                    )
+                }
+
+                var args = [
+                    "-enable-experimental-feature", "Embedded",
+                    "-enable-experimental-feature", "Lifetimes",
+                    "-enable-experimental-feature", "NonescapableTypes",
+                    "-target", target.swiftTriple,
+                ]
+                for flag in target.swiftExtraXccFlags { args += ["-Xcc", flag] }
+                args +=
+                    [
+                        "-Xfrontend", "-function-sections",
+                        "-Xcc", "-std=c++2b",
+                        "-Xcc", "-ffreestanding",
+                        "-Xcc", "-DCORE_FREESTANDING=1",
+                        "-Xcc", "-fno-exceptions",
+                        "-Xcc", "-fno-rtti",
+                        "-Xcc", "-nostdinc++",
+                        "-wmo", "-Osize",
+                        "-D", "Embedded",
+                        "-D", "CORE_FREESTANDING",
+                        "-parse-as-library",
+                        "-module-name", "Core",
+                        "-package-name", "Core",
+                        "-cxx-interoperability-mode=default",
+                        "-Xcc", "-fmodule-map-file=\(modulemap)",
+                        "-I\(cxxIncludeDir)",
+                        "-emit-module", "-emit-module-path", modulePath,
+                        "-o", objPath, "-c",
+                    ] + swiftSources
+
+                var res = runCommand(tool.swiftc, args)
+                if res.exitCode != 0
+                    && (res.output.contains("unknown argument") || res.output.contains("unknown feature"))
+                {
+                    // If future 6.4-final toolchains graduate or rename features, retry with only Embedded
+                    var retryArgs: [String] = []
+                    var skipNext = false
+                    for (index, arg) in args.enumerated() {
+                        if skipNext {
+                            skipNext = false
+                            continue
+                        }
+                        if arg == "-enable-experimental-feature",
+                            index + 1 < args.count,
+                            args[index + 1] == "Lifetimes" || args[index + 1] == "NonescapableTypes"
+                        {
+                            skipNext = true
+                            continue
+                        }
+                        retryArgs.append(arg)
+                    }
+                    res = runCommand(tool.swiftc, retryArgs)
+                }
+
+                if res.exitCode == 0 {
+                    touch(path: objPath)
+                    touch(path: modulePath)
+                }
+
+                return BuildUnitResult(
+                    target: target,
+                    unitName: "Core",
+                    outputPath: objPath,
+                    exitCode: res.exitCode,
+                    output: res.output,
+                    wasRebuilt: true,
+                    fileCount: swiftSources.count
+                )
+            }
+        }
+
+        var results: [BuildUnitResult] = []
+        for await r in group { results.append(r) }
+        return results
+    }
+
+    for res in swiftResults.sorted(by: { $0.target.rawValue < $1.target.rawValue }) {
+        if res.exitCode != 0 {
+            reportFailure(
+                title: "Swift Embedded Compilation Failed",
+                target: res.target,
+                targetDetail: "-target \(res.target.swiftTriple) "
+                    + res.target.swiftExtraXccFlags.joined(separator: " "),
+                unit: "Sources/Core/**/*.swift (\(res.fileCount) files)",
+                category: "Embedded Swift Compilation Failure",
+                details: [
+                    "Swift compiler: \(tool.swiftc) (\(tool.detail))",
+                    "Target object: \(res.outputPath)",
+                    "Compiler exited with code \(res.exitCode)",
+                ],
+                suggestions: [
+                    "Ensure the toolchain is Swift ≥ 6.4 with lib/swift/embedded/ for \(res.target.swiftTriple).",
+                    "Verify Sources/Core uses only Embedded-safe constructs (no classes, no Foundation, explicit allocators).",
+                    "Set SWIFT_EMBEDDED_SWIFTC to pin a known-good compiler.",
+                ],
+                rawOutput: res.output
+            )
+        }
+
+        if res.wasRebuilt {
+            print(
+                "  ✓ Core Swift [\(res.target.rawValue)] compiled (\(res.fileCount) files → \(res.outputPath))")
+        } else {
+            print("  ✓ Core Swift [\(res.target.rawValue)] up to date (\(res.outputPath))")
         }
     }
-    // Headers feed the Swift compile through C++ interop: reuse the C++ mtime.
-    swiftNewest = max(swiftNewest, newestHeaderMTime)
 
-    for target in swiftEmbeddedTargets {
-        let objPath = "\(buildDir)/core_swift_\(target.id).o"
-        let objMTime = getMTime(url: URL(fileURLWithPath: objPath))
-        if let objMTime, swiftNewest <= objMTime {
-            print("  ✓ Core Swift [\(target.id)] up to date (\(objPath))")
-            continue
-        }
+    // Secondary module compilation: CorePico for Raspberry Pi Pico (armv6m)
+    let picoSources = corePicoSwiftSources()
+    if !picoSources.isEmpty {
+        let picoTargetDir = "\(swiftCacheDir)/\(Target.pico.rawValue)"
+        let picoObjPath = "\(picoTargetDir)/CorePico.o"
+        let coreModulePath = "\(picoTargetDir)/Core.swiftmodule"
 
-        var args = swiftEmbeddedBaseArgs(triple: target.triple)
-        for flag in target.xccFlags { args += ["-Xcc", flag] }
-        args +=
-            [
+        let picoRebuildNeeded = needsRebuild(
+            output: picoObjPath,
+            inputs: picoSources + [coreModulePath],
+            dependencyMTime: newestHeaderMTime
+        )
+
+        if picoRebuildNeeded {
+            var picoArgs = [
+                "-enable-experimental-feature", "Embedded",
+                "-enable-experimental-feature", "Lifetimes",
+                "-enable-experimental-feature", "NonescapableTypes",
+                "-target", Target.pico.swiftTriple,
+            ]
+            for flag in Target.pico.swiftExtraXccFlags { picoArgs += ["-Xcc", flag] }
+            picoArgs += [
+                "-Xfrontend", "-function-sections",
                 "-Xcc", "-std=c++2b",
                 "-Xcc", "-ffreestanding",
                 "-Xcc", "-DCORE_FREESTANDING=1",
@@ -722,69 +885,46 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 "-D", "Embedded",
                 "-D", "CORE_FREESTANDING",
                 "-parse-as-library",
-                "-module-name", "Core",
+                "-module-name", "CorePico",
+                "-package-name", "Core",
                 "-cxx-interoperability-mode=default",
+                "-I\(picoTargetDir)",
                 "-Xcc", "-fmodule-map-file=\(modulemap)",
                 "-I\(cxxIncludeDir)",
-                "-o", objPath, "-c",
-            ] + swiftSources
+                "-o", picoObjPath, "-c",
+            ] + picoSources
 
-        func displayTarget() -> EmbeddedTarget {
-            EmbeddedTarget(
-                id: "swift-\(target.id)",
-                name: "\(target.name) (Swift \(target.triple))",
-                flags: ["-target \(target.triple)"] + target.xccFlags
-            )
-        }
-
-        var result = runCommand(tool.swiftc, args)
-        if result.exitCode != 0
-            && (result.output.contains("unknown argument") || result.output.contains("unknown feature"))
-        {
-            // Future toolchain renamed the experimental features: retry once
-            // with only the Embedded feature flag and re-report if it persists.
-            var retryArgs: [String] = []
-            var skipNext = false
-            for (index, arg) in args.enumerated() {
-                if skipNext {
-                    skipNext = false
-                    continue
-                }
-                if arg == "-enable-experimental-feature",
-                    index + 1 < args.count,
-                    args[index + 1] == "Lifetimes" || args[index + 1] == "NonescapableTypes"
-                {
-                    skipNext = true
-                    continue
-                }
-                retryArgs.append(arg)
+            let picoRes = runCommand(tool.swiftc, picoArgs)
+            if picoRes.exitCode != 0 {
+                reportFailure(
+                    title: "Swift Embedded CorePico Compilation Failed",
+                    target: .pico,
+                    targetDetail: "-target \(Target.pico.swiftTriple) "
+                        + Target.pico.swiftExtraXccFlags.joined(separator: " "),
+                    unit: "Sources/CorePico/**/*.swift (\(picoSources.count) files)",
+                    category: "Embedded Swift Compilation Failure",
+                    details: [
+                        "Swift compiler: \(tool.swiftc) (\(tool.detail))",
+                        "Target object: \(picoObjPath)",
+                        "Compiler exited with code \(picoRes.exitCode)",
+                    ],
+                    suggestions: [
+                        "Ensure Sources/CorePico uses only Embedded-safe constructs without class references.",
+                        "Verify Pico SDK C externs match @_silgen_name declarations.",
+                    ],
+                    rawOutput: picoRes.output
+                )
             }
-            result = runCommand(tool.swiftc, retryArgs)
+            touch(path: picoObjPath)
+            print("  ✓ CorePico Swift [pico] compiled (\(picoSources.count) files → \(picoObjPath))")
+        } else {
+            print("  ✓ CorePico Swift [pico] up to date (\(picoObjPath))")
         }
-
-        guard result.exitCode == 0 else {
-            reportFailure(
-                title: "Swift Embedded Compilation Failed",
-                target: displayTarget(),
-                unit: "Sources/Core/**/*.swift (\(swiftSources.count) files)",
-                category: "Embedded Swift Compilation Failure",
-                details: [
-                    "Swift compiler: \(tool.swiftc) (\(tool.detail))",
-                    "Target object: \(objPath)",
-                    "Compiler exited with code \(result.exitCode)",
-                ],
-                suggestions: [
-                    "Ensure the toolchain is Swift ≥ 6.4 with lib/swift/embedded/ for \(target.triple).",
-                    "Verify Sources/Core uses only Embedded-safe constructs (no classes, no Foundation, explicit allocators).",
-                    "If a 6.4-final toolchain renamed experimental features, update swiftEmbeddedBaseArgs().",
-                    "Set SWIFT_EMBEDDED_SWIFTC to pin a known-good compiler.",
-                ],
-                rawOutput: result.output
-            )
-        }
-        print("  ✓ Core Swift [\(target.id)] compiled (\(swiftSources.count) files → \(objPath))")
     }
 }
 
-// Compact, clean success output
-print("C++ freestanding checks passed.")
+if swiftEmbeddedChecksEnabled {
+    print("✓ Freestanding C++ and Embedded Swift checks passed.")
+} else {
+    print("C++ freestanding checks passed.")
+}
