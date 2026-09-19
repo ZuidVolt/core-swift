@@ -810,8 +810,7 @@ extension FS {
 
         /// Vectored read into three mutable byte spans using atomic kernel `readv(2)` via `IO.Backend`.
         public func readv(into b1: inout MutableByteSpan, _ b2: inout MutableByteSpan, _ b3: inout MutableByteSpan)
-            throws(IO.Error) -> Int
-        {
+            throws(IO.Error) -> Int {
             var res = 0
             var err: IO.Error?
             b1.withUnsafeMutableBufferPointer { p1 in

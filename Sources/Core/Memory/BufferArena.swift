@@ -29,7 +29,7 @@ public struct BufferArena: ~Copyable {
     /// - Parameter buffer: The mutable backing memory buffer.
     @inlinable
     public init(buffer: UnsafeMutableRawBufferPointer) {
-        if let base = buffer.baseAddress, buffer.count > 0 {
+        if let base = buffer.baseAddress, !buffer.isEmpty {
             self.basePointer = base
             self.capacity = buffer.count
         } else {

@@ -65,8 +65,7 @@ extension IO {
 
         @usableFromInline
         internal static func readFromFd(rawFd: Int32, _ ptr: UnsafeMutableRawPointer?, _ count: Int) throws(IO.Error)
-            -> Int
-        {
+            -> Int {
             while true {
                 let bytesRead = FS.File.backend.read(rawFd, ptr, count)
                 if bytesRead >= 0 {

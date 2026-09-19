@@ -85,18 +85,18 @@ public struct PWMSlice: ~Copyable {
     /// A value of 0 is fully off (0%), 500 is 50%, and 1000 is fully on (100%).
     @inlinable
     public func setDutyCycleA(permille: UInt16) {
-        let clamped = min(permille, 1000)
+        let clamped = min(permille, 1_000)
         let topVal = UInt32(wrap)
-        let compare = UInt16((topVal * UInt32(clamped) + 500) / 1000)
+        let compare = UInt16((topVal * UInt32(clamped) + 500) / 1_000)
         setChannelA(compare)
     }
 
     /// Sets the duty cycle for Channel B using an integer permille value (`0..1000`).
     @inlinable
     public func setDutyCycleB(permille: UInt16) {
-        let clamped = min(permille, 1000)
+        let clamped = min(permille, 1_000)
         let topVal = UInt32(wrap)
-        let compare = UInt16((topVal * UInt32(clamped) + 500) / 1000)
+        let compare = UInt16((topVal * UInt32(clamped) + 500) / 1_000)
         setChannelB(compare)
     }
 
