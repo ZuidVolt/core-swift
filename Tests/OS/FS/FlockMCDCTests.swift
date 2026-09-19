@@ -59,7 +59,30 @@ struct FlockMCDCTests {
             feasibleStates: LockState.all)
     }
 
-    @Test("Contended acquire pairs with shared mode uncovered by construction")
+    static var requirementIDs: [String] {
+        ["FS-FLOCK-01"]
+    }
+
+    @Test("Seeded operator faults are all killed")
+    func mutationKills() {
+        #expect(Self.attempt(LockState(contended: false, shared: false, nonBlocking: false)) == true)
+        #expect(Self.attempt(LockState(contended: true, shared: false, nonBlocking: true)) == false)
+        Self.decision.verifyNonVacuous()
+        let pairs = Self.decision.maskingPairs()
+        let score = Self.decision.killScore(
+            mutants: [
+                MCDCMutant("raw-contended") { $0.contended },
+                MCDCMutant("raw-shared") { $0.shared },
+                MCDCMutant("raw-nonblock") { $0.nonBlocking },
+                MCDCMutant("contended-and-shared") { $0.contended && $0.shared },
+            ],
+            pairs: pairs,
+            states: Self.decision.statePairs())
+        if score.score != 1.0 {
+            Issue.record(Comment(rawValue: score.testDescription))
+        }
+        #expect(score.score == 1.0)
+    }
     func contendedAcquire() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == 2)

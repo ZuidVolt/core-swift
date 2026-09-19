@@ -87,7 +87,30 @@ struct FlagsMCDCTests {
         }
     }
 
-    @Test("Masking pairs execute through real Options with nothing uncovered")
+    static var requirementIDs: [String] {
+        ["FS-FLAGS-RW-01", "FS-FLAGS-RW-02"]
+    }
+
+    @Test("Seeded operator faults are all killed")
+    func mutationKills() {
+        #expect(Self.decide(FlagState(read: false, write: false, append: false)) == false)
+        #expect(Self.decide(FlagState(read: true, write: true, append: true)) == true)
+        Self.decision.verifyNonVacuous()
+        let pairs = Self.decision.maskingPairs()
+        let score = Self.decision.killScore(
+            mutants: [
+                MCDCMutant("raw-field") { $0.write },
+                MCDCMutant("dropped-append-or") { $0.read || $0.write },
+                MCDCMutant("and-confusion") { $0.read && $0.write && $0.append },
+                MCDCMutant("negated-append") { $0.read && ($0.write || !$0.append) },
+            ],
+            pairs: pairs,
+            states: Self.decision.statePairs())
+        if score.score != 1.0 {
+            Issue.record(Comment(rawValue: score.testDescription))
+        }
+        #expect(score.score == 1.0)
+    }
     func maskingPairs() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == Self.decision.conditionCount)
