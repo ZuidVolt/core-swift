@@ -696,6 +696,12 @@ struct PredicateDecision<State: Sendable>: Sendable {
             MCDCVerify.coverage(
                 CoverageVerdict(notes: ["decision never varies over lanes; all coverage vacuous"]),
                 sourceLocation: sourceLocation)
+            return
+        }
+        if maskingPairs().isEmpty {
+            MCDCVerify.coverage(
+                CoverageVerdict(notes: ["decision produces zero masking pairs; all conditions uncoupled/vacuous"]),
+                sourceLocation: sourceLocation)
         }
     }
 

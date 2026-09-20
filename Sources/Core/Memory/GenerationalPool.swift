@@ -31,16 +31,16 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
     @usableFromInline
     internal struct SlotEntry: BitwiseCopyable {
         @usableFromInline
-        internal var generation: UInt32
-        @usableFromInline
         internal var value: Element?
+        @usableFromInline
+        internal var generation: UInt32
         @usableFromInline
         internal var nextFree: UInt32
 
         @inlinable
         internal init(generation: UInt32, value: Element?, nextFree: UInt32) {
-            self.generation = generation
             self.value = value
+            self.generation = generation
             self.nextFree = nextFree
         }
     }
@@ -187,16 +187,16 @@ public struct BoundedGenerationalPool<let MaxCapacity: Int, Element: BitwiseCopy
     @usableFromInline
     internal struct SlotEntry: BitwiseCopyable {
         @usableFromInline
-        internal var generation: UInt32
-        @usableFromInline
         internal var value: Element?
+        @usableFromInline
+        internal var generation: UInt32
         @usableFromInline
         internal var nextFree: UInt32
 
         @inlinable
         internal init(generation: UInt32, value: Element?, nextFree: UInt32) {
-            self.generation = generation
             self.value = value
+            self.generation = generation
             self.nextFree = nextFree
         }
     }
@@ -355,16 +355,16 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
     @usableFromInline
     internal struct SlotEntry {
         @usableFromInline
-        internal var generation: UInt32
-        @usableFromInline
         internal var value: Element?
+        @usableFromInline
+        internal var generation: UInt32
         @usableFromInline
         internal var nextFree: UInt32
 
         @inlinable
         internal init(generation: UInt32, value: Element?, nextFree: UInt32) {
-            self.generation = generation
             self.value = value
+            self.generation = generation
             self.nextFree = nextFree
         }
     }

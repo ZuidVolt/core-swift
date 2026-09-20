@@ -73,13 +73,12 @@ struct MemoryFootprintTests {
     @Test("FixedGenerationalPool pre-chained free list eliminates initializedSlots bloat")
     func testFixedGenerationalPoolLayout() {
         #if arch(arm64) || arch(x86_64)
-            // SlotEntry for Int64: generation (4 bytes) + padding (4) + value (16 bytes for Optional<Int64> in struct) + nextFree (4) -> aligned
-            // Total pool size is determined strictly by Capacity * SlotEntry + freeHead (4) + _count (8).
-            // Crucially, it must NOT contain initializedSlots (an extra 4/8 bytes of bloat).
+            // Reordered SlotEntry for Int64: value (16 bytes for Optional<Int64>) + generation (4) + nextFree (4) = 24 bytes (reduced from 32 bytes).
+            // Total pool size is determined strictly by Capacity * 24 + freeHead (4) + _count (8) + alignment padding (4) = 8 * 24 + 16 = 208 bytes.
             let size = MemoryLayout<InlineGenerationalPool<8, Int64>>.size
             let stride = MemoryLayout<InlineGenerationalPool<8, Int64>>.stride
-            #expect(size > 0)
-            #expect(stride >= size)
+            #expect(size == 208)
+            #expect(stride == 208)
         #endif
     }
 

@@ -482,5 +482,6 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
 /// Lowercase-folds one ASCII byte; non-letters pass through.
 @inlinable
 internal func foldASCII(_ b: UInt8) -> UInt8 {
-    (b >= 0x41 && b <= 0x5A) ? b + 32 : b
+    let isUpper = UInt8((b &- 0x41) < 26 ? 1 : 0)
+    return b &+ (isUpper &<< 5)
 }

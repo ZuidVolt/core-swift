@@ -4,7 +4,7 @@ import Testing
 /// Metamorphic relations and MC/DC growth coverage over List<Element>.
 /// MR-LIST-01: Upfront capacity reservation vs geometric growth produces byte-exact equality.
 @Suite("List metamorphic and growth verification")
-struct ListMetamorphicTests {
+struct ListMetamorphicTests: VerifiedSuite {
     static let payloads: [[Int]] = [
         [],
         [42],
@@ -51,8 +51,19 @@ struct ListMetamorphicTests {
         check: MTCheck.equal()
     )
 
-    static var requirementIDs: [String] {
-        ["MT-LIST-01", "MCDC-LIST-GROW-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            VerificationRequirement(
+                id: "MT-LIST-01",
+                behavior: "List capacity reservation preserves element sequence and equality against geometric growth",
+                evidenceCount: { evidenceCount() }
+            ),
+            VerificationRequirement(
+                id: "MCDC-LIST-GROW-01",
+                behavior: "List.growSafely covers zero-capacity, minCap override, and geometric doubling",
+                evidenceCount: { evidenceCount() }
+            ),
+        ]
     }
 
     static func evidenceCount() -> Int {

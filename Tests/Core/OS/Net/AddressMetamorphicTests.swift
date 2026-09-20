@@ -5,7 +5,7 @@ import Testing
 /// MR-MA-01: compressed-vs-full IPv6 equivalence; hex-case insensitivity;
 /// malformed inputs filter (parse verdict agreement is covered by MC/DC).
 @Suite("Net.Address parse metamorphic relations")
-struct AddressMetamorphicTests {
+struct AddressMetamorphicTests: VerifiedSuite {
     static let equivalence = MetamorphicRelation<String, String, Net.Address?>(
         name: "ipv6FormEquivalence",
         assumption: "compressed and full IPv6 forms name the same address",
@@ -23,8 +23,14 @@ struct AddressMetamorphicTests {
         check: MTCheck.equal()
     )
 
-    static var requirementIDs: [String] {
-        ["MT-ADDR-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            VerificationRequirement(
+                id: "MT-ADDR-01",
+                behavior: "equivalent IPv6 forms parse equally across representations",
+                evidenceCount: { evidenceCount() }
+            )
+        ]
     }
 
     static func evidenceCount() -> Int {

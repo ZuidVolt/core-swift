@@ -107,7 +107,7 @@ extension IO {
         /// - Returns: The next byte, or `nil` if End-Of-File has been reached.
         @inlinable
         public mutating func readByte() throws(IO.Error) -> UInt8? {
-            if cursor >= limit {
+            if _slowPath(cursor >= limit) {
                 let n = try fillBuf()
                 if n == 0 { return nil }
             }
@@ -124,7 +124,7 @@ extension IO {
             guard !buffer.isEmpty else { return 0 }
 
             // If buffer is empty, refill or read directly
-            if cursor >= limit {
+            if _slowPath(cursor >= limit) {
                 // Bypass internal buffer for large reads
                 if buffer.count >= BufferSize {
                     let fd = rawFd
@@ -148,10 +148,15 @@ extension IO {
 
             let available = limit - cursor
             let toCopy = min(available, buffer.count)
-            for i in 0..<toCopy {
-                buffer[i] = storage[cursor + i]
+            if _fastPath(toCopy > 0) {
+                buffer.withUnsafeMutableBufferPointer { dst in
+                    withUnsafeBytes(of: storage) { src in
+                        UnsafeMutableRawPointer(dst.baseAddress!).copyMemory(
+                            from: src.baseAddress! + cursor, byteCount: toCopy)
+                    }
+                }
+                cursor += toCopy
             }
-            cursor += toCopy
             return toCopy
         }
 
@@ -162,7 +167,7 @@ extension IO {
         public mutating func readExact(into buffer: inout MutableByteSpan) throws(IO.Error) {
             var offset = 0
             while offset < buffer.count {
-                if cursor >= limit {
+                if _slowPath(cursor >= limit) {
                     let n = try fillBuf()
                     if n == 0 {
                         throw IO.Error.unexpectedEOF
@@ -171,11 +176,16 @@ extension IO {
                 let available = limit - cursor
                 let needed = buffer.count - offset
                 let toCopy = min(available, needed)
-                for i in 0..<toCopy {
-                    buffer[offset + i] = storage[cursor + i]
+                if _fastPath(toCopy > 0) {
+                    buffer.withUnsafeMutableBufferPointer { dst in
+                        withUnsafeBytes(of: storage) { src in
+                            UnsafeMutableRawPointer(dst.baseAddress! + offset).copyMemory(
+                                from: src.baseAddress! + cursor, byteCount: toCopy)
+                        }
+                    }
+                    cursor += toCopy
+                    offset += toCopy
                 }
-                cursor += toCopy
-                offset += toCopy
             }
         }
 

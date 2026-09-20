@@ -17,7 +17,7 @@ extension StaticString {
     /// for literal borrows (a stored `PathSpan` from a literal is
     /// unexpressible, and `ExpressibleByStringLiteral` would hide the borrow).
     @inlinable
-    public func withPathSpan<R>(_ body: (PathSpan) throws -> R) rethrows -> R {
+    public func withPathSpan<R: ~Copyable, E: Error>(_ body: (PathSpan) throws(E) -> R) throws(E) -> R {
         let raw = Span(_unsafeStart: utf8Start, count: utf8CodeUnitCount)
         return try body(PathSpan(StringSpan(raw)))
     }

@@ -218,34 +218,15 @@ extension FS {
         }
 
         /// Opens or creates a file using a compile-time static string literal.
+        @inlinable
         public static func open(
             path: StaticString,
             flags: Flags = .readOnly,
             permissions: Permissions = .defaultFile
         ) throws(IO.Error) -> Self {
-            var rawFd: Int32 = -1
-            let err: IO.Error? = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: path.utf8CodeUnitCount + 1) {
-                buf in
-                path.withUTF8Buffer { src in
-                    for i in 0..<src.count {
-                        buf[i] = src[i]
-                    }
-                }
-                buf[path.utf8CodeUnitCount] = 0
-                let raw = UnsafeRawPointer(buf.baseAddress!)
-                let cPath = raw.assumingMemoryBound(to: CChar.self)
-                let backend = Self.backend
-                let fd = backend.openFile(cPath, flags: flags, permissions.rawValue)
-                if fd < 0 {
-                    return IO.Error.fromErrno()
-                }
-                rawFd = fd
-                return nil
+            try path.withPathSpan { (span: PathSpan) throws(IO.Error) -> Self in
+                try open(path: span, flags: flags, permissions: permissions)
             }
-            if let err {
-                throw err
-            }
-            return Self(raw: rawFd)
         }
 
         /// Shorthand to create or truncate a file for read-write access.

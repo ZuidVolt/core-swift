@@ -2,7 +2,7 @@ import Core
 import Testing
 
 @Suite("Socket tryConnect errno mapping MC/DC on real backend paths")
-struct TryConnectMCDCTests {
+struct TryConnectMCDCTests: VerifiedSuite {
     struct ConnState: Sendable, Hashable {
         var ret: Int32
         var errno: Int32
@@ -67,8 +67,19 @@ struct TryConnectMCDCTests {
             feasibleStates: states)
     }
 
-    static var requirementIDs: [String] {
-        ["NET-SOCK-CONN-01", "NET-SOCK-CONN-02"]
+    static var requirements: [VerificationRequirement] {
+        [
+            VerificationRequirement(
+                id: "NET-SOCK-CONN-01",
+                behavior: "errno matrix drives ready, wouldBlock, and throw outcomes",
+                evidenceCount: { decision.maskingPairs().count }
+            ),
+            VerificationRequirement(
+                id: "NET-SOCK-CONN-02",
+                behavior: "darwin and linux refusals both throw",
+                evidenceCount: { parityShielding().keepTrue.count }
+            ),
+        ]
     }
 
     @Test("Seeded operator faults are all killed")

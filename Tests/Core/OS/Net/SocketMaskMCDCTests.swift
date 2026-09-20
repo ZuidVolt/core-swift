@@ -2,7 +2,7 @@ import Core
 import Testing
 
 @Suite("Socket async-connect mask MC/DC (generation mirror)")
-struct SocketMaskMCDCTests {
+struct SocketMaskMCDCTests: VerifiedSuite {
     struct SockState: Sendable, Hashable {
         var platform: IO.Platform
         var code: Int32
@@ -43,8 +43,14 @@ struct SocketMaskMCDCTests {
             feasibleStates: states)
     }
 
-    static var requirementIDs: [String] {
-        ["NET-SOCK-MASK-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            VerificationRequirement(
+                id: "NET-SOCK-MASK-01",
+                behavior: "async progress codes recognized per platform",
+                evidenceCount: { decision.maskingPairs().count }
+            )
+        ]
     }
 
     @Test("Seeded operator faults are all killed")

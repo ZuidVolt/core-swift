@@ -2,7 +2,7 @@ import Core
 import Testing
 
 @Suite("FS.Lock contended acquire MC/DC")
-struct FlockMCDCTests {
+struct FlockMCDCTests: VerifiedSuite {
     struct LockState: Sendable, Hashable {
         var contended: Bool
         var shared: Bool
@@ -59,8 +59,13 @@ struct FlockMCDCTests {
             feasibleStates: LockState.all)
     }
 
-    static var requirementIDs: [String] {
-        ["FS-FLOCK-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MCDCRequirement(
+                id: "FS-FLOCK-01",
+                behavior: "contended nonblocking acquire fails while blocking succeeds",
+                evidenceCount: { decision.maskingPairs().count }),
+        ]
     }
 
     @Test("Seeded operator faults are all killed")

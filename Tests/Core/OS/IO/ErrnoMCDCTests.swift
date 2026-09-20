@@ -2,7 +2,7 @@ import Core
 import Testing
 
 @Suite("IO.Error.fromErrno decision MC/DC")
-struct ErrnoMCDCTests {
+struct ErrnoMCDCTests: VerifiedSuite {
     struct ErrnoState: Sendable, Hashable {
         var code: Int32
         var platform: IO.Platform
@@ -28,8 +28,13 @@ struct ErrnoMCDCTests {
             feasibleStates: states)
     }
 
-    static var requirementIDs: [String] {
-        ["IO-ERRNO-WB-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MCDCRequirement(
+                id: "IO-ERRNO-WB-01",
+                behavior: "platform busy codes map to wouldBlock without cross-aliasing",
+                evidenceCount: { decision.maskingPairs().count }),
+        ]
     }
 
     @Test("Seeded operator faults are all killed")

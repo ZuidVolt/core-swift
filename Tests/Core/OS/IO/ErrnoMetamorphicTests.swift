@@ -5,7 +5,7 @@ import Testing
 /// MR-ME-01: busy-code platform swap preserves classification; anything else
 /// is filtered, never asserted (the EDEADLK lane is covered by anchor).
 @Suite("IO.Error.fromErrno metamorphic relations")
-struct ErrnoMetamorphicTests {
+struct ErrnoMetamorphicTests: VerifiedSuite {
     struct ErrnoProbe: Sendable, Hashable {
         var code: Int32
         var platform: IO.Platform
@@ -34,8 +34,13 @@ struct ErrnoMetamorphicTests {
         check: MTCheck.equal()
     )
 
-    static var requirementIDs: [String] {
-        ["MT-ERRNO-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MTRequirement(
+                id: "MT-ERRNO-01",
+                behavior: "busy-code platform swap preserves wouldBlock classification",
+                evidenceCount: { evidenceCount() }),
+        ]
     }
 
     static func evidenceCount() -> Int {

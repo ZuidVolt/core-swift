@@ -67,10 +67,12 @@ public struct InlineByteBuffer<let Capacity: Int>: ~Copyable {
     @inlinable
     public mutating func append(bytes: ByteSpan) {
         precondition(_count + bytes.count <= Capacity, "InlineByteBuffer capacity exceeded")
-        if bytes.isEmpty { return }
+        guard !bytes.isEmpty else { return }
         let cur = _count
-        for i in 0..<bytes.count {
-            storage[cur + i] = bytes[i]
+        bytes.withUnsafeBufferPointer { src in
+            withUnsafeMutableBytes(of: &storage) { dst in
+                (dst.baseAddress! + cur).copyMemory(from: src.baseAddress!, byteCount: bytes.count)
+            }
         }
         _count = cur + bytes.count
     }

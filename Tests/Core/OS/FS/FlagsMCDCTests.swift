@@ -2,7 +2,7 @@ import Core
 import Testing
 
 @Suite("FS.Options readWrite decision MC/DC")
-struct FlagsMCDCTests {
+struct FlagsMCDCTests: VerifiedSuite {
     struct FlagState: Sendable, Hashable {
         var read: Bool
         var write: Bool
@@ -87,8 +87,21 @@ struct FlagsMCDCTests {
         }
     }
 
-    static var requirementIDs: [String] {
-        ["FS-FLAGS-RW-01", "FS-FLAGS-RW-02", "MT-FLAGS-ROUNDTRIP-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MCDCRequirement(
+                id: "FS-FLAGS-RW-01",
+                behavior: "read with write or append selects readWrite mode",
+                evidenceCount: { decision.maskingPairs().count }),
+            MCDCRequirement(
+                id: "FS-FLAGS-RW-02",
+                behavior: "mode selection propagates to descriptor permissions",
+                evidenceCount: { decision.maskingPairs().count }),
+            MTRequirement(
+                id: "MT-FLAGS-ROUNDTRIP-01",
+                behavior: "posixFlags bit-expansion and canonical OpenFlagBits roundtrip across 1536 configurations",
+                evidenceCount: { flagRoundtripEvidenceCount() }),
+        ]
     }
 
     static func flagRoundtripEvidenceCount() -> Int {

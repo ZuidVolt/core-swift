@@ -1,17 +1,12 @@
 // Sources/Core/DataStructures/HashMap.swift
 public import CoreCxx
 
-@usableFromInline
+@inlinable
 internal func nextPowerOfTwo(_ n: Int) -> Int {
     guard n > 1 else { return 1 }
-    var x = n - 1
-    x |= x >> 1
-    x |= x >> 2
-    x |= x >> 4
-    x |= x >> 8
-    x |= x >> 16
-    x |= x >> 32
-    return x + 1
+    let maxSafe = 1 &<< (Int.bitWidth - 2)
+    guard n <= maxSafe else { return maxSafe }
+    return 1 &<< (Int.bitWidth - (n - 1).leadingZeroBitCount)
 }
 
 /// A high-performance, cache-coherent hash map backed by a freestanding 16-byte SIMD SwissTable engine.

@@ -2,7 +2,7 @@ import Core
 import Testing
 
 @Suite("FD lifecycle trace-replay MC/DC")
-struct LifecycleMCDCTests {
+struct LifecycleMCDCTests: VerifiedSuite {
     struct TraceState: Sendable, Hashable {
         var exists: Bool
         var isOpen: Bool
@@ -20,8 +20,13 @@ struct LifecycleMCDCTests {
         ]
     }
 
-    static var requirementIDs: [String] {
-        ["FS-LIFE-EOF-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MCDCRequirement(
+                id: "FS-LIFE-EOF-01",
+                behavior: "EOF distinguishes drained reads with the rest shielded",
+                evidenceCount: { pairCount() }),
+        ]
     }
 
     @Test("Seeded operator faults are all killed")

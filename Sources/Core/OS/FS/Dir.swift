@@ -22,29 +22,21 @@ extension FS {
         ) throws(IO.Error) -> Self {
             var dirFlags = flags
             dirFlags.insert([.readOnly, .directory, .closeOnExec])
-            let fd = try File.open(path: path, flags: dirFlags)
+            let fd = try File.open(path: path, flags: dirFlags, permissions: .defaultDirectory)
             return Self(raw: fd.release())
         }
 
         #if !Embedded
             /// Opens a directory at the specified string path.
+            @inlinable
             public static func open(
                 _ path: String,
                 flags: Flags = [.readOnly, .directory, .closeOnExec]
             ) throws(IO.Error) -> Self {
                 var dirFlags = flags
                 dirFlags.insert([.readOnly, .directory, .closeOnExec])
-                let raw = path.withCString { cPath in
-                    File.backend.openFile(
-                        cPath,
-                        flags: dirFlags,
-                        Permissions.defaultDirectory.rawValue
-                    )
-                }
-                if raw < 0 {
-                    throw File.backend.lastError()
-                }
-                return Self(raw: raw)
+                let fd = try File.open(path: path, flags: dirFlags, permissions: .defaultDirectory)
+                return Self(raw: fd.release())
             }
         #endif
 
@@ -88,40 +80,21 @@ extension FS {
         ) throws(IO.Error) -> Self {
             var dirFlags = flags
             dirFlags.insert([.readOnly, .directory, .closeOnExec])
-            let raw = path.withCString { cPath in
-                File.backend.openFile(
-                    at: rawFd,
-                    cPath,
-                    flags: dirFlags,
-                    Permissions.defaultDirectory.rawValue
-                )
-            }
-            if raw < 0 {
-                throw File.backend.lastError()
-            }
-            return Self(raw: raw)
+            let file = try openFile(path: path, flags: dirFlags, permissions: .defaultDirectory)
+            return Self(raw: file.release())
         }
 
         #if !Embedded
             /// Opens a subdirectory relative to this directory descriptor using `openat`.
+            @inlinable
             public borrowing func openDir(
                 _ path: String,
                 flags: Flags = [.readOnly, .directory, .closeOnExec]
             ) throws(IO.Error) -> Self {
                 var dirFlags = flags
                 dirFlags.insert([.readOnly, .directory, .closeOnExec])
-                let raw = path.withCString { cPath in
-                    File.backend.openFile(
-                        at: rawFd,
-                        cPath,
-                        flags: dirFlags,
-                        Permissions.defaultDirectory.rawValue
-                    )
-                }
-                if raw < 0 {
-                    throw File.backend.lastError()
-                }
-                return Self(raw: raw)
+                let file = try openFile(path, flags: dirFlags, permissions: .defaultDirectory)
+                return Self(raw: file.release())
             }
         #endif
 

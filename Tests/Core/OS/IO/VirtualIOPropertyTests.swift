@@ -8,9 +8,14 @@ import PropertyBased
 import Testing
 
 @Suite("Virtual IO Platform & Property-Based Tests")
-struct VirtualIOPropertyTests {
-    static var requirementIDs: [String] {
-        ["PROP-VIO-CONCURRENT-01"]
+struct VirtualIOPropertyTests: VerifiedSuite {
+    static var requirements: [VerificationRequirement] {
+        [
+            VerificationRequirement(
+                id: "PROP-VIO-CONCURRENT-01",
+                behavior: "multi-task concurrent file and socket operations on shared VirtualIO preserve data integrity",
+                evidenceCount: { concurrentStressEvidenceCount() }),
+        ]
     }
 
     static func concurrentStressEvidenceCount() -> Int {

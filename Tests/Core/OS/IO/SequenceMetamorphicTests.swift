@@ -5,7 +5,7 @@ import Testing
 /// fresh darwin/linux backends, compared via state-aware equality plus a
 /// conservation anchor (final content == concatenation of writes).
 @Suite("Seeded op-sequence differential")
-struct SequenceMetamorphicTests {
+struct SequenceMetamorphicTests: VerifiedSuite {
     @Sendable static func genPayloads(seed: UInt64, opCount: Int) -> [[UInt8]] {
         var rng = SeededLCG(seed: seed)
         return (0..<opCount).map { index in
@@ -50,8 +50,17 @@ struct SequenceMetamorphicTests {
         }
     )
 
-    static var requirementIDs: [String] {
-        ["MT-SEQ-01", "MT-SEQ-02"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MTRequirement(
+                id: "MT-SEQ-01",
+                behavior: "seeded op sequences replay identically on darwin and linux",
+                evidenceCount: { evidenceCount() }),
+            MTRequirement(
+                id: "MT-SEQ-02",
+                behavior: "output length conserves input length across re-chunkings",
+                evidenceCount: { lengthConserves.sweep([[1, 2, 3]]).passed }),
+        ]
     }
 
     static func evidenceCount() -> Int {

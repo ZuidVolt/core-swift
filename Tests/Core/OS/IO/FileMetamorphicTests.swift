@@ -8,7 +8,7 @@ import Testing
 /// MR-MF-03: conservation anchors (equivalence alone is blind to shared-mode
 /// faults) + truncate-append quirk characterization (filed SUT follow-up).
 @Suite("VirtualIO file metamorphic relations")
-struct FileMetamorphicTests {
+struct FileMetamorphicTests: VerifiedSuite {
     struct ChunkedWrite: Sendable, Hashable {
         var payload: [UInt8]
         var chunk: Int
@@ -52,8 +52,21 @@ struct FileMetamorphicTests {
         check: MTCheck.equal()
     )
 
-    static var requirementIDs: [String] {
-        ["MT-FILE-SPLIT-01", "MT-FILE-PARITY-01", "MT-FILE-FAULT-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MTRequirement(
+                id: "MT-FILE-SPLIT-01",
+                behavior: "write chunking (incl. chained re-chunking) preserves content",
+                evidenceCount: { splitEvidenceCount() }),
+            MTRequirement(
+                id: "MT-FILE-PARITY-01",
+                behavior: "platform and chunking configs agree against the base case",
+                evidenceCount: { parityEvidenceCount() }),
+            MTRequirement(
+                id: "MT-FILE-FAULT-01",
+                behavior: "injected EINTR is transparent; over-read errors match per platform",
+                evidenceCount: { faultEvidenceCount() }),
+        ]
     }
 
     static func splitEvidenceCount() -> Int {

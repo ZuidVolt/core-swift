@@ -723,15 +723,17 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             let objPath = "\(swiftTargetDir)/Core.o"
             let modulePath = "\(swiftTargetDir)/Core.swiftmodule"
 
-            let rebuildNeeded = needsRebuild(
-                output: objPath,
-                inputs: swiftSources,
-                dependencyMTime: newestHeaderMTime
-            ) || needsRebuild(
-                output: modulePath,
-                inputs: swiftSources,
-                dependencyMTime: newestHeaderMTime
-            )
+            let rebuildNeeded =
+                needsRebuild(
+                    output: objPath,
+                    inputs: swiftSources,
+                    dependencyMTime: newestHeaderMTime
+                )
+                || needsRebuild(
+                    output: modulePath,
+                    inputs: swiftSources,
+                    dependencyMTime: newestHeaderMTime
+                )
 
             group.addTask {
                 if !rebuildNeeded {
@@ -873,26 +875,27 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 "-target", Target.pico.swiftTriple,
             ]
             for flag in Target.pico.swiftExtraXccFlags { picoArgs += ["-Xcc", flag] }
-            picoArgs += [
-                "-Xfrontend", "-function-sections",
-                "-Xcc", "-std=c++2b",
-                "-Xcc", "-ffreestanding",
-                "-Xcc", "-DCORE_FREESTANDING=1",
-                "-Xcc", "-fno-exceptions",
-                "-Xcc", "-fno-rtti",
-                "-Xcc", "-nostdinc++",
-                "-wmo", "-Osize",
-                "-D", "Embedded",
-                "-D", "CORE_FREESTANDING",
-                "-parse-as-library",
-                "-module-name", "CorePico",
-                "-package-name", "Core",
-                "-cxx-interoperability-mode=default",
-                "-I\(picoTargetDir)",
-                "-Xcc", "-fmodule-map-file=\(modulemap)",
-                "-I\(cxxIncludeDir)",
-                "-o", picoObjPath, "-c",
-            ] + picoSources
+            picoArgs +=
+                [
+                    "-Xfrontend", "-function-sections",
+                    "-Xcc", "-std=c++2b",
+                    "-Xcc", "-ffreestanding",
+                    "-Xcc", "-DCORE_FREESTANDING=1",
+                    "-Xcc", "-fno-exceptions",
+                    "-Xcc", "-fno-rtti",
+                    "-Xcc", "-nostdinc++",
+                    "-wmo", "-Osize",
+                    "-D", "Embedded",
+                    "-D", "CORE_FREESTANDING",
+                    "-parse-as-library",
+                    "-module-name", "CorePico",
+                    "-package-name", "Core",
+                    "-cxx-interoperability-mode=default",
+                    "-I\(picoTargetDir)",
+                    "-Xcc", "-fmodule-map-file=\(modulemap)",
+                    "-I\(cxxIncludeDir)",
+                    "-o", picoObjPath, "-c",
+                ] + picoSources
 
             let picoRes = runCommand(tool.swiftc, picoArgs)
             if picoRes.exitCode != 0 {

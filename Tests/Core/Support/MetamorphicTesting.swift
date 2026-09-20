@@ -175,8 +175,8 @@ struct MTCReport: Sendable, VerificationVerdict {
     /// nothing (mirrors verifyNonVacuous in the MC/DC harness).
     func verifyNonVacuous(sourceLocation: SourceLocation = #_sourceLocation) {
         if passed == 0 {
-            Verify.record(
-                MTNote(message: "no passing lane; relation may be vacuous"),
+            Issue.record(
+                Comment(rawValue: "VACUOUS TEST: No passing lanes executed; relation is unexercised (passed=0)"),
                 sourceLocation: sourceLocation)
         }
     }
@@ -210,6 +210,12 @@ extension MTSweepable {
         expectFiltered: Int? = nil,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
+        if sources.isEmpty {
+            Issue.record(
+                Comment(rawValue: "VACUOUS TEST: Swept empty sources list; 0 legs executed"),
+                sourceLocation: sourceLocation)
+            return
+        }
         let report = sweep(sources)
         MTVerify.report(report, sourceLocation: sourceLocation)
         if let expectFiltered, report.filtered.count != expectFiltered {
@@ -526,6 +532,12 @@ struct ConfigDifferential<Source: Sendable, Config: Sendable, Output: Sendable>:
         base: Config,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
+        if sources.isEmpty {
+            Issue.record(
+                Comment(rawValue: "VACUOUS TEST: Swept empty sources list; 0 legs executed"),
+                sourceLocation: sourceLocation)
+            return
+        }
         let report = sweep(sources, base: base)
         MTVerify.report(report, sourceLocation: sourceLocation)
         report.verifyNonVacuous(sourceLocation: sourceLocation)

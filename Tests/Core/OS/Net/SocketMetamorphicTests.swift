@@ -8,7 +8,7 @@ import Testing
 /// MR-MS-02: echo agrees across platforms against the base case (Pebble
 /// differential); empty non-blocking reads report wouldBlock on both.
 @Suite("Net.Socket pair metamorphic relations")
-struct SocketMetamorphicTests {
+struct SocketMetamorphicTests: VerifiedSuite {
     static func writeAllBytes(_ bytes: [UInt8], to first: borrowing Net.Socket) throws {
         var done = 0
         var guardCount = 0
@@ -87,8 +87,19 @@ struct SocketMetamorphicTests {
         check: MTCheck.equal()
     )
 
-    static var requirementIDs: [String] {
-        ["MT-SOCK-ECHO-01", "MT-SOCK-PARITY-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            VerificationRequirement(
+                id: "MT-SOCK-ECHO-01",
+                behavior: "socket-pair echo is transparent to write chunking",
+                evidenceCount: { echoEvidenceCount() }
+            ),
+            VerificationRequirement(
+                id: "MT-SOCK-PARITY-01",
+                behavior: "socket echo and wouldBlock agree across platforms",
+                evidenceCount: { parityEvidenceCount() }
+            ),
+        ]
     }
 
     static func echoEvidenceCount() -> Int {

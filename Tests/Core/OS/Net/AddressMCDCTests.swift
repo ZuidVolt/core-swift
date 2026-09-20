@@ -2,7 +2,7 @@ import Core
 import Testing
 
 @Suite("IPv6 parser boundary MC/DC")
-struct AddressMCDCTests {
+struct AddressMCDCTests: VerifiedSuite {
     static let states = [
         "::1",
         "0:0:0:0:0:0:0:1",
@@ -61,8 +61,14 @@ struct AddressMCDCTests {
         s.contains("::") && emptyRuns(s) == 1
     }
 
-    static var requirementIDs: [String] {
-        ["NET-ADDR-01"]
+    static var requirements: [VerificationRequirement] {
+        [
+            VerificationRequirement(
+                id: "NET-ADDR-01",
+                behavior: "parser accepts boundary forms and rejects malformed input",
+                evidenceCount: { decision.maskingPairs().count }
+            )
+        ]
     }
 
     @Test("Seeded operator faults are all killed")

@@ -8,7 +8,7 @@ import Testing
 /// MR-MH-01: platform parity over random histories + chunk transparency.
 /// MR-MH-02: mutant kills, conservation anchors, append negative control.
 @Suite("FS history metamorphic relations")
-struct HistoryMetamorphicTests {
+struct HistoryMetamorphicTests: VerifiedSuite {
     enum HistOp: Sendable, Hashable {
         case write([UInt8])
         case read(Int)
@@ -234,8 +234,17 @@ struct HistoryMetamorphicTests {
         }
     )
 
-    static var requirementIDs: [String] {
-        ["MT-FS-HIST-01", "MT-FS-HIST-02"]
+    static var requirements: [VerificationRequirement] {
+        [
+            MTRequirement(
+                id: "MT-FS-HIST-01",
+                behavior: "random op histories replay identically across platforms and chunkings",
+                evidenceCount: { historyEvidenceCount() }),
+            MTRequirement(
+                id: "MT-FS-HIST-02",
+                behavior: "platform-specific seek regressions are killed; append diverges",
+                evidenceCount: { mutantEvidenceCount() }),
+        ]
     }
 
     static func historyEvidenceCount() -> Int {
