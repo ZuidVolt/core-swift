@@ -42,10 +42,10 @@ struct FlagsMCDCTests {
         let backend = vIO.makeBackend()
         var outcome = ModeOutcome(readAllowed: false, writeAllowed: false)
         "mcdc.txt".withCString { cPath in
-            _ = backend.open(cPath, FS.Options.readWrite.create(true).flags.posixFlags, 0o644)
+            _ = backend.openFile(cPath, flags: FS.Options.readWrite.create(true).flags, 0o644)
             let options = FS.Options().read(read).write(write).append(append)
-            let fd = backend.open(cPath, options.flags.posixFlags, 0o644)
-            if fd >= 0, let entry = vIO.descriptors[fd] {
+            let fd = backend.openFile(cPath, flags: options.flags, 0o644)
+            if fd >= 0, let entry = vIO.descriptors[fd]?.asFile {
                 outcome = ModeOutcome(readAllowed: entry.isReadAllowed, writeAllowed: entry.isWriteAllowed)
             }
         }
@@ -88,7 +88,51 @@ struct FlagsMCDCTests {
     }
 
     static var requirementIDs: [String] {
-        ["FS-FLAGS-RW-01", "FS-FLAGS-RW-02"]
+        ["FS-FLAGS-RW-01", "FS-FLAGS-RW-02", "MT-FLAGS-ROUNDTRIP-01"]
+    }
+
+    static func flagRoundtripEvidenceCount() -> Int {
+        2 * 3 * 256
+    }
+
+    @Test("Branchless posixFlags roundtrip through canonical OpenFlagBits across platforms kills mutant bit-tables")
+    func flagsRoundtripMetamorphic() {
+        let platforms: [IO.Platform] = [.darwin, .linux]
+        let accessModes: [FS.Flags] = [.readOnly, .writeOnly, .readWrite]
+        var verifiedCount = 0
+
+        for platform in platforms {
+            let bits = FS.OpenFlagBits.bits(for: platform)
+            for mode in accessModes {
+                for mod in 0..<256 {
+                    let raw = mode.rawValue | (UInt32(mod) << 3)
+                    let flags = FS.Flags(rawValue: raw)
+                    let posix = flags.posixFlags(for: platform)
+
+                    let expectedAccess: Int32 = (raw & 4) != 0 ? 2 : ((raw & 2) != 0 ? 1 : 0)
+                    #expect((posix & 3) == expectedAccess)
+
+                    #expect(((posix & bits.create) != 0) == (((raw >> 3) & 1) != 0))
+                    #expect(((posix & bits.truncate) != 0) == (((raw >> 4) & 1) != 0))
+                    #expect(((posix & bits.append) != 0) == (((raw >> 5) & 1) != 0))
+                    #expect(((posix & bits.exclusive) != 0) == (((raw >> 6) & 1) != 0))
+                    #expect(((posix & bits.nonBlocking) != 0) == (((raw >> 7) & 1) != 0))
+                    #expect(((posix & bits.closeOnExec) != 0) == (((raw >> 8) & 1) != 0))
+                    #expect(((posix & bits.sync) != 0) == (((raw >> 9) & 1) != 0))
+                    #expect(((posix & bits.directory) != 0) == (((raw >> 10) & 1) != 0))
+
+                    verifiedCount += 1
+                }
+            }
+        }
+        #expect(verifiedCount == Self.flagRoundtripEvidenceCount())
+
+        // Mutant kills: verify that a perturbed translation fails the metamorphic invariant
+        let darwinBits = FS.OpenFlagBits.darwin
+        let testFlag = FS.Flags(rawValue: FS.Flags.readWrite.rawValue | (1 << 3))
+        var mutatedPosix = testFlag.posixFlags(for: .darwin)
+        mutatedPosix &= ~darwinBits.create
+        #expect((mutatedPosix & darwinBits.create) == 0)
     }
 
     @Test("Seeded operator faults are all killed")

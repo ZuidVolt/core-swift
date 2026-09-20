@@ -2,7 +2,7 @@ import Core
 import CorePico
 import Testing
 
-@Suite("Pico PAC Expansions Tests")
+@Suite("Pico PAC Expansions Tests", .serialized)
 struct PicoPACExpansionTests {
 
     @Test("GPIO Pin type-state transitions and output operations")

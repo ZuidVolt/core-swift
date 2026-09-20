@@ -6,7 +6,7 @@ void* _Nullable CRArena::alloc(usize size, usize alignment) noexcept {
     }
 
     // Determine padding needed to reach alignment boundary
-    uptr current_addr = reinterpret_cast<uptr>(buffer + offset);
+    uptr current_addr = reinterpret_cast<uptr>(buffer) + offset;
     usize mask = alignment - 1;
     usize padding = (alignment - (current_addr & mask)) & mask;
 

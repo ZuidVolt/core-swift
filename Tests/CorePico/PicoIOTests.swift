@@ -1,5 +1,7 @@
 import Core
 import CorePico
+import Foundation
+import Synchronization
 import Testing
 
 @Suite("Pico I/O Tests", .serialized)
@@ -141,5 +143,22 @@ struct PicoIOTests {
         } else {
             Issue.record("Expected take() to succeed after reset")
         }
+        PicoPeripherals.resetForTesting()
+    }
+
+    @Test("PicoPeripherals concurrent take contention guarantees exact single acquisition with zero race")
+    func testPeripheralsConcurrentContention() {
+        for _ in 0..<20 {
+            PicoPeripherals.resetForTesting()
+            let successes = Atomic<Int>(0)
+            DispatchQueue.concurrentPerform(iterations: 16) { _ in
+                if let p = PicoPeripherals.take() {
+                    _ = p
+                    successes.wrappingAdd(1, ordering: .relaxed)
+                }
+            }
+            #expect(successes.load(ordering: .relaxed) == 1)
+        }
+        PicoPeripherals.resetForTesting()
     }
 }

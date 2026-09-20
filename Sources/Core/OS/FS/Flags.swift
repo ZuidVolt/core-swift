@@ -5,18 +5,8 @@
 #elseif canImport(Glibc)
     import Glibc
 #else
-    private let O_RDONLY: CInt = 0
-    private let O_WRONLY: CInt = 1
-    private let O_RDWR: CInt = 2
-    private let O_CREAT: CInt = 0o100
-    private let O_EXCL: CInt = 0o200
-    private let O_TRUNC: CInt = 0o1000
-    private let O_APPEND: CInt = 0o2000
-    private let O_NONBLOCK: CInt = 0o4000
-    private let O_CLOEXEC: CInt = 0o2000000
-    private let O_SYNC: CInt = 0o4010000
-    private let O_DIRECTORY: CInt = 0o0200000
-
+    // Open-flag numerics live in FS.Flags.posixFlags(for:) as explicit
+    // per-platform tables; only seek/flock fallbacks remain here.
     private let SEEK_SET: CInt = 0
     private let SEEK_CUR: CInt = 1
     private let SEEK_END: CInt = 2
@@ -28,6 +18,41 @@
 #endif
 
 extension FS {
+    /// Canonical open(2) flag-bit tables, one per platform ABI. Single source
+    /// of truth for both directions: FS.Flags.posixFlags(for:) encodes with
+    /// these, VirtualIO.open decodes with these. Darwin and Linux share bit
+    /// positions across different options (Darwin O_TRUNC (1024) is Linux
+    /// O_APPEND (1024); Darwin O_EXCL (2048) is Linux O_NONBLOCK (2048);
+    /// Darwin O_CREAT (512) is Linux O_TRUNC (512)), so no decoder may OR
+    /// both tables together. Darwin numbers verified against <fcntl.h>.
+    public struct OpenFlagBits: Sendable, Equatable {
+        public var create: Int32
+        public var exclusive: Int32
+        public var truncate: Int32
+        public var append: Int32
+        public var nonBlocking: Int32
+        public var closeOnExec: Int32
+        public var sync: Int32
+        public var directory: Int32
+
+        public static let darwin = Self(
+            create: 512, exclusive: 2_048, truncate: 1_024, append: 8,
+            nonBlocking: 4, closeOnExec: 16_777_216, sync: 128, directory: 1_048_576)
+
+        public static let linux = Self(
+            create: 64, exclusive: 128, truncate: 512, append: 1_024,
+            nonBlocking: 2_048, closeOnExec: 524_288, sync: 1_052_672, directory: 65_536)
+
+        public static func bits(for platform: IO.Platform) -> Self {
+            switch platform {
+            case .darwin: return .darwin
+            // Freestanding firmware has no OS open(2); the Linux table is
+            // the canonical encoding.
+            case .linux, .freestanding: return .linux
+            }
+        }
+    }
+
     /// Standard POSIX permission bits for newly created files.
     public struct Permissions: Sendable, BitwiseCopyable, Equatable, Hashable, ExpressibleByIntegerLiteral {
         public var rawValue: UInt32
@@ -80,25 +105,33 @@ extension FS {
         public static let directory = Self(rawValue: 1 << 10)
 
         /// Translates these flags into the platform POSIX `open(2)` flags integer.
+        /// Uses the host platform's constants (matching the ambient kernel ABI).
         public var posixFlags: Int32 {
-            var flags: Int32 = 0
+            posixFlags(for: .current)
+        }
 
-            if contains(.readWrite) {
-                flags |= O_RDWR
-            } else if contains(.writeOnly) {
-                flags |= O_WRONLY
-            } else {
-                flags |= O_RDONLY
-            }
+        /// Translates these flags into the `open(2)` flags integer for the
+        /// given target platform, using the canonical OpenFlagBits tables so
+        /// the translation is host-independent. Callers opening through a
+        /// backend must pass that backend's platform (or use
+        /// IO.Backend.openFile, which does).
+        public func posixFlags(for platform: IO.Platform) -> Int32 {
+            let bits = OpenFlagBits.bits(for: platform)
+            let raw = self.rawValue
 
-            if contains(.create) { flags |= O_CREAT }
-            if contains(.truncate) { flags |= O_TRUNC }
-            if contains(.append) { flags |= O_APPEND }
-            if contains(.exclusive) { flags |= O_EXCL }
-            if contains(.nonBlocking) { flags |= O_NONBLOCK }
-            if contains(.closeOnExec) { flags |= O_CLOEXEC }
-            if contains(.sync) { flags |= O_SYNC }
-            if contains(.directory) { flags |= O_DIRECTORY }
+            // Branchless access mode (bits 0..2)
+            let accessMode: Int32 = (raw & 4) != 0 ? 2 : ((raw & 2) != 0 ? 1 : 0)
+
+            // Branchless modifier expansion (bits 3..10)
+            var flags = accessMode
+            flags |= Int32((raw >> 3) & 1) * bits.create
+            flags |= Int32((raw >> 4) & 1) * bits.truncate
+            flags |= Int32((raw >> 5) & 1) * bits.append
+            flags |= Int32((raw >> 6) & 1) * bits.exclusive
+            flags |= Int32((raw >> 7) & 1) * bits.nonBlocking
+            flags |= Int32((raw >> 8) & 1) * bits.closeOnExec
+            flags |= Int32((raw >> 9) & 1) * bits.sync
+            flags |= Int32((raw >> 10) & 1) * bits.directory
 
             return flags
         }

@@ -11,7 +11,7 @@ build *args:
     swift build {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 format:
-    swift-format -r -p {{ SOURCE }} --in-place
+    swift-format -r -p {{ SOURCE }} --in-place --configuration .swift-format.json
     clang-format -i Sources/CoreCxx/*.cpp Sources/CoreCxx/include/*.hpp
 
 clang-format-check:
@@ -79,7 +79,7 @@ test-tsan *args:
     swift test -c release --sanitize=thread -Xswiftc -g  {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 test-ub *args:
-    swift test -c release --sanitize=undefined -Xswiftc -g  {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    swift test -c release --sanitize=undefined -Xswiftc -g -Xswiftc -sanitize=undefined {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
 
 proofs *args:
     swift run --package-path Proofs Proofs -- {{ args }}

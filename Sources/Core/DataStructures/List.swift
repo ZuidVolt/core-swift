@@ -244,56 +244,9 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
     @usableFromInline
     @inline(never)
     internal mutating func grow(minimumCapacity: Int = 0) {
-        let currentCap = buffer.count
-        var newCap = currentCap == 0 ? 16 : currentCap * 2
-        if newCap < minimumCapacity {
-            newCap = minimumCapacity
-        }
-        let stride = MemoryLayout<Element>.stride
-        let align = MemoryLayout<Element>.alignment
-        let newBytes = newCap * stride
-
-        // Fast path: backends with true reallocation (system realloc, mimalloc,
-        // jemalloc) can often extend in place — one proc call, zero copy.
-        // Backends without it (arenas copy, pools keep-or-reject) fall through.
-        if let base = buffer.baseAddress {
-            let oldBytes = currentCap * stride
-            if let raw = allocator.resize(
-                pointer: UnsafeMutableRawPointer(base),
-                oldBytes: oldBytes,
-                newBytes: newBytes,
-                alignment: align
-            ) {
-                let typed = raw.bindMemory(to: Element.self, capacity: newCap)
-                self.buffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
-                return
-            }
-        } else if currentCap == 0 {
-            // No live buffer yet: plain allocation, no resize possible.
-            guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
-                panic("List allocation failed")
-            }
-            let typed = raw.bindMemory(to: Element.self, capacity: newCap)
-            self.buffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
-            return
-        }
-
-        guard let raw = allocator.allocate(bytes: newBytes, alignment: align) else {
+        if _slowPath(!growSafely(minimumCapacity: minimumCapacity)) {
             panic("List allocation failed")
         }
-        let typed = raw.bindMemory(to: Element.self, capacity: newCap)
-        let newBuffer = UnsafeMutableBufferPointer(start: typed, count: newCap)
-
-        if _count > 0, let src = buffer.baseAddress, let dst = newBuffer.baseAddress {
-            dst.initialize(from: src, count: _count)
-        }
-
-        if let base = buffer.baseAddress {
-            let oldBytes = currentCap * stride
-            allocator.deallocate(pointer: UnsafeMutableRawPointer(base), bytes: oldBytes, alignment: align)
-        }
-
-        self.buffer = newBuffer
     }
 
     /// Attempts geometric growth, returning `false` (without modifying state)

@@ -35,9 +35,9 @@ extension FS {
                 var dirFlags = flags
                 dirFlags.insert([.readOnly, .directory, .closeOnExec])
                 let raw = path.withCString { cPath in
-                    File.backend.open(
+                    File.backend.openFile(
                         cPath,
-                        dirFlags.posixFlags,
+                        flags: dirFlags,
                         Permissions.defaultDirectory.rawValue
                     )
                 }
@@ -55,7 +55,7 @@ extension FS {
             permissions: Permissions = .defaultFile
         ) throws(IO.Error) -> File {
             let raw = path.withCString { cPath in
-                File.backend.openat(rawFd, cPath, flags.posixFlags, permissions.rawValue)
+                File.backend.openFile(at: rawFd, cPath, flags: flags, permissions.rawValue)
             }
             if raw < 0 {
                 throw File.backend.lastError()
@@ -71,7 +71,8 @@ extension FS {
                 permissions: Permissions = .defaultFile
             ) throws(IO.Error) -> File {
                 let raw = path.withCString { cPath in
-                    File.backend.openat(rawFd, cPath, flags.posixFlags, permissions.rawValue)
+                    File.backend.openFile(
+                        at: rawFd, cPath, flags: flags, permissions.rawValue)
                 }
                 if raw < 0 {
                     throw File.backend.lastError()
@@ -88,10 +89,10 @@ extension FS {
             var dirFlags = flags
             dirFlags.insert([.readOnly, .directory, .closeOnExec])
             let raw = path.withCString { cPath in
-                File.backend.openat(
-                    rawFd,
+                File.backend.openFile(
+                    at: rawFd,
                     cPath,
-                    dirFlags.posixFlags,
+                    flags: dirFlags,
                     Permissions.defaultDirectory.rawValue
                 )
             }
@@ -110,10 +111,10 @@ extension FS {
                 var dirFlags = flags
                 dirFlags.insert([.readOnly, .directory, .closeOnExec])
                 let raw = path.withCString { cPath in
-                    File.backend.openat(
-                        rawFd,
+                    File.backend.openFile(
+                        at: rawFd,
                         cPath,
-                        dirFlags.posixFlags,
+                        flags: dirFlags,
                         Permissions.defaultDirectory.rawValue
                     )
                 }

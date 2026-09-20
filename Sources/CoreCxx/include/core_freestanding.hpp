@@ -146,14 +146,29 @@ using u8 = unsigned char;
 using u16 = unsigned short;
 using u32 = unsigned int;
 using u64 = unsigned long long;
+
+#ifdef __SIZE_TYPE__
+using usize = __SIZE_TYPE__;
+#else
 using usize = decltype(sizeof(0));
+#endif
+
+#ifdef __UINTPTR_TYPE__
+using uptr = __UINTPTR_TYPE__;
+#else
 using uptr = decltype(sizeof(0));
+#endif
 
 using i8 = signed char;
 using i16 = signed short;
 using i32 = signed int;
 using i64 = signed long long;
+
+#ifdef __PTRDIFF_TYPE__
+using isize = __PTRDIFF_TYPE__;
+#else
 using isize = decltype(static_cast<i8*>(nullptr) - static_cast<i8*>(nullptr));
+#endif
 
 // Static alignment invariants
 static_assert(sizeof(u8) == 1 && sizeof(i8) == 1, "Expected 8-bit byte representations");

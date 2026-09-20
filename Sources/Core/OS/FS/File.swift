@@ -164,7 +164,8 @@ extension FS {
             permissions: Permissions = .defaultFile
         ) throws(IO.Error) -> Self {
             let fd = path.withCString { cPath in
-                Self.backend.open(cPath, flags.posixFlags, permissions.rawValue)
+                let backend = Self.backend
+                return backend.openFile(cPath, flags: flags, permissions.rawValue)
             }
             if fd < 0 {
                 throw IO.Error.fromErrno()
@@ -207,7 +208,8 @@ extension FS {
             permissions: Permissions = .defaultFile
         ) throws(IO.Error) -> Self {
             let fd = path.withCString { cPath in
-                Self.backend.open(cPath, flags.posixFlags, permissions.rawValue)
+                let backend = Self.backend
+                return backend.openFile(cPath, flags: flags, permissions.rawValue)
             }
             if fd < 0 {
                 throw IO.Error.fromErrno()
@@ -232,7 +234,8 @@ extension FS {
                 buf[path.utf8CodeUnitCount] = 0
                 let raw = UnsafeRawPointer(buf.baseAddress!)
                 let cPath = raw.assumingMemoryBound(to: CChar.self)
-                let fd = Self.backend.open(cPath, flags.posixFlags, permissions.rawValue)
+                let backend = Self.backend
+                let fd = backend.openFile(cPath, flags: flags, permissions.rawValue)
                 if fd < 0 {
                     return IO.Error.fromErrno()
                 }
@@ -280,7 +283,8 @@ extension FS {
                 permissions: Permissions = .defaultFile
             ) throws(IO.Error) -> Self {
                 let fd = path.withCString { cPath in
-                    Self.backend.open(cPath, flags.posixFlags, permissions.rawValue)
+                    let backend = Self.backend
+                    return backend.openFile(cPath, flags: flags, permissions.rawValue)
                 }
                 if fd < 0 {
                     throw IO.Error.fromErrno()

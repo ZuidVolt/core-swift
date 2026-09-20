@@ -9,6 +9,13 @@ import Testing
 
 @Suite("Virtual IO Platform & Property-Based Tests")
 struct VirtualIOPropertyTests {
+    static var requirementIDs: [String] {
+        ["PROP-VIO-CONCURRENT-01"]
+    }
+
+    static func concurrentStressEvidenceCount() -> Int {
+        8 * 50
+    }
 
     // MARK: - Cross-Platform Errno Parity Properties
 
@@ -376,6 +383,56 @@ struct VirtualIOPropertyTests {
                 }
             }
 
+            try await group.waitForAll()
+        }
+    }
+
+    @Test("Concurrent stress test on a single shared VirtualIO instance across tasks")
+    func testSharedVirtualIOConcurrentStress() async throws {
+        let sharedIO = VirtualIO()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for taskId in 0..<8 {
+                group.addTask {
+                    let backend = sharedIO.makeBackend()
+                    for iter in 0..<50 {
+                        // 1. Concurrent file open, write, read, seek, close
+                        let path = "shared_\(taskId)_\(iter).txt"
+                        path.withCString { cPath in
+                            let fd = backend.openFile(cPath, flags: FS.Options.readWrite.create(true).flags, 0o644)
+                            #expect(fd >= 0)
+                            let data = [UInt8(taskId), UInt8(iter & 0xFF), 42]
+                            _ = data.withUnsafeBytes { raw in
+                                backend.write(fd, raw.baseAddress, raw.count)
+                            }
+                            _ = backend.seek(fd, 0, 0)
+                            var readBuf = [UInt8](repeating: 0, count: 3)
+                            let n = readBuf.withUnsafeMutableBytes { raw in
+                                backend.read(fd, raw.baseAddress, raw.count)
+                            }
+                            #expect(n == 3)
+                            #expect(readBuf == data)
+                            _ = backend.close(fd)
+                        }
+
+                        // 2. Concurrent socketpair create, write, read, close
+                        var fds: [Int32] = [-1, -1]
+                        let spRet = backend.socketpair(1, 1, 0, 0, 0, &fds)
+                        #expect(spRet == 0)
+                        let sockMsg = [UInt8(0xAA), UInt8(taskId)]
+                        _ = sockMsg.withUnsafeBytes { raw in
+                            backend.write(fds[0], raw.baseAddress, raw.count)
+                        }
+                        var sockBuf = [UInt8](repeating: 0, count: 2)
+                        let sn = sockBuf.withUnsafeMutableBytes { raw in
+                            backend.read(fds[1], raw.baseAddress, raw.count)
+                        }
+                        #expect(sn == 2)
+                        #expect(sockBuf == sockMsg)
+                        _ = backend.close(fds[0])
+                        _ = backend.close(fds[1])
+                    }
+                }
+            }
             try await group.waitForAll()
         }
     }

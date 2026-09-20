@@ -1,6 +1,7 @@
 // Sources/CorePico/PicoPeripherals.swift
 
 public import Core
+import Synchronization
 
 /// Peripheral handle for Raspberry Pi Pico UART0.
 @frozen
@@ -284,7 +285,7 @@ public struct UARTStream: TextOutputStream, Sendable {
 /// 64-bit hardware timer and installs it into `Core.Clock.backend`.
 @frozen
 public struct PicoPeripherals: ~Copyable {
-    private static nonisolated(unsafe) var taken: Bool = false
+    private static let _taken = Atomic<Bool>(false)
 
     public var uart0: UART0
     public var uart1: UART1
@@ -307,8 +308,12 @@ public struct PicoPeripherals: ~Copyable {
     /// Returns `nil` if the peripherals have already been claimed elsewhere in the firmware.
     /// Automatically installs the hardware timer into `Core.Clock.backend`.
     public static func take() -> Self? {
-        if taken { return nil }
-        taken = true
+        let (exchanged, _) = _taken.compareExchange(
+            expected: false,
+            desired: true,
+            ordering: .acquiringAndReleasing
+        )
+        guard exchanged else { return nil }
         CorePico.installClock()
         return Self()
     }
@@ -316,7 +321,7 @@ public struct PicoPeripherals: ~Copyable {
     #if !Embedded
         /// Resets peripheral singleton ownership. Used exclusively in unit tests.
         public static func resetForTesting() {
-            taken = false
+            _taken.store(false, ordering: .releasing)
         }
     #endif
 

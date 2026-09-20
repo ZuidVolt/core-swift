@@ -184,38 +184,90 @@ extension SPSCRingBuffer where Element == UInt8 {
 // MARK: - Concurrent Split Handles
 
 extension SPSCRingBuffer {
+    /// Concurrent split handles for `SPSCRingBuffer`.
+    public struct SplitHandles: ~Copyable {
+        public var producer: Producer
+        public var consumer: Consumer
+
+        @inlinable
+        public init(producer: consuming Producer, consumer: consuming Consumer) {
+            self.producer = producer
+            self.consumer = consumer
+        }
+    }
+
+    /// Splits this ring buffer into disjoint concurrent handles.
+    @inlinable
+    public mutating func split() -> SplitHandles {
+        let elemPtr = withUnsafeMutablePointer(to: &storage) {
+            $0.withMemoryRebound(to: Element.self, capacity: Capacity) { $0 }
+        }
+        let hPtr = withUnsafeMutablePointer(to: &head) { $0 }
+        let tPtr = withUnsafeMutablePointer(to: &tail) { $0 }
+        return SplitHandles(
+            producer: Producer(elementPtr: elemPtr, headPtr: hPtr, tailPtr: tPtr),
+            consumer: Consumer(elementPtr: elemPtr, headPtr: hPtr, tailPtr: tPtr)
+        )
+    }
+
     /// Concurrent producer handle for `SPSCRingBuffer`.
     public struct Producer: ~Copyable, @unchecked Sendable {
         @usableFromInline
-        internal let buffer: UnsafeMutablePointer<SPSCRingBuffer>
+        internal let elementPtr: UnsafeMutablePointer<Element>
+        @usableFromInline
+        internal let headPtr: UnsafeMutablePointer<UInt32>
+        @usableFromInline
+        internal let tailPtr: UnsafeMutablePointer<UInt32>
+        @usableFromInline
+        internal let mask: UInt32
+        @usableFromInline
+        internal let capacity: UInt32
+
+        @inlinable
+        public init(
+            elementPtr: UnsafeMutablePointer<Element>,
+            headPtr: UnsafeMutablePointer<UInt32>,
+            tailPtr: UnsafeMutablePointer<UInt32>
+        ) {
+            self.elementPtr = elementPtr
+            self.headPtr = headPtr
+            self.tailPtr = tailPtr
+            self.mask = UInt32(Capacity - 1)
+            self.capacity = UInt32(Capacity)
+        }
 
         @inlinable
         public init(buffer: UnsafeMutablePointer<SPSCRingBuffer>) {
-            self.buffer = buffer
+            let elemPtr = withUnsafeMutablePointer(to: &buffer.pointee.storage) {
+                $0.withMemoryRebound(to: Element.self, capacity: Capacity) { $0 }
+            }
+            let hPtr = withUnsafeMutablePointer(to: &buffer.pointee.head) { $0 }
+            let tPtr = withUnsafeMutablePointer(to: &buffer.pointee.tail) { $0 }
+            self.init(elementPtr: elemPtr, headPtr: hPtr, tailPtr: tPtr)
         }
 
         @inlinable
         public var availableCapacity: Int {
-            buffer.pointee.availableCapacity
+            Int(capacity) - Int(core_atomic_load32_acquire(headPtr) &- core_atomic_load32_acquire(tailPtr))
         }
 
         @inlinable
         public var isFull: Bool {
-            buffer.pointee.isFull
+            let h = core_atomic_load32_acquire(headPtr)
+            let t = core_atomic_load32_acquire(tailPtr)
+            return (h &- t) == capacity
         }
 
         @inlinable
         @discardableResult
         public func push(_ element: Element) -> Bool {
-            let h = buffer.pointee.head
-            let t = withUnsafePointer(to: buffer.pointee.tail) { core_atomic_load32_acquire($0) }
-            if (h &- t) == UInt32(Capacity) {
+            let h = headPtr.pointee
+            let t = core_atomic_load32_acquire(tailPtr)
+            if (h &- t) == capacity {
                 return false
             }
-            buffer.pointee.storage[Int(h & buffer.pointee.mask)] = element
-            withUnsafeMutablePointer(to: &buffer.pointee.head) {
-                core_atomic_store32_release($0, h &+ 1)
-            }
+            elementPtr.advanced(by: Int(h & mask)).pointee = element
+            core_atomic_store32_release(headPtr, h &+ 1)
             return true
         }
     }
@@ -223,40 +275,73 @@ extension SPSCRingBuffer {
     /// Concurrent consumer handle for `SPSCRingBuffer`.
     public struct Consumer: ~Copyable, @unchecked Sendable {
         @usableFromInline
-        internal let buffer: UnsafeMutablePointer<SPSCRingBuffer>
+        internal let elementPtr: UnsafeMutablePointer<Element>
+        @usableFromInline
+        internal let headPtr: UnsafeMutablePointer<UInt32>
+        @usableFromInline
+        internal let tailPtr: UnsafeMutablePointer<UInt32>
+        @usableFromInline
+        internal let mask: UInt32
+        @usableFromInline
+        internal let capacity: UInt32
+
+        @inlinable
+        public init(
+            elementPtr: UnsafeMutablePointer<Element>,
+            headPtr: UnsafeMutablePointer<UInt32>,
+            tailPtr: UnsafeMutablePointer<UInt32>
+        ) {
+            self.elementPtr = elementPtr
+            self.headPtr = headPtr
+            self.tailPtr = tailPtr
+            self.mask = UInt32(Capacity - 1)
+            self.capacity = UInt32(Capacity)
+        }
 
         @inlinable
         public init(buffer: UnsafeMutablePointer<SPSCRingBuffer>) {
-            self.buffer = buffer
+            let elemPtr = withUnsafeMutablePointer(to: &buffer.pointee.storage) {
+                $0.withMemoryRebound(to: Element.self, capacity: Capacity) { $0 }
+            }
+            let hPtr = withUnsafeMutablePointer(to: &buffer.pointee.head) { $0 }
+            let tPtr = withUnsafeMutablePointer(to: &buffer.pointee.tail) { $0 }
+            self.init(elementPtr: elemPtr, headPtr: hPtr, tailPtr: tPtr)
         }
 
         @inlinable
         public var count: Int {
-            buffer.pointee.count
+            let h = core_atomic_load32_acquire(headPtr)
+            let t = core_atomic_load32_acquire(tailPtr)
+            return Int(h &- t)
         }
 
         @inlinable
         public var isEmpty: Bool {
-            buffer.pointee.isEmpty
+            let h = core_atomic_load32_acquire(headPtr)
+            let t = core_atomic_load32_acquire(tailPtr)
+            return h == t
         }
 
         @inlinable
         public func pop() -> Element? {
-            let t = buffer.pointee.tail
-            let h = withUnsafePointer(to: buffer.pointee.head) { core_atomic_load32_acquire($0) }
+            let t = tailPtr.pointee
+            let h = core_atomic_load32_acquire(headPtr)
             if h == t {
                 return nil
             }
-            let element = buffer.pointee.storage[Int(t & buffer.pointee.mask)]
-            withUnsafeMutablePointer(to: &buffer.pointee.tail) {
-                core_atomic_store32_release($0, t &+ 1)
-            }
+            let element = elementPtr.advanced(by: Int(t & mask)).pointee
+            core_atomic_store32_release(tailPtr, t &+ 1)
             return element
         }
 
         @inlinable
         public func peek() -> Element? {
-            buffer.pointee.peek()
+            let t = tailPtr.pointee
+            let h = core_atomic_load32_acquire(headPtr)
+            if h == t {
+                return nil
+            }
+            return elementPtr.advanced(by: Int(t & mask)).pointee
         }
     }
 }

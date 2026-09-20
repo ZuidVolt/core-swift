@@ -406,6 +406,24 @@ extension IO {
             openatHook(context, dirfd, path, flags, mode)
         }
 
+        /// Opens a path with FS.Flags, translating to this backend's platform
+        /// ABI. Prefer over passing raw flag integers: the translation cannot
+        /// mismatch the backend the way host-encoded bits can.
+        @inlinable
+        public func openFile(
+            _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
+        ) -> Int32 {
+            open(path, flags.posixFlags(for: platform), mode)
+        }
+
+        /// openat with FS.Flags translated for this backend's platform.
+        @inlinable
+        public func openFile(
+            at dirfd: Int32, _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
+        ) -> Int32 {
+            openat(dirfd, path, flags.posixFlags(for: platform), mode)
+        }
+
         @inlinable
         public func close(_ fd: Int32) -> Int32 {
             closeHook(context, fd)
@@ -508,7 +526,8 @@ extension IO {
 
         @inlinable
         public func socket(_ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32)
-            -> Int32 {
+            -> Int32
+        {
             socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
         }
 
@@ -551,13 +570,15 @@ extension IO {
 
         @inlinable
         public func getsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             getSockNameHook(context, fd, addr, addrlen)
         }
 
         @inlinable
         public func getpeername(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             getPeerNameHook(context, fd, addr, addrlen)
         }
 
@@ -583,7 +604,8 @@ extension IO {
 
         @inlinable
         public func reactorCtl(_ reactorFd: Int32, _ op: Int32, _ targetFd: Int32, _ interests: UInt32, _ token: UInt64)
-            -> Int32 {
+            -> Int32
+        {
             reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
         }
 
@@ -672,7 +694,8 @@ extension IO {
 
     @usableFromInline
     internal func hostRead(_ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeMutableRawPointer?, count: Int)
-        -> Int {
+        -> Int
+    {
         guard let buf else { return -1 }
         #if canImport(Darwin)
             return Darwin.read(fd, buf, count)
@@ -739,7 +762,8 @@ extension IO {
 
     @usableFromInline
     internal func hostPipe(_ context: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<Int32>?, flags: Int32)
-        -> Int32 {
+        -> Int32
+    {
         guard let fds else { return -1 }
         return core_pipe2(fds, flags)
     }
@@ -804,7 +828,8 @@ extension IO {
 
     @usableFromInline
     internal func hostWritev(_ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeRawPointer?, count: Int32)
-        -> Int {
+        -> Int
+    {
         Int(core_writev(fd, iovs, count))
     }
 
@@ -812,7 +837,8 @@ extension IO {
     internal func hostReadv(
         _ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32
     )
-        -> Int {
+        -> Int
+    {
         Int(core_readv(fd, iovs, count))
     }
 
@@ -1255,7 +1281,8 @@ extension IO {
     }
     @usableFromInline
     internal func unconfiguredReactorCtl(_: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UInt32, _: UInt64)
-        -> CInt {
+        -> CInt
+    {
         panic("IO.Backend unconfigured")
     }
     @usableFromInline

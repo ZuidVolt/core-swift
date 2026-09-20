@@ -1071,22 +1071,16 @@ struct MutationScore: Sendable, CustomTestStringConvertible {
     }
 }
 
-/// A behavior contract tied to covering evidence. The registry lives with
-/// its check (MCDCTraceabilityTests): every ID needs evidence, every suite
-/// claim needs a registered ID.
-struct MCDCRequirement: Sendable {
-    let id: String
-    let behavior: String
-    let evidenceCount: @Sendable () -> Int
-}
+/// A behavior contract tied to covering evidence. Unified as
+/// VerificationRequirement (MetamorphicTesting.swift) so MC/DC and MT share
+/// one registry shape; this alias keeps existing suite names compiling.
+typealias MCDCRequirement = VerificationRequirement
 
 enum MCDCVerify {
     static func coverage(
         _ verdict: CoverageVerdict,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
-        if !verdict.isClean {
-            Issue.record(Comment(rawValue: verdict.testDescription), sourceLocation: sourceLocation)
-        }
+        Verify.record(verdict, sourceLocation: sourceLocation)
     }
 }
