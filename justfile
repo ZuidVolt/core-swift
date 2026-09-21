@@ -1,14 +1,17 @@
+export CLICOLOR_FORCE := "1"
+
 SOURCE := "Sources/"
 BUILD_DIR := ".build/arm64-apple-macosx"
 EXE_NAME := "CoreBenchmarks"
 
-REMOVE_SWIFT_FRONTEND_LOGS := "2>&1 | grep -v 'Failed frontend command:' | grep -v 'builtin-Swift' | grep -v 'Applications/Xcode'"
+SWIFT := "./Scripts/SwiftFilter swift"
+SWIFTTESTS := "./Scripts/SwiftFilter swift test --compact-tests"
 
 run *args:
-    swift run -c release -Xswiftc -g {{ EXE_NAME }} {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    {{ SWIFT }} run -c release -Xswiftc -g {{ EXE_NAME }} {{ args }}
 
 build *args:
-    swift build {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    {{ SWIFT }} build {{ args }}
 
 format:
     swift-format -r -p {{ SOURCE }} --in-place --configuration .swift-format.json
@@ -37,14 +40,14 @@ lint: clang-format-check
     swiftlint --config .swiftlint.yml {{ SOURCE }} --fix --autocorrect
 
 
-build-debug:
-    swift build {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+build-debug *args:
+    {{ SWIFT }}build {{args}}
 
-build-release:
-    swift build -c release {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+build-release *args:
+    {{ SWIFT }}build -c release {{args}}
 
-build-profile:
-    swift build -c release -Xswiftc -g {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+build-profile *args:
+    {{ SWIFT }}build -c release -Xswiftc -g {{args}}
 
 debug: build-debug
     {{ BUILD_DIR }}/debug/{{ EXE_NAME }}
@@ -67,22 +70,22 @@ check-cxx-embedded:
     "$BIN"
 
 test *args:
-    swift test {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    {{ SWIFTTESTS }} {{ args }}
 
 test-release *args:
-    swift test -c release -Xswiftc -g {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    {{ SWIFTTESTS }}-c release -Xswiftc -g {{ args }}
 
 test-asan *args:
-    swift test -c release --sanitize=address -Xswiftc -g {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    {{ SWIFTTESTS }}-c release --sanitize=address -Xswiftc -g {{ args }}
 
 test-tsan *args:
-    swift test -c release --sanitize=thread -Xswiftc -g  {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    {{ SWIFTTESTS }}-c release --sanitize=thread -Xswiftc -g {{ args }}
 
 test-ub *args:
-    swift test -c release --sanitize=undefined -Xswiftc -g -Xswiftc -sanitize=undefined {{ args }} {{ REMOVE_SWIFT_FRONTEND_LOGS }}
+    {{ SWIFTTESTS }}-c release --sanitize=undefined -Xswiftc -g -Xswiftc -sanitize=undefined {{ args }}
 
 proofs *args:
-    swift run --package-path Proofs Proofs -- {{ args }}
+    {{ SWIFT }} run --package-path Proofs Proofs -- {{ args }}
 
 test-all: test proofs
 
