@@ -526,11 +526,22 @@
         }
 
         /// Inherits the environment from the current process with overrides.
+        ///
+        /// A `nil` value removes the variable for the child. This is the
+        /// favored overload (it mirrors upstream swift-subprocess, which offers
+        /// only this shape): a bare dictionary literal such as `["A": "b"]`
+        /// is ambiguous with the `String`-keyed convenience below, so annotate
+        /// the literal (`as [Key: String?]`) or the binding at the call site.
         public static func inherit(_ overrides: [Key: String?]) -> Self {
             .init(config: .inherit(overrides))
         }
 
         /// Inherits the environment from the current process with String overrides.
+        ///
+        /// Convenience over the favored `[Key: String?]` overload (removal is
+        /// inexpressible here — use the favored spelling with `nil` values to
+        /// unset). Annotate ambiguous literals explicitly; both spellings pack
+        /// identically (locked by `EnvOverloadAgreementTests`).
         @_disfavoredOverload
         public static func inherit(_ overrides: [String: String]) -> Self {
             var dict: [Key: String?] = [:]

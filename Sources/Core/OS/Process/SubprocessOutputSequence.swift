@@ -104,12 +104,22 @@ import Synchronization
         }
 
         /// Exposes this output sequence as a line-by-line stream.
+        ///
+        /// Each call duplicates the underlying descriptor, so concurrent
+        /// iterations do not share a cursor — but duplicates of one open file
+        /// description share its offset, and concurrent line iterators will
+        /// interleave rather than each receiving a full copy of the stream.
         public var lines: AsyncLineSequence {
             lines()
         }
 
         /// Exposes this output sequence as a line-by-line stream split on a
         /// custom separator (default `.lineBreaks`, matching `.lines`).
+        ///
+        /// Same duplication contract as `lines`: one duplicated descriptor per
+        /// call, shared file offset across duplicates — do not iterate two
+        /// line sequences from one output concurrently and expect two full
+        /// streams.
         public func lines(using separator: AsyncLineSequence.Separator = .lineBreaks) -> AsyncLineSequence {
             let dupFd = state.rawFd >= 0 ? state.backend.duplicate(state.rawFd) : -1
             return AsyncLineSequence(owningFd: dupFd, backend: state.backend, separator: separator)

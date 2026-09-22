@@ -304,6 +304,13 @@ import CoreCxx
 
         /// Runs a subprocess asynchronously and allows a closure to interact with it while running.
         ///
+        /// One-shot contract: the subprocess must terminate before this method
+        /// returns — `body` runs concurrently with the child, then collection
+        /// drains and `wait()` reaps it. A persistent stdio server (language
+        /// servers, REPLs, ACP adapters) never self-exits, so awaiting one
+        /// here hangs by design; supervise such children with `spawn` plus
+        /// `takeStdin`/`takeStdout`, explicit signaling, and `wait()` instead.
+        ///
         /// - Parameter allocator: Staging allocator for spawn packing and output
         ///   capture. The stdout/stderr collectors run concurrently: this allocator
         ///   must be thread-safe (e.g. `.system`) when both streams are captured.

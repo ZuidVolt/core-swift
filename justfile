@@ -5,7 +5,7 @@ BUILD_DIR := ".build/arm64-apple-macosx"
 EXE_NAME := "CoreBenchmarks"
 
 SWIFT := "./Scripts/SwiftFilter swift"
-SWIFTTESTS := "./Scripts/SwiftFilter swift test --compact-tests"
+SWIFTTESTS := "./Scripts/SwiftFilter --compact-tests swift test"
 
 run *args:
     {{ SWIFT }} run -c release -Xswiftc -g {{ EXE_NAME }} {{ args }}
@@ -41,13 +41,13 @@ lint: clang-format-check
 
 
 build-debug *args:
-    {{ SWIFT }}build {{args}}
+    {{ SWIFT }} build {{args}}
 
 build-release *args:
-    {{ SWIFT }}build -c release {{args}}
+    {{ SWIFT }} build -c release {{args}}
 
 build-profile *args:
-    {{ SWIFT }}build -c release -Xswiftc -g {{args}}
+    {{ SWIFT }} build -c release -Xswiftc -g {{args}}
 
 debug: build-debug
     {{ BUILD_DIR }}/debug/{{ EXE_NAME }}
@@ -73,16 +73,16 @@ test *args:
     {{ SWIFTTESTS }} {{ args }}
 
 test-release *args:
-    {{ SWIFTTESTS }}-c release -Xswiftc -g {{ args }}
+    {{ SWIFTTESTS }} -c release -Xswiftc -g {{ args }}
 
 test-asan *args:
-    {{ SWIFTTESTS }}-c release --sanitize=address -Xswiftc -g {{ args }}
+    {{ SWIFTTESTS }} -c release --sanitize=address -Xswiftc -g {{ args }}
 
 test-tsan *args:
-    {{ SWIFTTESTS }}-c release --sanitize=thread -Xswiftc -g {{ args }}
+    {{ SWIFTTESTS }} -c release --sanitize=thread -Xswiftc -g {{ args }}
 
 test-ub *args:
-    {{ SWIFTTESTS }}-c release --sanitize=undefined -Xswiftc -g -Xswiftc -sanitize=undefined {{ args }}
+    {{ SWIFTTESTS }} -c release --sanitize=undefined -Xswiftc -g -Xswiftc -sanitize=undefined {{ args }}
 
 proofs *args:
     {{ SWIFT }} run --package-path Proofs Proofs -- {{ args }}

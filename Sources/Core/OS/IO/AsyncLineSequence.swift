@@ -227,7 +227,10 @@
         /// Consumes this file descriptor and returns an `AsyncLineSequence` streaming lines.
         ///
         /// For event-driven non-blocking behavior, ensure the file was opened with `Flags.nonBlocking`
-        /// or configured via `setNonBlocking(true)`.
+        /// or configured via `setNonBlocking(true)`. A sequence admits a single
+        /// live iterator: a second concurrent iterator throws `IO.Error.busy`
+        /// instead of interleaving. (Contrast `SubprocessOutputSequence.lines`,
+        /// which duplicates the descriptor per call with a shared file offset.)
         public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
             let fd = release()
             return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: Self.backend)
