@@ -27,6 +27,8 @@ struct TraceabilityTests {
         PathSpanVerificationTests.self,
         VirtualIOPropertyTests.self,
         BufferedReaderMetamorphicTests.self,
+        PipeBlockingMCDCTests.self,
+        PipeEmptyReadMetamorphicTests.self,
     ]
 
     static var allRequirements: [VerificationRequirement] {
@@ -53,7 +55,7 @@ struct TraceabilityTests {
 
     @Test("All suites contribute requirements and non-empty requirementIDs")
     func suitesNonEmpty() {
-        #expect(Self.suites.count == 19)
+        #expect(Self.suites.count == 21)
         for suite in Self.suites {
             #expect(!suite.requirements.isEmpty, "Suite \(suite) declared 0 requirements")
             #expect(!suite.requirementIDs.isEmpty, "Suite \(suite) synthesized empty requirementIDs")

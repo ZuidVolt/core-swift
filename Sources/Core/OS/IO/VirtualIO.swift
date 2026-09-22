@@ -544,11 +544,13 @@
                             || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true)) {
                             return 0  // EOF
                         }
-                        if sock.isNonBlocking {
-                            lastErrno = wouldBlockErrno
-                            return -1
-                        }
-                        return 0
+                        // Empty with the peer still open is not EOF: a blocking
+                        // host read would wait for data or EOF. VirtualIO cannot
+                        // suspend the thread, so report wouldBlock on blocking
+                        // fds too — it composes with reactor waits and retry
+                        // loops, while spurious EOF silently truncates readers.
+                        lastErrno = wouldBlockErrno
+                        return -1
                     }
                     let available = min(sock.rxBuffer.count, maxToRead)
                     sock.rxBuffer.withUnsafeBytes { raw in
@@ -574,11 +576,10 @@
                             if entry.file.isWriteClosed {
                                 return 0  // EOF on pipe
                             }
-                            if entry.isNonBlocking {
-                                lastErrno = wouldBlockErrno
-                                return -1
-                            }
-                            return 0
+                            // Same contract as the socket branch above: empty
+                            // with the writer open is not EOF.
+                            lastErrno = wouldBlockErrno
+                            return -1
                         }
                         let available = min(entry.file.pipeBuffer.count, maxToRead)
                         entry.file.pipeBuffer.withUnsafeBytes { raw in

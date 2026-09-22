@@ -13,8 +13,13 @@ struct VirtualIOPropertyTests: VerifiedSuite {
         [
             VerificationRequirement(
                 id: "PROP-VIO-CONCURRENT-01",
-                behavior: "multi-task concurrent file and socket operations on shared VirtualIO preserve data integrity",
+                behavior:
+                    "multi-task concurrent file and socket operations on shared VirtualIO preserve data integrity",
                 evidenceCount: { concurrentStressEvidenceCount() }),
+            VerificationRequirement(
+                id: "PROP-VIO-BLOCKEEMPTY-01",
+                behavior: "blocking empty pipe/socket reads report wouldBlock across platforms and chunk faults",
+                evidenceCount: { 2 * 4 }),
         ]
     }
 
@@ -389,6 +394,52 @@ struct VirtualIOPropertyTests: VerifiedSuite {
             }
 
             try await group.waitForAll()
+        }
+    }
+
+    @Test("Blocking empty pipe reports wouldBlock across platforms and chunk faults (Dx1)")
+    func testBlockingEmptyPipeWouldBlockMatrix() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            for chunk in [nil, 1, 7, 11] as [Int?] {
+                let vio = VirtualIO(platform: platform)
+                vio.maxChunkSize = chunk
+                let be = vio.makeBackend()
+                var fds = [Int32](repeating: -1, count: 2)
+                fds.withUnsafeMutableBufferPointer { ptr in
+                    #expect(be.pipe(ptr.baseAddress, 0) == 0)
+                }
+                var byte: UInt8 = 0
+                let n = withUnsafeMutableBytes(of: &byte) { be.read(fds[0], $0.baseAddress!, 1) }
+                #expect(n == -1)
+                #expect(
+                    IO.Error.fromErrno(be.getErrno(), platform: platform == .darwin ? .darwin : .linux)
+                        == .wouldBlock)
+                _ = be.close(fds[0])
+                _ = be.close(fds[1])
+                #expect(vio.descriptors.isEmpty)
+            }
+        }
+    }
+
+    @Test("Pipe write-drain roundtrip under chunk faults stays exact (Dx1 regression guard)")
+    func testPipeRoundtripUnderChunkFaults() async {
+        await propertyCheck(input: Gen<[UInt8]>.ioBytes(sizeRange: 0...4096)) { bytes in
+            for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+                let vio = VirtualIO(platform: platform)
+                vio.maxChunkSize = 7
+                do {
+                    try FS.File.withBackend(vio.makeBackend()) {
+                        let pipe = try IO.Pipe.make(nonBlocking: false)
+                        try pipe.writeEnd.writeAll(from: bytes)
+                        try pipe.writeEnd.close()
+                        let back = try pipe.readEnd.readAll()
+                        #expect(back == bytes)
+                    }
+                } catch {
+                    Issue.record("Pipe roundtrip failed for \(bytes.count) bytes on \(platform): \(error)")
+                }
+                #expect(vio.descriptors.isEmpty)
+            }
         }
     }
 

@@ -624,6 +624,46 @@ enum MTBackend {
     }
 }
 
+/// One raw empty-pipe read on a fresh backend: the shared oracle behind the
+/// empty-read MC/DC, MT, and regression lanes. Fresh VirtualIO per call;
+/// descriptors asserted empty so leaks fail loudly in every suite that uses
+/// it (including non-throwing MC/DC oracles, which cannot check this
+/// themselves). `preload` stages one data byte; `writeClosed` closes the
+/// writer before reading. The projected error name (not the raw errno
+/// number) is returned so darwin/linux legs compare directly.
+enum MTEmptyPipe {
+    struct ReadOutcome: Sendable, Equatable {
+        var count: Int
+        var err: IO.Error?
+    }
+
+    @Sendable static func read(
+        platform: VirtualIO.SimulatedPlatform,
+        nonBlocking: Bool,
+        writeClosed: Bool,
+        preload: UInt8? = nil
+    ) -> ReadOutcome {
+        let vio = VirtualIO(platform: platform)
+        let be = vio.makeBackend()
+        var fds = [Int32](repeating: -1, count: 2)
+        fds.withUnsafeMutableBufferPointer { ptr in _ = be.pipe(ptr.baseAddress, nonBlocking ? 2 : 0) }
+        if let byte = preload {
+            var staged = byte
+            _ = withUnsafeBytes(of: &staged) { be.write(fds[1], $0.baseAddress!, 1) }
+        }
+        if writeClosed { _ = be.close(fds[1]) }
+        var out: UInt8 = 0
+        let n = withUnsafeMutableBytes(of: &out) { be.read(fds[0], $0.baseAddress!, 1) }
+        let err: IO.Error? =
+            n == -1
+            ? IO.Error.fromErrno(be.getErrno(), platform: platform == .darwin ? .darwin : .linux) : nil
+        _ = be.close(fds[0])
+        if !writeClosed { _ = be.close(fds[1]) }
+        precondition(vio.descriptors.isEmpty, "MTEmptyPipe leg leaked descriptors")
+        return ReadOutcome(count: n, err: err)
+    }
+}
+
 /// Deterministic seedable RNG. The harness threads this through source
 /// generation; transforms stay pure (Swift 6 rejects captured mutable RNG in
 /// @Sendable closures at compile time — verified during probing).
