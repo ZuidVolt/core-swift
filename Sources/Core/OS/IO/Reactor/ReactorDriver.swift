@@ -424,6 +424,43 @@
                 try await context.waitForWrite(fd: fd)
             }
 
+            /// Races a read-wakeup for `fd` against an absolute monotonic deadline.
+            ///
+            /// Returns on wakeup (the caller re-reads); past deadlines throw
+            /// `.timedOut` without suspending. Cancellation — including task
+            /// cancellation — maps to `.interrupted`, matching the reactor's
+            /// cancel convention, so the typed-throws vocabulary stays total.
+            /// Resolves the task-local driver exactly like the unbounded path.
+            public static func waitForRead(fd: Int32, deadline: Instant) async throws(IO.Error) {
+                if Instant.now() >= deadline {
+                    throw .timedOut
+                }
+                let driver = current ?? shared
+                do {
+                    try await withThrowingTaskGroup(of: Void.self) { group in
+                        group.addTask {
+                            do { try await driver.waitForRead(fd: fd) } catch is CancellationError {}
+                        }
+                        group.addTask {
+                            do { try await Clock.sleep(until: deadline) } catch {
+                                throw IO.Error.interrupted
+                            }
+                            throw IO.Error.timedOut
+                        }
+                        _ = try await group.next()
+                        group.cancelAll()
+                    }
+                } catch let e as IO.Error where e == .timedOut {
+                    throw .timedOut
+                } catch is CancellationError {
+                    throw .interrupted
+                } catch let e as IO.Error {
+                    throw e
+                } catch {
+                    throw .ioFailure
+                }
+            }
+
             // MARK: - Task-Local & Shared Instance
 
             @TaskLocal

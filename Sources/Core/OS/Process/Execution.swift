@@ -149,6 +149,26 @@
             return status
         }
 
+        /// Waits cooperatively for the child process to exit and returns its
+        /// termination status.
+        ///
+        /// Polling form of `wait()`: each poll suspends the calling task via
+        /// `Clock.sleep` instead of blocking a cooperative thread in `waitpid`,
+        /// so one task can supervise many children. The final reap delegates
+        /// to `wait()`, sharing its EINTR retry and reaped-status bookkeeping.
+        ///
+        /// The handle never moves: cancellation suspends polling and
+        /// propagates `CancellationError` without reaping, leaving a later
+        /// sync `wait()` (or `waitAsync()`) fully functional. A kqueue
+        /// `EVFILT_PROC` / pidfd fast path may replace the poll loop behind
+        /// this signature later.
+        public mutating func waitAsync(pollInterval: Duration = .milliseconds(10)) async throws
+            -> TerminationStatus
+        {
+            try await backend.waitForExit(pid: pid, pollInterval: pollInterval)
+            return try wait()
+        }
+
         /// Runs a teardown sequence synchronously, mirroring `Execution.teardown`
         /// without a Concurrency runtime: each step sends its signal, then polls
         /// for exit until the step's duration elapses (`Clock.sleep` on monotonic
@@ -202,6 +222,21 @@
     // MARK: - Async Execution View (#if !Embedded)
 
     #if !Embedded
+
+        extension IO.Backend {
+            /// Suspends until `processPeekExited(pid)` reports the child gone,
+            /// polling every `pollInterval`. Shared by cooperative supervision
+            /// (`ChildProcess.waitAsync`) and teardown monitoring so the exit
+            /// poll interval is a single contract, not a repeated literal.
+            ///
+            /// Never reaps: reaping stays with `wait()`, so cancellation
+            /// propagates `CancellationError` with the handle fully intact.
+            func waitForExit(pid: Int32, pollInterval: Duration) async throws {
+                while !processPeekExited(pid) {
+                    try await Clock.sleep(for: pollInterval)
+                }
+            }
+        }
 
         /// A running asynchronous subprocess passed to the closure of `run`.
         ///
@@ -307,9 +342,8 @@
                 await withUncancelledTask {
                     await withTaskGroup(of: TeardownGroupResult.self) { group in
                         group.addTask {
-                            while self.isPotentiallyStillAlive() {
-                                try? await Task.sleep(nanoseconds: 10_000_000)
-                            }
+                            try? await self.backend.waitForExit(
+                                pid: self.processIdentifier, pollInterval: .milliseconds(10))
                             return .processMonitoringFinished
                         }
 
