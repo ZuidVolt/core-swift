@@ -124,8 +124,11 @@ public func runtimePrecondition(
 /// Tiger-style precondition: asserts positive and/or negative space before an operation.
 ///
 /// ### Use for
-/// Range/bounds entry guards stated as what must hold (`positive`) and what must
-/// not hold (`negative`), e.g. `positive: index >= 0, negative: isFull`.
+/// Range/bounds entry guards stated as two conditions that must both hold:
+/// `positive` names the required space, `negative` names the boundary it must
+/// stay inside, e.g. `positive: index >= 0, negative: index < count`. A false
+/// `negative` reports exactly like a false `positive`; it does not mean
+/// "must not hold".
 /// ### Do not use for
 /// Single conditions — that is the simple overload above.
 @inline(always)
@@ -197,8 +200,10 @@ public func runtimePostcondition(
 /// Tiger-style postcondition: asserts positive and/or negative space after an operation.
 ///
 /// ### Use for
-/// Exit guarantees stated as what must hold (`positive`) and what must not hold
-/// (`negative`) once the operation completes.
+/// Exit guarantees stated as two conditions that must both hold: `positive`
+/// names the promised space, `negative` names the boundary it stays inside.
+/// A false `negative` reports exactly like a false `positive`; it does not
+/// mean "must not hold".
 /// ### Do not use for
 /// Single conditions — that is the simple overload above.
 @inline(always)
