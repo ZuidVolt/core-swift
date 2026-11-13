@@ -152,7 +152,7 @@ import Synchronization
                         if n >= 0 {
                             attemptCount = n
                         } else {
-                            attemptErr = IO.Error.fromErrno(state.backend.getErrno())
+                            attemptErr = state.backend.lastError()
                         }
                     }
 

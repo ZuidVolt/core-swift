@@ -60,7 +60,7 @@ import CoreCxx
                     if res >= 0 {
                         n = res
                     } else {
-                        readErr = IO.Error.fromErrno(backend.getErrno())
+                        readErr = backend.lastError()
                     }
                     if n > 0 {
                         let toTake = min(n, maxLength - collected.count)

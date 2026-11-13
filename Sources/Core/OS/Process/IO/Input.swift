@@ -215,7 +215,7 @@
                         if n >= 0 {
                             attemptCount = n
                         } else {
-                            attemptErr = IO.Error.fromErrno(backend.getErrno())
+                            attemptErr = backend.lastError()
                         }
                     }
                     if attemptCount >= 0 {
@@ -292,7 +292,7 @@
                     if rc < 0 {
                         throw SubprocessError(
                             code: .failedToWriteToSubprocess,
-                            underlyingError: IO.Error.fromErrno(backend.getErrno()),
+                            underlyingError: backend.lastError(),
                             reason: "Failed to close child stdin"
                         )
                     }

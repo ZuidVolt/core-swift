@@ -112,7 +112,7 @@
         public func send(signal: Signal, toProcessGroup: Bool = false) throws(IO.Error) {
             let rc = backend.processKill(pid, pidfd, signal.rawValue, toProcessGroup ? 1 : 0)
             if rc != 0 {
-                throw IO.Error.fromErrno(backend.getErrno())
+                throw backend.lastError()
             }
         }
 
@@ -128,7 +128,7 @@
             while true {
                 let reaped = backend.processWaitPid(pid, pidfd, &rawStatus, 0)
                 if reaped < 0 {
-                    let err = IO.Error.fromErrno(backend.getErrno())
+                    let err = backend.lastError()
                     if err == .interrupted { continue }
                     throw err
                 }
@@ -277,7 +277,7 @@
                 if rc != 0 {
                     throw SubprocessError(
                         code: .processControlFailed,
-                        underlyingError: IO.Error.fromErrno(backend.getErrno()),
+                        underlyingError: backend.lastError(),
                         reason: "Failed to send signal \(signal) to process \(processIdentifier)"
                     )
                 }

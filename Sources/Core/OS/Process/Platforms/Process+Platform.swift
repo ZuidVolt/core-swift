@@ -659,7 +659,7 @@
                 streams.stdinChildFd = -1
             case .null:
                 let nullFd = backend.open("/dev/null", 0, 0)
-                if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
+                if nullFd < 0 { throw backend.lastError() }
                 streams.stdinChildFd = nullFd
                 streams.stdinChildFile = .some(FS.File(raw: nullFd))
             case .pipe:
@@ -681,7 +681,7 @@
                 streams.stdoutChildFd = -1
             case .null:
                 let nullFd = backend.open("/dev/null", 1, 0)
-                if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
+                if nullFd < 0 { throw backend.lastError() }
                 streams.stdoutChildFd = nullFd
                 streams.stdoutChildFile = .some(FS.File(raw: nullFd))
             case .pipe:
@@ -722,7 +722,7 @@
                 }
             case .null:
                 let nullFd = backend.open("/dev/null", 1, 0)
-                if nullFd < 0 { throw IO.Error.fromErrno(backend.getErrno()) }
+                if nullFd < 0 { throw backend.lastError() }
                 streams.stderrChildFd = nullFd
                 streams.stderrChildFile = .some(FS.File(raw: nullFd))
             case .pipe:
@@ -841,7 +841,10 @@
             if let f = consume streams.stderrChildFile { _ = backend.close(f.release()) }
 
             if spawnError != 0 {
-                throw IO.Error.fromErrno(spawnError)
+                // Returned errno (not thread errno): scope it to the
+                // backend's platform or Linux EAGAIN-style codes mis-decode
+                // on simulated backends.
+                throw IO.Error.fromErrno(spawnError, platform: backend.platform)
             }
 
             return ChildProcess(

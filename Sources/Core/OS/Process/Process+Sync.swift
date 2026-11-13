@@ -99,7 +99,7 @@
                     guard let base = chunk.baseAddress else { return }
                     let r = backend.read(rawFd, base, toRead)
                     if r < 0 {
-                        readErr = IO.Error.fromErrno(backend.getErrno())
+                        readErr = backend.lastError()
                         return
                     }
                     n = r
@@ -150,7 +150,7 @@
                     if r >= 0 {
                         n = r
                     } else {
-                        readErr = IO.Error.fromErrno(backend.getErrno())
+                        readErr = backend.lastError()
                     }
                     if n > 0 {
                         let toTake = min(n, maxOutputBytes - collected.count)
