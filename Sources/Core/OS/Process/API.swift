@@ -420,9 +420,11 @@ import CoreCxx
             // block on pipes that EOF only once the child dies, so a
             // sequential post-unwind teardown (e.g. SE-0493 async defer)
             // deadlocks behind the gather loop it is supposed to unblock.
-            // The watcher below runs teardown CONCURRENTLY on cancellation
-            // or throw, and never on success (a lingering-but-healthy
-            // child must not be killed).
+            // Two mechanisms, mirroring swift-subprocess: the body catch
+            // below tears down inline on throw (kill unblocks readers via
+            // EOF/EPIPE before the gather loop runs), and the watcher runs
+            // teardown CONCURRENTLY on external cancellation. Never on
+            // success (a lingering-but-healthy child must not be killed).
             do {
                 try await withAsyncTaskCleanupHandler {
                     try await withThrowingTaskGroup(of: _TaskResult<Output.OutputType, Error.OutputType>.self) {
@@ -460,8 +462,17 @@ import CoreCxx
                             }
                         }
 
-                        // Execute body closure
-                        resultBox = try await body(execution)
+                        // Execute body closure. On throw, tear down FIRST so the
+                        // gather loop below can drain: killing the child EOFs
+                        // the pipes (and EPIPEs a wedged feeder), which is
+                        // the only thing that unblocks the capture tasks.
+                        // Teardown after the drain would deadlock behind it.
+                        do {
+                            resultBox = try await body(execution)
+                        } catch {
+                            await execution.teardown(using: configuration.platformOptions.teardownSequence)
+                            throw error
+                        }
                         if bodyOwnsStdin {
                             // Finish now that body writes are done (mirrors
                             // upstream; idempotent).
