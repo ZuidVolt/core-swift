@@ -12,6 +12,9 @@
             internal struct State: ~Copyable {
                 var jobQueue: [UnownedJob] = []
                 var registeredFds: [Int32: IO.Reactor.Interest] = [:]
+                /// At most one waiter per fd per direction (enforced with
+                /// `.busy` at registration): a second slot would silently
+                /// orphan the first continuation.
                 var readWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
                 var writeWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
             }
@@ -235,11 +238,21 @@
 
             // MARK: - Waker Registration & Cancellation
 
+            /// Parks until `fd` is readable, then resumes exactly once.
+            ///
+            /// Single waiter per fd per direction: a second concurrent waiter
+            /// would silently displace the first, hanging it forever with no
+            /// cancellation handle able to find it. Rejected loudly with
+            /// `.busy` instead. Pair a read waiter with a write waiter freely;
+            /// directions are tracked independently.
             func waitForRead(fd: Int32) async throws(IO.Error) {
                 do {
                     try await withTaskCancellationHandler {
                         try await withUnsafeThrowingContinuation { (cont: UnsafeContinuation<Void, any Swift.Error>) in
-                            let ctlRes = state.withLock { s -> Int32 in
+                            let ctlRes: Int32? = state.withLock { s -> Int32? in
+                                if s.readWakers[fd] != nil {
+                                    return nil
+                                }
                                 s.readWakers[fd] = cont
                                 let isRegistered = s.registeredFds[fd] != nil
                                 var desired: IO.Reactor.Interest = [.read]
@@ -256,7 +269,12 @@
                                     UInt64(fd)
                                 )
                             }
-                            if ctlRes != 0 {
+                            switch ctlRes {
+                            case .none:
+                                // Occupied by a live waiter: reject loudly
+                                // instead of displacing it into a silent hang.
+                                cont.resume(throwing: IO.Error.busy)
+                            case .some(let ctl) where ctl != 0:
                                 state.withLock { s in
                                     _ = s.readWakers.removeValue(forKey: fd)
                                     if s.writeWakers[fd] == nil {
@@ -264,6 +282,8 @@
                                     }
                                 }
                                 cont.resume(throwing: backend.lastError())
+                            case .some:
+                                break // Parked; the loop or cancel will resume.
                             }
                         }
                     } onCancel: {
@@ -293,11 +313,21 @@
                 }
             }
 
+            /// Parks until `fd` is writable, then resumes exactly once.
+            ///
+            /// Single waiter per fd per direction: a second concurrent waiter
+            /// would silently displace the first, hanging it forever with no
+            /// cancellation handle able to find it. Rejected loudly with
+            /// `.busy` instead. Pair a write waiter with a read waiter freely;
+            /// directions are tracked independently.
             func waitForWrite(fd: Int32) async throws(IO.Error) {
                 do {
                     try await withTaskCancellationHandler {
                         try await withUnsafeThrowingContinuation { (cont: UnsafeContinuation<Void, any Swift.Error>) in
-                            let ctlRes = state.withLock { s -> Int32 in
+                            let ctlRes: Int32? = state.withLock { s -> Int32? in
+                                if s.writeWakers[fd] != nil {
+                                    return nil
+                                }
                                 s.writeWakers[fd] = cont
                                 let isRegistered = s.registeredFds[fd] != nil
                                 var desired: IO.Reactor.Interest = [.write]
@@ -314,7 +344,12 @@
                                     UInt64(fd)
                                 )
                             }
-                            if ctlRes != 0 {
+                            switch ctlRes {
+                            case .none:
+                                // Occupied by a live waiter: reject loudly
+                                // instead of displacing it into a silent hang.
+                                cont.resume(throwing: IO.Error.busy)
+                            case .some(let ctl) where ctl != 0:
                                 state.withLock { s in
                                     _ = s.writeWakers.removeValue(forKey: fd)
                                     if s.readWakers[fd] == nil {
@@ -322,6 +357,8 @@
                                     }
                                 }
                                 cont.resume(throwing: backend.lastError())
+                            case .some:
+                                break // Parked; the loop or cancel will resume.
                             }
                         }
                     } onCancel: {
