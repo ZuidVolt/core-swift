@@ -63,6 +63,22 @@ CR_NODISCARD i64 core_readv(i32 fd, void* _Nullable iovs, i32 count) noexcept;
 CR_NODISCARD i32 core_openat(i32 dirfd, const char* _Nonnull path, i32 flags, u32 mode) noexcept;
 
 // ============================================================================
+// Hosted-Embedded Libc Bridge (variadic open + errno macro)
+// ============================================================================
+
+// Non-variadic open(2) wrapper for hosted-embedded Swift: variadic C
+// functions are not importable under Embedded, so the hosted-embedded
+// configuration (Embedded + CORE_HAS_HOST_OS) calls this instead of
+// Darwin.open / Glibc.open. Hosted platforms only; bare-metal never
+// references this symbol (see core_host_shim.c).
+CR_NODISCARD i32 core_host_open(const char* _Nonnull path, i32 flags, u32 mode) noexcept;
+
+// Returns the calling thread's errno value. The errno macro itself is not
+// importable under Embedded, so hosted-embedded calls this instead of
+// Darwin.errno / Glibc.errno. Hosted platforms only.
+CR_NODISCARD i32 core_host_errno(void) noexcept;
+
+// ============================================================================
 // Platform Socket Operations (atomic creation, non-blocking, cloexec)
 // ============================================================================
 

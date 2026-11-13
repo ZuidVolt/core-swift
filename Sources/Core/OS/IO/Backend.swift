@@ -254,7 +254,7 @@ extension IO {
             self.setNonBlockingHook = setNonBlocking
             self.writevHook = writev
             self.readvHook = readv
-            #if CORE_HAS_HOST_OS || canImport(Darwin) || (os(Linux) && canImport(Glibc))
+            #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
                 self.openatHook = openat ?? hostOpenAt
                 self.unlinkHook = unlink ?? hostUnlink
                 self.renameHook = rename ?? hostRename
@@ -660,7 +660,9 @@ extension IO {
         mode: UInt32
     ) -> Int32 {
         guard let path else { return -1 }
-        #if canImport(Darwin)
+        #if hasFeature(Embedded)
+            return core_host_open(path, flags, mode)
+        #elseif canImport(Darwin)
             return Darwin.open(path, flags, mode_t(mode))
         #elseif canImport(Glibc)
             return Glibc.open(path, flags, mode_t(mode))
@@ -836,7 +838,9 @@ extension IO {
 
     @usableFromInline
     internal func hostGetErrno(_ context: UnsafeMutableRawPointer?) -> Int32 {
-        #if canImport(Darwin)
+        #if hasFeature(Embedded)
+            return core_host_errno()
+        #elseif canImport(Darwin)
             return Darwin.errno
         #elseif canImport(Glibc)
             return Glibc.errno
