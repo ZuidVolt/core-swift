@@ -88,6 +88,7 @@ struct FlockMCDCTests: VerifiedSuite {
         }
         #expect(score.score == 1.0)
     }
+    @Test("Contended acquire holds with shielding")
     func contendedAcquire() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == 2)

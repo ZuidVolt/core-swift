@@ -168,6 +168,7 @@ struct FlagsMCDCTests: VerifiedSuite {
         }
         #expect(score.score == 1.0)
     }
+    @Test("Masking pairs cover each condition independently")
     func maskingPairs() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == Self.decision.conditionCount)

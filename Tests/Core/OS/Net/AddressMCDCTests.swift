@@ -91,6 +91,7 @@ struct AddressMCDCTests: VerifiedSuite {
         }
         #expect(score.score == 1.0)
     }
+    @Test("Parser boundary pairs cover each condition")
     func parserBoundary() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == Self.decision.conditionCount)

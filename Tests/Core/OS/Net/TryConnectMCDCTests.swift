@@ -105,6 +105,7 @@ struct TryConnectMCDCTests: VerifiedSuite {
         }
         #expect(score.score == 1.0)
     }
+    @Test("Errno matrix is observably covered")
     func errnoMatrix() {
         let pairs = Self.decision.maskingPairs()
         #expect(pairs.count == Self.decision.conditionCount)
