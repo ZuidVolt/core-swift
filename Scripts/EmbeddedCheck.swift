@@ -99,14 +99,49 @@ func checkSelfRecompile() {
 
 // MARK: - Target Matrix & Compilation Data Types
 
+enum TargetKind: String, Sendable {
+    case freestanding
+    case hostedMacOS
+    case hostedMuslProbe
+}
+
 enum Target: String, CaseIterable, Sendable {
     case pico
+    case pico2
+    case esp32c6
+    case zero2w
     case rv64
+    case macosHost
+    case muslProbe
+
+    var kind: TargetKind {
+        switch self {
+        case .pico, .pico2, .esp32c6, .zero2w, .rv64: .freestanding
+        case .macosHost: .hostedMacOS
+        case .muslProbe: .hostedMuslProbe
+        }
+    }
+
+    /// Best-effort targets record their outcome but never fail the gate.
+    /// Used for configurations whose toolchain support is still provisional.
+    var isBestEffort: Bool {
+        self == .muslProbe
+    }
+
+    /// Hosted-macOS checks only run on macOS (they link libSystem and run natively).
+    var requiresMacOS: Bool {
+        self == .macosHost
+    }
 
     var displayName: String {
         switch self {
         case .pico: "Raspberry Pi Pico v1 (armv6m-none-none-eabi)"
+        case .pico2: "Raspberry Pi Pico 2 (armv8m.main-none-none-eabi, Cortex-M33)"
+        case .esp32c6: "Seeed XIAO ESP32-C6 (riscv32-none-none-eabi, RV32IMAC)"
+        case .zero2w: "Raspberry Pi Zero 2W (aarch64-none-none-elf, Cortex-A53)"
         case .rv64: "RISC-V 64-bit (riscv64-unknown-none-elf)"
+        case .macosHost: "macOS hosted embedded (Embedded + CORE_HAS_HOST_OS)"
+        case .muslProbe: "Linux musl hosted embedded probe (best-effort)"
         }
     }
 
@@ -114,24 +149,78 @@ enum Target: String, CaseIterable, Sendable {
         switch self {
         case .pico:
             ["--target=armv6m-none-none-eabi", "-mcpu=cortex-m0plus", "-mthumb", "-mfloat-abi=soft"]
+        case .pico2:
+            ["--target=armv8m.main-none-none-eabi", "-mcpu=cortex-m33", "-mthumb", "-mfloat-abi=soft"]
+        case .esp32c6:
+            ["--target=riscv32-none-none-eabi", "-march=rv32imac", "-mabi=ilp32"]
+        case .zero2w:
+            ["--target=aarch64-none-none-elf", "-mcpu=cortex-a53"]
         case .rv64:
             ["--target=riscv64-unknown-none-elf", "-march=rv64gc", "-mabi=lp64d"]
+        case .macosHost, .muslProbe:
+            []
         }
     }
 
-    var swiftTriple: String {
+    func swiftTriple(hostArch: String) -> String {
         switch self {
         case .pico: "armv6m-none-none-eabi"
+        case .pico2: "armv8m.main-none-none-eabi"
+        case .esp32c6: "riscv32-none-none-eabi"
+        case .zero2w: "aarch64-none-none-elf"
         case .rv64: "riscv64-none-none-eabi"
+        case .macosHost: "\(hostArch)-apple-macos14.0"
+        case .muslProbe: "x86_64-unknown-linux-musl"
         }
     }
 
-    var swiftExtraXccFlags: [String] {
+    func swiftExtraXccFlags(hostArch: String) -> [String] {
         switch self {
         case .pico:
             ["-mcpu=cortex-m0plus", "-mthumb", "-mfloat-abi=soft", "-fshort-enums"]
+        case .pico2:
+            ["-mcpu=cortex-m33", "-mthumb", "-mfloat-abi=soft", "-fshort-enums"]
+        case .esp32c6:
+            ["-march=rv32imac", "-mabi=ilp32"]
+        case .zero2w:
+            ["-mcpu=cortex-a53"]
         case .rv64:
             ["-march=rv64gc", "-mabi=lp64d"]
+        case .macosHost, .muslProbe:
+            []
+        }
+    }
+
+    /// Swift -D flags for this configuration. Hosted targets reunite the
+    /// Backend hook guards via CORE_HAS_HOST_OS (see Backend.swift).
+    var swiftDefines: [String] {
+        switch self {
+        case .pico, .pico2, .esp32c6, .zero2w, .rv64: ["Embedded", "CORE_FREESTANDING"]
+        case .macosHost, .muslProbe: ["Embedded", "CORE_HAS_HOST_OS"]
+        }
+    }
+
+    /// Freestanding targets compile with -ffreestanding -nostdinc++ and the
+    /// freestanding symbol hygiene scan; hosted targets link libc instead.
+    var isFreestanding: Bool {
+        kind == .freestanding
+    }
+
+    var needsSDK: Bool {
+        self == .macosHost
+    }
+
+    /// Expected lib/swift/embedded/ stdlib directory for toolchain discovery.
+    /// nil means the target is attempted regardless (best-effort probes).
+    func embeddedStdlibDir(hostArch: String) -> String? {
+        switch self {
+        case .pico: "armv6m-none-none-eabi"
+        case .pico2: "armv8m.main-none-none-eabi"
+        case .esp32c6: "riscv32-none-none-eabi"
+        case .zero2w: "aarch64-none-none-elf"
+        case .rv64: "riscv64-none-none-eabi"
+        case .macosHost: "\(hostArch)-apple-macos"
+        case .muslProbe: nil
         }
     }
 
@@ -152,11 +241,58 @@ enum Target: String, CaseIterable, Sendable {
                 return true
             }
             return allowedPrefixes.contains { symbol.hasPrefix($0) || symbol.hasPrefix("_\($0)") }
-        case .rv64:
+        case .pico2, .esp32c6, .zero2w, .rv64, .macosHost, .muslProbe:
+            // Verified by llvm-nm on the freestanding archives: CoreCxx links
+            // with zero undefined symbols on pico2/esp32c6/zero2w (M33 has
+            // hardware divide; RISC-V/AArch64 helpers come from compiler-rt
+            // linked by the firmware, not from this archive).
             return false
         }
     }
 }
+
+// MARK: - QEMU Board Matrix (Stage 4: link+boot+run)
+
+/// One bootable firmware target. Build inputs live in Firmware/qemu/<name>/;
+/// the shared support C and Swift entry live in Firmware/qemu/shared/.
+/// See Firmware/qemu/README.md for the memory-map and UART rationale.
+struct QemuBoard: Sendable {
+    let name: String
+    let matrixTarget: Target
+    let machine: String
+    /// Extra QEMU argv (e.g. esp32c6 needs -bios none -smp 1).
+    let qemuExtra: [String]
+    /// clang -D string for support.c, e.g. "UART_PL011 UART_BASE=0x3F201000".
+    let uartDefines: String
+    /// Extra clang triple flags shared by the C/ASM and link steps.
+    let clangFlags: [String]
+    /// Extra -Xcc flags for the firmware Swift compile.
+    let swiftXccFlags: [String]
+}
+
+let qemuBoards: [QemuBoard] = [
+    QemuBoard(
+        name: "zero2w", matrixTarget: .zero2w, machine: "raspi3b",
+        qemuExtra: [],
+        uartDefines: "UART_PL011 UART_BASE=0x3F201000",
+        clangFlags: ["-mcpu=cortex-a53"],
+        swiftXccFlags: ["-mcpu=cortex-a53"]
+    ),
+    QemuBoard(
+        name: "pico2", matrixTarget: .pico2, machine: "mps2-an505",
+        qemuExtra: [],
+        uartDefines: "UART_CMSDK UART_BASE=0x40200000",
+        clangFlags: ["-mcpu=cortex-m33", "-mthumb", "-mfloat-abi=soft"],
+        swiftXccFlags: ["-mcpu=cortex-m33", "-mthumb", "-mfloat-abi=soft", "-fshort-enums"]
+    ),
+    QemuBoard(
+        name: "esp32c6", matrixTarget: .esp32c6, machine: "virt",
+        qemuExtra: ["-bios", "none", "-smp", "1"],
+        uartDefines: "UART_16550 UART_BASE=0x10000000",
+        clangFlags: ["-march=rv32imac", "-mabi=ilp32"],
+        swiftXccFlags: ["-march=rv32imac", "-mabi=ilp32"]
+    ),
+]
 
 struct BuildUnitResult: Sendable {
     let target: Target
@@ -327,6 +463,31 @@ func toolchainRoot(forSwiftc swiftc: String) -> String? {
     return usr.deletingLastPathComponent().path
 }
 
+#if arch(arm64)
+    let hostArch = "arm64"
+#elseif arch(x86_64)
+    let hostArch = "x86_64"
+#else
+    let hostArch = "unknown"
+#endif
+
+#if canImport(Darwin)
+    let isMacOS = true
+#else
+    let isMacOS = false
+#endif
+
+func sdkPath() -> String? {
+    #if canImport(Darwin)
+        let res = runCommand("/usr/bin/xcrun", ["--show-sdk-path"], echoOnError: false)
+        guard res.exitCode == 0 else { return nil }
+        let path = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.isEmpty ? nil : path
+    #else
+        return nil
+    #endif
+}
+
 func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
     let env = ProcessInfo.processInfo.environment
     let override = env["SWIFT_EMBEDDED_SWIFTC"].flatMap { $0.isEmpty ? nil : $0 }
@@ -385,9 +546,12 @@ func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
 
         if let root = toolchainRoot(forSwiftc: swiftc) {
             let emb = "\(root)/usr/lib/swift/embedded"
-            if FileManager.default.fileExists(atPath: "\(emb)/armv6m-none-none-eabi")
-                && FileManager.default.fileExists(atPath: "\(emb)/riscv64-none-none-eabi")
-            {
+            // Every non-best-effort target must have a shipped embedded stdlib.
+            let required = Target.allCases.compactMap { $0.embeddedStdlibDir(hostArch: hostArch) }
+            let missing = required.filter {
+                !FileManager.default.fileExists(atPath: "\(emb)/\($0)")
+            }
+            if missing.isEmpty {
                 return (swiftc, "Swift \(ver.major).\(ver.minor) + embedded stdlib")
             }
         }
@@ -435,7 +599,11 @@ let swiftCacheDir = "\(cacheBaseDir)/swift"
 try? fileManager.createDirectory(atPath: cxxCacheDir, withIntermediateDirectories: true)
 try? fileManager.createDirectory(atPath: swiftCacheDir, withIntermediateDirectories: true)
 
-// 1. Procedurally discover C++ sources & headers
+// 1. Procedurally discover C++ sources & headers.
+// NOTE: only *.cpp is compiled for freestanding targets. Hosted-only C
+// shims (e.g. Sources/CoreCxx/core_host_shim.c, which bridges variadic
+// open(2) and the errno macro for Embedded) are intentionally excluded:
+// bare-metal firmware must never link hosted libc bridges.
 guard let cxxDirContents = try? fileManager.contentsOfDirectory(atPath: cxxSourceDir) else {
     fputs("Error: Could not list directory \(cxxSourceDir)\n", stderr)
     exit(1)
@@ -468,8 +636,10 @@ let llvmNm = which("llvm-nm")
 let llvmAr = which("llvm-ar")
 let llvmReadelf = which("llvm-readelf")
 
+let freestandingTargets = Target.allCases.filter { $0.isFreestanding }
+
 let cxxResults = await withTaskGroup(of: BuildUnitResult.self) { group in
-    for target in Target.allCases {
+    for target in freestandingTargets {
         let targetDir = "\(cxxCacheDir)/\(target.rawValue)"
         try? fileManager.createDirectory(atPath: targetDir, withIntermediateDirectories: true)
 
@@ -552,7 +722,8 @@ for res in cxxResults where res.exitCode != 0 {
 }
 
 // 4. Archive Creation & Deep Freestanding Symbol Inspection
-for target in Target.allCases {
+// (freestanding targets only; hosted targets link libc and skip this stage)
+for target in freestandingTargets {
     let targetDir = "\(cxxCacheDir)/\(target.rawValue)"
     let targetObjs = cppFiles.map { cpp in
         let baseName = (cpp as NSString).deletingPathExtension
@@ -716,8 +887,17 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
     }
     let modulemap = resolveCoreCxxModuleMap(cacheBaseDir: cacheBaseDir)
 
+    let activeSwiftTargets = Target.allCases.filter { target in
+        if target.requiresMacOS, !isMacOS {
+            print("  ○ Core Swift [\(target.rawValue)] skipped (requires macOS host)")
+            return false
+        }
+        return true
+    }
+    let macSDK = sdkPath()
+
     let swiftResults = await withTaskGroup(of: BuildUnitResult.self) { group in
-        for target in Target.allCases {
+        for target in activeSwiftTargets {
             let swiftTargetDir = "\(swiftCacheDir)/\(target.rawValue)"
             try? fileManager.createDirectory(atPath: swiftTargetDir, withIntermediateDirectories: true)
             let objPath = "\(swiftTargetDir)/Core.o"
@@ -752,21 +932,30 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                     "-enable-experimental-feature", "Embedded",
                     "-enable-experimental-feature", "Lifetimes",
                     "-enable-experimental-feature", "NonescapableTypes",
-                    "-target", target.swiftTriple,
+                    "-target", target.swiftTriple(hostArch: hostArch),
                 ]
-                for flag in target.swiftExtraXccFlags { args += ["-Xcc", flag] }
-                args +=
-                    [
-                        "-Xfrontend", "-function-sections",
+                for flag in target.swiftExtraXccFlags(hostArch: hostArch) { args += ["-Xcc", flag] }
+                args += ["-Xfrontend", "-function-sections"]
+                if target.isFreestanding {
+                    args += [
                         "-Xcc", "-std=c++2b",
                         "-Xcc", "-ffreestanding",
                         "-Xcc", "-DCORE_FREESTANDING=1",
                         "-Xcc", "-fno-exceptions",
                         "-Xcc", "-fno-rtti",
                         "-Xcc", "-nostdinc++",
-                        "-wmo", "-Osize",
-                        "-D", "Embedded",
-                        "-D", "CORE_FREESTANDING",
+                    ]
+                } else {
+                    // Hosted targets compile against the host libc headers.
+                    args += ["-Xcc", "-std=c++2b"]
+                }
+                args += ["-wmo", "-Osize"]
+                for define in target.swiftDefines { args += ["-D", define] }
+                if target.needsSDK, let sdk = macSDK {
+                    args += ["-sdk", sdk]
+                }
+                args +=
+                    [
                         "-parse-as-library",
                         "-module-name", "Core",
                         "-package-name", "Core",
@@ -825,11 +1014,18 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
 
     for res in swiftResults.sorted(by: { $0.target.rawValue < $1.target.rawValue }) {
         if res.exitCode != 0 {
+            if res.target.isBestEffort {
+                print("  ⚠ Core Swift [\(res.target.rawValue)] best-effort probe failed (non-blocking)")
+                for line in res.output.components(separatedBy: .newlines).prefix(8) {
+                    print("    │ \(line)")
+                }
+                continue
+            }
             reportFailure(
                 title: "Swift Embedded Compilation Failed",
                 target: res.target,
-                targetDetail: "-target \(res.target.swiftTriple) "
-                    + res.target.swiftExtraXccFlags.joined(separator: " "),
+                targetDetail: "-target \(res.target.swiftTriple(hostArch: hostArch)) "
+                    + res.target.swiftExtraXccFlags(hostArch: hostArch).joined(separator: " "),
                 unit: "Sources/Core/**/*.swift (\(res.fileCount) files)",
                 category: "Embedded Swift Compilation Failure",
                 details: [
@@ -838,7 +1034,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                     "Compiler exited with code \(res.exitCode)",
                 ],
                 suggestions: [
-                    "Ensure the toolchain is Swift ≥ 6.4 with lib/swift/embedded/ for \(res.target.swiftTriple).",
+                    "Ensure the toolchain is Swift ≥ 6.4 with lib/swift/embedded/ for \(res.target.swiftTriple(hostArch: hostArch)).",
                     "Verify Sources/Core uses only Embedded-safe constructs (no classes, no Foundation, explicit allocators).",
                     "Set SWIFT_EMBEDDED_SWIFTC to pin a known-good compiler.",
                 ],
@@ -854,7 +1050,9 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
         }
     }
 
-    // Secondary module compilation: CorePico for Raspberry Pi Pico (armv6m)
+    // Secondary module compilation: CorePico for Raspberry Pi Pico (armv6m).
+    // NOTE: CorePico targets RP2040 only; Pico 2 (RP2350) needs its own HAL
+    // and is intentionally not covered here.
     let picoSources = corePicoSwiftSources()
     if !picoSources.isEmpty {
         let picoTargetDir = "\(swiftCacheDir)/\(Target.pico.rawValue)"
@@ -872,9 +1070,9 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 "-enable-experimental-feature", "Embedded",
                 "-enable-experimental-feature", "Lifetimes",
                 "-enable-experimental-feature", "NonescapableTypes",
-                "-target", Target.pico.swiftTriple,
+                "-target", Target.pico.swiftTriple(hostArch: hostArch),
             ]
-            for flag in Target.pico.swiftExtraXccFlags { picoArgs += ["-Xcc", flag] }
+            for flag in Target.pico.swiftExtraXccFlags(hostArch: hostArch) { picoArgs += ["-Xcc", flag] }
             picoArgs +=
                 [
                     "-Xfrontend", "-function-sections",
@@ -902,8 +1100,8 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 reportFailure(
                     title: "Swift Embedded CorePico Compilation Failed",
                     target: .pico,
-                    targetDetail: "-target \(Target.pico.swiftTriple) "
-                        + Target.pico.swiftExtraXccFlags.joined(separator: " "),
+                    targetDetail: "-target \(Target.pico.swiftTriple(hostArch: hostArch)) "
+                        + Target.pico.swiftExtraXccFlags(hostArch: hostArch).joined(separator: " "),
                     unit: "Sources/CorePico/**/*.swift (\(picoSources.count) files)",
                     category: "Embedded Swift Compilation Failure",
                     details: [
@@ -924,10 +1122,328 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             print("  ✓ CorePico Swift [pico] up to date (\(picoObjPath))")
         }
     }
+
+    // Hosted-macOS link+run IO smoke: compile Core plus the smoke entry point
+    // for the host embedded configuration, link against hosted CoreCxx
+    // (including the core_host_shim bridge), run natively, and require
+    // SMOKE RESULT: PASS. Compile-to-object only proves the guards agree;
+    // only link+run proves IO actually works.
+    if isMacOS {
+        let smokeMain = "Scripts/EmbeddedSmokeMain.swift"
+        guard fileManager.fileExists(atPath: smokeMain) else {
+            reportFailure(
+                title: "Missing IO smoke entry point",
+                unit: smokeMain,
+                category: "Hosted Embedded Smoke Misconfiguration",
+                details: ["Expected smoke entry point at \(smokeMain)"],
+                suggestions: ["Restore Scripts/EmbeddedSmokeMain.swift."]
+            )
+        }
+        guard let sdk = macSDK else {
+            reportFailure(
+                title: "macOS SDK unavailable",
+                unit: smokeMain,
+                category: "Hosted Embedded Smoke Misconfiguration",
+                details: ["xcrun --show-sdk-path failed; cannot target hosted embedded."],
+                suggestions: ["Install Xcode command line tools."]
+            )
+        }
+        let smokeDir = "\(swiftCacheDir)/macosHost-smoke"
+        try? fileManager.createDirectory(atPath: smokeDir, withIntermediateDirectories: true)
+        let cxxHostDir = "\(cacheBaseDir)/cxx-host/macos"
+        try? fileManager.createDirectory(atPath: cxxHostDir, withIntermediateDirectories: true)
+
+        // 1. Hosted CoreCxx objects (libc available; no freestanding flags).
+        var hostObjs: [String] = []
+        for cpp in cppFiles {
+            let baseName = (cpp as NSString).deletingPathExtension
+            let objPath = "\(cxxHostDir)/\(baseName).o"
+            hostObjs.append(objPath)
+            if needsRebuild(output: objPath, inputs: ["\(cxxSourceDir)/\(cpp)"], dependencyMTime: newestHeaderMTime) {
+                let res = runCommand(
+                    "/usr/bin/xcrun",
+                    ["clang++", "-std=c++2b", "-fno-exceptions", "-fno-rtti", "-O2",
+                     "-DCORE_HAS_HOST_OS=1", "-I\(cxxIncludeDir)",
+                     "-c", "\(cxxSourceDir)/\(cpp)", "-o", objPath])
+                guard res.exitCode == 0 else {
+                    reportFailure(
+                        title: "Hosted CoreCxx Compilation Failed",
+                        target: .macosHost,
+                        unit: cpp,
+                        category: "Hosted C++ Compilation Failure",
+                        details: ["Compiler exited with code \(res.exitCode)"],
+                        suggestions: ["Verify the file compiles for the macOS host triple."],
+                        rawOutput: res.output
+                    )
+                }
+                touch(path: objPath)
+            }
+        }
+        let shimSrc = "\(cxxSourceDir)/core_host_shim.c"
+        let shimObj = "\(cxxHostDir)/core_host_shim.o"
+        hostObjs.append(shimObj)
+        if fileManager.fileExists(atPath: shimSrc),
+            needsRebuild(output: shimObj, inputs: [shimSrc], dependencyMTime: newestHeaderMTime)
+        {
+            let res = runCommand(
+                "/usr/bin/xcrun",
+                ["clang", "-O2", "-DCORE_HAS_HOST_OS=1",
+                 "-c", shimSrc, "-o", shimObj])
+            guard res.exitCode == 0 else {
+                reportFailure(
+                    title: "Hosted Shim Compilation Failed",
+                    target: .macosHost,
+                    unit: shimSrc,
+                    category: "Hosted C Compilation Failure",
+                    details: ["Compiler exited with code \(res.exitCode)"],
+                    suggestions: ["Verify core_host_shim.c compiles for the macOS host."],
+                    rawOutput: res.output
+                )
+            }
+            touch(path: shimObj)
+        }
+
+        // 2. Embedded Core + smoke entry point for the host triple.
+        let smokeSwiftObj = "\(smokeDir)/CoreSmoke.o"
+        let smokeBin = "\(smokeDir)/smoke"
+        let smokeTriple = Target.macosHost.swiftTriple(hostArch: hostArch)
+        if needsRebuild(output: smokeSwiftObj, inputs: swiftSources + [smokeMain], dependencyMTime: newestHeaderMTime)
+            || needsRebuild(output: smokeBin, inputs: [smokeSwiftObj] + hostObjs, dependencyMTime: newestHeaderMTime)
+        {
+            var smokeArgs = [
+                "-enable-experimental-feature", "Embedded",
+                "-enable-experimental-feature", "Lifetimes",
+                "-enable-experimental-feature", "NonescapableTypes",
+                "-target", smokeTriple,
+                "-sdk", sdk,
+            ]
+            for define in Target.macosHost.swiftDefines { smokeArgs += ["-D", define] }
+            smokeArgs += [
+                "-wmo", "-Osize", "-parse-as-library",
+                "-module-name", "Core",
+                "-package-name", "Core",
+                "-cxx-interoperability-mode=default",
+                "-Xcc", "-std=c++2b",
+                "-Xcc", "-fmodule-map-file=\(modulemap)",
+                "-I\(cxxIncludeDir)",
+                "-o", smokeSwiftObj, "-c",
+            ] + swiftSources + [smokeMain]
+            let swiftRes = runCommand(tool.swiftc, smokeArgs)
+            guard swiftRes.exitCode == 0 else {
+                reportFailure(
+                    title: "Hosted Embedded Smoke Compilation Failed",
+                    target: .macosHost,
+                    targetDetail: "-target \(smokeTriple) -D CORE_HAS_HOST_OS",
+                    unit: "Sources/Core + \(smokeMain)",
+                    category: "Embedded Swift Compilation Failure",
+                    details: ["Compiler exited with code \(swiftRes.exitCode)"],
+                    suggestions: ["See the macosHost matrix entry; this must stay green."],
+                    rawOutput: swiftRes.output
+                )
+            }
+            touch(path: smokeSwiftObj)
+
+            // 3. Link against hosted CoreCxx and run natively.
+            let linkRes = runCommand("/usr/bin/xcrun", ["clang++", smokeSwiftObj] + hostObjs + ["-o", smokeBin])
+            guard linkRes.exitCode == 0 else {
+                reportFailure(
+                    title: "Hosted Embedded Smoke Link Failed",
+                    target: .macosHost,
+                    unit: smokeBin,
+                    category: "Hosted Link Failure",
+                    details: ["Linker exited with code \(linkRes.exitCode)"],
+                    suggestions: [
+                        "A new undefined symbol here means hosted-embedded needs another C shim entry.",
+                        "Check whether the symbol is a variadic function or a macro.",
+                    ],
+                    rawOutput: linkRes.output
+                )
+            }
+            touch(path: smokeBin)
+        }
+
+        let runRes = runCommand(smokeBin, [])
+        guard runRes.exitCode == 0, runRes.output.contains("SMOKE RESULT: PASS") else {
+            reportFailure(
+                title: "Hosted Embedded IO Smoke Failed",
+                target: .macosHost,
+                unit: smokeBin,
+                category: "Hosted IO Runtime Failure",
+                details: [
+                    "Exit code \(runRes.exitCode); expected 0 with SMOKE RESULT: PASS.",
+                    "Compile-to-object proves the guards agree; only this step proves IO works.",
+                ],
+                suggestions: [
+                    "Inspect the SMOKE FAIL lines to see which IO path broke.",
+                    "Verify the core_host_shim bridge returns real errno/open results.",
+                ],
+                rawOutput: runRes.output
+            )
+        }
+        print("  ✓ IO smoke [macosHost] link+run passed (\(smokeBin))")
+        for line in runRes.output.components(separatedBy: .newlines) where line.hasPrefix("SMOKE PASS") {
+            print("    \(line)")
+        }
+    }
+
+    // QEMU board smoke: link Core into bare-metal firmware per board pack,
+    // boot the real machine model, and require FIRMWARE RESULT: PASS.
+    // Board packs: Firmware/qemu/<name>/ + Firmware/qemu/shared/.
+    // Seal owns the verbose link/run steps; this section wires the matrix.
+    let sealBin = "Scripts/Seal"
+    let sealSrc = "Scripts/Seal.swift"
+    let sealUpToDate =
+        fileManager.fileExists(atPath: sealBin)
+        && !needsRebuild(output: sealBin, inputs: [sealSrc], dependencyMTime: newestHeaderMTime)
+    if !sealUpToDate {
+        print("  ⚙ Building Seal...")
+        let sealBuild = runCommand(
+            which("swiftc"), ["-Ounchecked", sealSrc, "-o", sealBin])
+        guard sealBuild.exitCode == 0 else {
+            reportFailure(
+                title: "Seal Tool Build Failed",
+                unit: sealSrc,
+                category: "Harness Build Failure",
+                details: ["Seal is required for the QEMU stage; fix its compile errors first."],
+                suggestions: ["Run swiftc -Ounchecked Scripts/Seal.swift manually for diagnostics."],
+                rawOutput: sealBuild.output
+            )
+        }
+        touch(path: sealBin)
+    }
+
+    let qemuFirmware = "Firmware/qemu/shared/firmware.swift"
+    let qemuSupport = "Firmware/qemu/shared/support.c"
+    for board in qemuBoards {
+        let boardDir = "Firmware/qemu/\(board.name)"
+        let bootSrc = "\(boardDir)/boot.S"
+        let scriptSrc = "\(boardDir)/link.ld"
+        let buildDir = "\(cacheBaseDir)/qemu/\(board.name)"
+        try? fileManager.createDirectory(atPath: buildDir, withIntermediateDirectories: true)
+        let bootObj = "\(buildDir)/boot.o"
+        let supportObj = "\(buildDir)/support.o"
+        let fwObj = "\(buildDir)/firmware.o"
+        let fwElf = "\(buildDir)/fw.elf"
+        let coreObj = "\(swiftCacheDir)/\(board.matrixTarget.rawValue)/Core.o"
+        let coreArchive = "\(cxxCacheDir)/\(board.matrixTarget.rawValue)/libCoreCxx.a"
+        let triple = board.matrixTarget.swiftTriple(hostArch: hostArch)
+
+        func sealArgs() -> [String] {
+            var a = ["--target=\(triple)"]
+            for f in board.clangFlags {
+                if f.hasPrefix("-mcpu=") { a.append("--mcpu=\(f.dropFirst(6))") } else if f.hasPrefix("-march=") {
+                    a.append("--march=\(f.dropFirst(7))")
+                } else if f.hasPrefix("-mabi=") { a.append("--mabi=\(f.dropFirst(6))") } else if f.hasPrefix("-mfloat-abi=") {
+                    a.append("--float-abi=\(f.dropFirst(12))")
+                } else if f == "-mthumb" { a.append("--thumb") } else if f == "-fshort-enums" {
+                    a.append(contentsOf: ["--extra", "-fshort-enums"])
+                }
+            }
+            return a
+        }
+
+        func sealRun(_ verbArgs: [String], unit: String, what: String) {
+            let res = runCommand(sealBin, verbArgs)
+            guard res.exitCode == 0 else {
+                reportFailure(
+                    title: "QEMU Board \(what) Failed [\(board.name)]",
+                    target: board.matrixTarget,
+                    unit: unit,
+                    category: "QEMU Board Failure",
+                    details: ["Seal \(verbArgs.first ?? "") exited with code \(res.exitCode)"],
+                    suggestions: [
+                        "See Firmware/qemu/README.md for the board's memory map and UART.",
+                        "Run the printed Seal command manually for full diagnostics.",
+                        "Seal link failures print UNDEF/REF rows naming the missing symbol.",
+                    ],
+                    rawOutput: res.output
+                )
+            }
+        }
+
+        // 1-2. Startup assembly + shared board support.
+        sealRun(
+            ["cc"] + sealArgs() + ["-D", board.uartDefines, "-o", bootObj, bootSrc],
+            unit: bootSrc, what: "startup compile")
+        sealRun(
+            ["cc"] + sealArgs() + ["-D", board.uartDefines, "-o", supportObj, qemuSupport],
+            unit: qemuSupport, what: "support compile")
+
+        // 3. Board firmware (Embedded + Extern for @_extern/@_cdecl).
+        var fwArgs = [
+            "-enable-experimental-feature", "Embedded",
+            "-enable-experimental-feature", "Lifetimes",
+            "-enable-experimental-feature", "NonescapableTypes",
+            "-enable-experimental-feature", "Extern",
+            "-target", triple,
+        ]
+        for f in board.swiftXccFlags { fwArgs += ["-Xcc", f] }
+        fwArgs += ["-wmo", "-Osize", "-D", "Embedded", "-D", "CORE_FREESTANDING"]
+        if board.matrixTarget.needsSDK, let sdk = macSDK { fwArgs += ["-sdk", sdk] }
+        fwArgs += [
+            "-parse-as-library", "-module-name", "Firmware", "-package-name", "Firmware",
+            "-cxx-interoperability-mode=default",
+            "-Xcc", "-fmodule-map-file=\(modulemap)",
+            "-I\(cxxIncludeDir)",
+            "-I\(swiftCacheDir)/\(board.matrixTarget.rawValue)",
+            "-o", fwObj, "-c", qemuFirmware,
+            "-Xcc", "-std=c++2b", "-Xcc", "-ffreestanding", "-Xcc", "-DCORE_FREESTANDING=1",
+            "-Xcc", "-fno-exceptions", "-Xcc", "-fno-rtti", "-Xcc", "-nostdinc++",
+        ]
+        let fwInputs = [qemuFirmware, coreObj, coreArchive]
+        if needsRebuild(output: fwObj, inputs: fwInputs, dependencyMTime: newestHeaderMTime) {
+            let fwRes = runCommand(tool.swiftc, fwArgs)
+            guard fwRes.exitCode == 0 else {
+                reportFailure(
+                    title: "QEMU Firmware Compile Failed [\(board.name)]",
+                    target: board.matrixTarget,
+                    targetDetail: "-target \(triple)",
+                    unit: qemuFirmware,
+                    category: "Embedded Swift Compilation Failure",
+                    details: ["Compiler exited with code \(fwRes.exitCode)"],
+                    suggestions: ["Firmware must stay closure-free (no heap boxes) and IO-free."],
+                    rawOutput: fwRes.output
+                )
+            }
+            touch(path: fwObj)
+        }
+
+        // 4. Link (Seal compacts lld's undefined-symbol diagnostics).
+        sealRun(
+            ["link"] + sealArgs() + ["-T", scriptSrc, "--gc-sections", "-o", fwElf,
+                                  bootObj, fwObj, supportObj, coreObj, coreArchive],
+            unit: fwElf, what: "link")
+
+        // 5. Boot and require the verdict (always runs: this is the gate).
+        var qemuArgs = [
+            "qemu", "--kernel=\(fwElf)", "--machine=\(board.machine)",
+            "--expect=FIRMWARE RESULT: PASS", "--timeout=20",
+        ]
+        if !board.qemuExtra.isEmpty { qemuArgs += ["--extra", board.qemuExtra.joined(separator: " ")] }
+        let qemuRes = runCommand(sealBin, qemuArgs)
+        guard qemuRes.exitCode == 0 else {
+            reportFailure(
+                title: "QEMU Board Boot Failed [\(board.name)]",
+                target: board.matrixTarget,
+                unit: fwElf,
+                category: "QEMU Runtime Failure",
+                details: ["No FIRMWARE RESULT: PASS on the serial console."],
+                suggestions: [
+                    "Inspect the UART lines above for T1/T2/T3 FAIL markers.",
+                    "A hang before any output implicates startup (stack/init_array/UART base).",
+                ],
+                rawOutput: qemuRes.output
+            )
+        }
+        print("  ✓ QEMU [\(board.name)/\(board.machine)] link+boot+run passed")
+        for line in qemuRes.output.components(separatedBy: .newlines) where line.hasPrefix("UART  T") {
+            print("    \(line)")
+        }
+    }
 }
 
 if swiftEmbeddedChecksEnabled {
-    print("✓ Freestanding C++ and Embedded Swift checks passed.")
+    print("✓ Freestanding C++, Embedded Swift, hosted-IO smoke, and QEMU board checks passed.")
 } else {
     print("C++ freestanding checks passed.")
 }
