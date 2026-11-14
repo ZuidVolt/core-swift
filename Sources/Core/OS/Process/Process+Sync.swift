@@ -24,7 +24,9 @@
             stderr: consuming Redirection = .pipe,
             maxOutputBytes: Int = 128 * 1_024,
             allocator: Allocator = .default,
-            backend: IO.Backend = FS.File.backend
+            backend: IO.Backend = FS.File.backend,
+            deadline: Instant? = nil,
+            isCancelled: () -> Bool = { false }
         ) throws(IO.Error) -> SyncExecutionResult {
             // Piped stdin on a host backend is never written nor closed
             // during a sync drain, so a child reading stdin would block
@@ -46,24 +48,31 @@
                 backend: backend,
                 maxOutputBytes: maxOutputBytes,
                 allocator: allocator,
-                teardownSequence: configuration.platformOptions.teardownSequence
+                teardownSequence: configuration.platformOptions.teardownSequence,
+                deadline: deadline,
+                isCancelled: isCancelled
             )
         }
 
         /// Drains a spawned child to completion: piped stdout, piped stderr, wait,
         /// result construction. Shared tail of every `runSync` overload.
+        /// Checks `isCancelled` and `deadline` every pass; on abort the child
+        /// is torn down (kill-guaranteed) and reaped before rethrowing.
         static func runSyncDraining(
             _ child: inout ChildProcess,
             backend: IO.Backend,
             maxOutputBytes: Int,
             allocator: Allocator,
-            teardownSequence: [TeardownStep] = []
+            teardownSequence: [TeardownStep] = [],
+            deadline: Instant? = nil,
+            isCancelled: () -> Bool = { false }
         ) throws(IO.Error) -> SyncExecutionResult {
             let outBytes: [UInt8]
             let errBytes: [UInt8]
             do {
                 (outBytes, errBytes) = try Self.drainChildSync(
-                    &child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
+                    &child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator,
+                    deadline: deadline, isCancelled: isCancelled)
             } catch {
                 // Never leave a child behind an error: an empty sequence
                 // would leave teardownSync a no-op and wait() blocked on a
@@ -86,16 +95,20 @@
 
         /// Drains a spawned child into caller-provided stack buffers, then waits.
         /// Truncates silently at capacity (mirrors `maxOutputBytes`). Zero heap allocation.
+        /// Same per-pass cancel/deadline contract as `runSyncDraining`.
         static func runSyncDrainingBounded<let OutCap: Int, let ErrCap: Int>(
             _ child: inout ChildProcess,
             stdoutBuffer: inout InlineByteBuffer<OutCap>,
             stderrBuffer: inout InlineByteBuffer<ErrCap>,
             backend: IO.Backend,
-            teardownSequence: [TeardownStep] = []
+            teardownSequence: [TeardownStep] = [],
+            deadline: Instant? = nil,
+            isCancelled: () -> Bool = { false }
         ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
             do {
                 try Self.drainChildSyncBounded(
-                    &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+                    &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend,
+                    deadline: deadline, isCancelled: isCancelled)
             } catch {
                 // Same unwind guarantee as runSyncDraining: kill, reap, rethrow.
                 child.teardownSync(using: teardownSequence.isEmpty ? [.kill] : teardownSequence)
@@ -179,7 +192,9 @@
             _ child: inout ChildProcess,
             stdoutBuffer: inout InlineByteBuffer<OutCap>,
             stderrBuffer: inout InlineByteBuffer<ErrCap>,
-            backend: IO.Backend
+            backend: IO.Backend,
+            deadline: Instant?,
+            isCancelled: () -> Bool
         ) throws(IO.Error) {
             let outFd = child.takeStdout()?.release()
             let errFd = child.takeStderr()?.release()
@@ -193,6 +208,8 @@
             var outDone = outFd == nil
             var errDone = errFd == nil
             while !outDone || !errDone {
+                if isCancelled() { throw IO.Error.interrupted }
+                if let deadline, Instant.now() >= deadline { throw IO.Error.timedOut }
                 var progressed = false
                 if let outFd, !outDone {
                     var stepErr: IO.Error?
@@ -262,7 +279,9 @@
             _ child: inout ChildProcess,
             backend: IO.Backend,
             maxOutputBytes: Int,
-            allocator: Allocator
+            allocator: Allocator,
+            deadline: Instant?,
+            isCancelled: () -> Bool
         ) throws(IO.Error) -> ([UInt8], [UInt8]) {
             let outFd = child.takeStdout()?.release()
             let errFd = child.takeStderr()?.release()
@@ -278,6 +297,8 @@
             var outDone = outFd == nil
             var errDone = errFd == nil
             while !outDone || !errDone {
+                if isCancelled() { throw IO.Error.interrupted }
+                if let deadline, Instant.now() >= deadline { throw IO.Error.timedOut }
                 var progressed = false
                 if let outFd, !outDone {
                     var stepErr: IO.Error?
@@ -345,7 +366,9 @@
         }
 
         /// Drains piped stdout and stderr concurrently, delivering complete
-        /// lines to the callbacks instead of staging bytes. Same interleave
+        /// lines to the callbacks instead of staging bytes. Checks `deadline`
+        /// alongside `isCancelled` every pass (`.timedOut` / `.interrupted`).
+        /// Same interleave
         /// loop as `drainChildSync` (shared `DrainStep` primitive): draining
         /// stdout first would deadlock when the child fills stderr past the
         /// pipe buffer while stdout stays open-but-silent (the ffmpeg shape).
@@ -356,6 +379,7 @@
             _ child: inout ChildProcess,
             backend: IO.Backend,
             maxLineLength: Int,
+            deadline: Instant?,
             isCancelled: () -> Bool,
             onOutputLine: (String) -> Void,
             onErrorLine: (String) -> Void
@@ -375,6 +399,7 @@
             var errDone = errFd == nil
             while !outDone || !errDone {
                 if isCancelled() { throw IO.Error.interrupted }
+                if let deadline, Instant.now() >= deadline { throw IO.Error.timedOut }
                 var progressed = false
                 if let outFd, !outDone {
                     var stepErr: IO.Error?
@@ -458,6 +483,7 @@
             backend: IO.Backend,
             maxLineLength: Int,
             teardownSequence: [TeardownStep] = [],
+            deadline: Instant? = nil,
             isCancelled: () -> Bool,
             onOutputLine: (String) -> Void,
             onErrorLine: (String) -> Void
@@ -465,7 +491,8 @@
             do {
                 try Self.drainChildSyncStreaming(
                     &child, backend: backend, maxLineLength: maxLineLength,
-                    isCancelled: isCancelled, onOutputLine: onOutputLine, onErrorLine: onErrorLine)
+                    deadline: deadline, isCancelled: isCancelled,
+                    onOutputLine: onOutputLine, onErrorLine: onErrorLine)
             } catch {
                 // Prompt unwind: an empty sequence would leave teardownSync
                 // a no-op and wait() blocked on a live child, so guarantee
@@ -505,6 +532,7 @@
             maxLineLength: Int = 65_536,
             allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend,
+            deadline: Instant? = nil,
             isCancelled: () -> Bool = { false },
             onOutputLine: (String) -> Void,
             onErrorLine: (String) -> Void
@@ -531,6 +559,7 @@
                 backend: backend,
                 maxLineLength: maxLineLength,
                 teardownSequence: configuration.platformOptions.teardownSequence,
+                deadline: deadline,
                 isCancelled: isCancelled,
                 onOutputLine: onOutputLine,
                 onErrorLine: onErrorLine
@@ -771,7 +800,9 @@
             stderr: consuming Redirection = .pipe,
             maxOutputBytes: Int = 128 * 1_024,
             allocator: Allocator = .default,
-            backend: IO.Backend = FS.File.backend
+            backend: IO.Backend = FS.File.backend,
+            deadline: Instant? = nil,
+            isCancelled: () -> Bool = { false }
         ) throws(IO.Error) -> SyncExecutionResult {
             let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             var child = try Self.spawn(
@@ -794,7 +825,9 @@
                 backend: backend,
                 maxOutputBytes: maxOutputBytes,
                 allocator: allocator,
-                teardownSequence: platformOptions.teardownSequence
+                teardownSequence: platformOptions.teardownSequence,
+                deadline: deadline,
+                isCancelled: isCancelled
             )
         }
 
@@ -810,7 +843,9 @@
             stdoutBuffer: inout InlineByteBuffer<OutCap>,
             stderrBuffer: inout InlineByteBuffer<ErrCap>,
             allocator: Allocator = .default,
-            backend: IO.Backend = FS.File.backend
+            backend: IO.Backend = FS.File.backend,
+            deadline: Instant? = nil,
+            isCancelled: () -> Bool = { false }
         ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
             let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             var child = try Self.spawn(
@@ -827,7 +862,9 @@
                 stdoutBuffer: &stdoutBuffer,
                 stderrBuffer: &stderrBuffer,
                 backend: backend,
-                teardownSequence: configuration.platformOptions.teardownSequence
+                teardownSequence: configuration.platformOptions.teardownSequence,
+                deadline: deadline,
+                isCancelled: isCancelled
             )
         }
 
@@ -884,7 +921,9 @@
             stdoutBuffer: inout InlineByteBuffer<OutCap>,
             stderrBuffer: inout InlineByteBuffer<ErrCap>,
             allocator: Allocator = .default,
-            backend: IO.Backend = FS.File.backend
+            backend: IO.Backend = FS.File.backend,
+            deadline: Instant? = nil,
+            isCancelled: () -> Bool = { false }
         ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
             let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             var child = try Self.spawn(
@@ -907,7 +946,9 @@
                 stdoutBuffer: &stdoutBuffer,
                 stderrBuffer: &stderrBuffer,
                 backend: backend,
-                teardownSequence: platformOptions.teardownSequence
+                teardownSequence: platformOptions.teardownSequence,
+                deadline: deadline,
+                isCancelled: isCancelled
             )
         }
 

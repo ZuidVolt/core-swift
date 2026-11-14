@@ -648,6 +648,149 @@ extension SubprocessDrainPropertyTests {
             #expect(lines == ["staged input bytes"], "got \(lines) on \(platform)")
         }
     }
+
+    @Test("runSync past deadline throws timedOut and reaps")
+    func syncDeadlineFires() throws {
+        // Past deadline: no sleeps needed, fully deterministic. The unwind
+        // kills (held + trapped TERM needs SIGKILL) and reaps.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            do {
+                _ = try Subprocess.runSync(
+                    Configuration(executable: .at("/bin/sleeper")),
+                    backend: vio.makeBackend(),
+                    deadline: Instant.now() - .seconds(1)
+                )
+                Issue.record("past deadline must throw on \(platform)")
+            } catch {
+                #expect(error == .timedOut, "expected timedOut on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "timed-out child must be reaped on \(platform)")
+        }
+    }
+
+    @Test("runSync bounded past deadline throws timedOut and reaps")
+    func syncBoundedDeadlineFires() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            var out = InlineByteBuffer<64>()
+            var err = InlineByteBuffer<64>()
+            do {
+                _ = try Subprocess.runSync(
+                    Configuration(executable: .at("/bin/sleeper")),
+                    stdoutBuffer: &out,
+                    stderrBuffer: &err,
+                    backend: vio.makeBackend(),
+                    deadline: Instant.now() - .seconds(1)
+                )
+                Issue.record("past deadline must throw on \(platform)")
+            } catch {
+                #expect(error == .timedOut, "expected timedOut on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "timed-out child must be reaped on \(platform)")
+        }
+    }
+
+    @Test("runSync isCancelled aborts promptly and reaps")
+    func syncCancelAborts() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            do {
+                _ = try Subprocess.runSync(
+                    Configuration(executable: .at("/bin/sleeper")),
+                    backend: vio.makeBackend(),
+                    isCancelled: { true }
+                )
+                Issue.record("cancelled run must throw on \(platform)")
+            } catch {
+                #expect(error == .interrupted, "expected interrupted on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "cancelled child must be reaped on \(platform)")
+        }
+    }
+
+    @Test("runSyncStreaming past deadline throws timedOut and reaps")
+    func streamingDeadlineFires() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            do {
+                _ = try Subprocess.runSyncStreaming(
+                    Configuration(executable: .at("/bin/sleeper")),
+                    backend: vio.makeBackend(),
+                    deadline: Instant.now() - .seconds(1),
+                    onOutputLine: { _ in },
+                    onErrorLine: { _ in }
+                )
+                Issue.record("past deadline must throw on \(platform)")
+            } catch {
+                #expect(error == .timedOut, "expected timedOut on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "timed-out stream must be reaped on \(platform)")
+        }
+    }
+
+    @Test("Future deadline does not disturb a normal run")
+    func futureDeadlinePassesThrough() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            let result = try Subprocess.runSync(
+                Configuration(executable: .at("/bin/echo"), arguments: ["ok"]),
+                backend: vio.makeBackend(),
+                deadline: Instant.now() + .seconds(60)
+            )
+            #expect(result.status == .exited(0))
+            #expect(result.utf8Output == "ok\n")
+        }
+    }
+
+    @Test("Expired deadline throws before any drain on an exited child")
+    func expiredDeadlineFiresImmediately() throws {
+        // Hang-free twin of syncDeadlineFires: the child is already dead,
+        // so even without the check nothing could block. Pins the check
+        // itself (first pass, before any read), not just the unwind.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            do {
+                _ = try Subprocess.runSync(
+                    Configuration(executable: .at("/bin/echo"), arguments: ["x"]),
+                    backend: vio.makeBackend(),
+                    deadline: Instant.now() - .seconds(1)
+                )
+                Issue.record("expired deadline must throw on \(platform)")
+            } catch {
+                #expect(error == .timedOut, "expected timedOut on \(platform), got \(error)")
+            }
+        }
+    }
+
+    @Test("Cancelled flag throws before any drain on an exited child")
+    func cancelledFlagFiresImmediately() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            do {
+                _ = try Subprocess.runSync(
+                    Configuration(executable: .at("/bin/echo"), arguments: ["x"]),
+                    backend: vio.makeBackend(),
+                    isCancelled: { true }
+                )
+                Issue.record("cancelled run must throw on \(platform)")
+            } catch {
+                #expect(error == .interrupted, "expected interrupted on \(platform), got \(error)")
+            }
+        }
+    }
 }
 /// Byte-exact model for SyncLineSplitter: LF splits, one trailing CR
 /// stripped, trailing partial (or nothing) as the tail.

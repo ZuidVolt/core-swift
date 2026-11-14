@@ -154,4 +154,22 @@ struct SyncDrainTests {
             #expect(error == .invalidArgument)
         }
     }
+
+    @Test("runSync deadline prompts on a live host child", .timeLimit(.minutes(1)))
+    func syncDeadlineHostPrompt() throws {
+        // Wall-clock twin of the VirtualIO deadline tests: a 1s deadline on
+        // a 30s sleep must unwind promptly (kill + reap + throw), not wait
+        // out the child.
+        let start = Instant.now()
+        do {
+            _ = try Subprocess.runSync(
+                Configuration(executable: .at("/bin/sleep"), arguments: ["30"]),
+                deadline: Instant.now() + .seconds(1)
+            )
+            Issue.record("deadline must throw")
+        } catch {
+            #expect(error == .timedOut, "got \(error)")
+        }
+        #expect(Instant.now().durationSince(start) < .seconds(15), "deadline unwind wedged")
+    }
 }
