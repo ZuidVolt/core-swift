@@ -212,8 +212,7 @@
                             continue
                         }
                         if err == .wouldBlock {
-                            let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
-                            try await driver.waitForRead(fd: rawFd)
+                            try await IO.Reactor.Driver.waitForRead(fd: rawFd, backend: backend)
                             continue
                         }
                         throw err

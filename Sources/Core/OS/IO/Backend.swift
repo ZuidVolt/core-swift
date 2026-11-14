@@ -648,6 +648,14 @@ extension IO {
             let code = getErrno()
             return IO.Error.fromErrno(code, platform: platform)
         }
+
+        /// Whether this backend's descriptors are real host fds that the
+        /// shared host reactor can wait on. Virtual and mock backends carry
+        /// an `owner` and need poll-sleep instead: the host reactor cannot
+        /// see virtual fds (registration may fail fast or, worse, collide
+        /// with an unrelated host fd and hang).
+        @inlinable
+        internal var usesHostReactor: Bool { owner == nil }
     }
 }
 

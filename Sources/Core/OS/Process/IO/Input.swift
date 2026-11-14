@@ -226,9 +226,8 @@
                     if let err = attemptErr {
                         if err == .interrupted { continue }
                         if err == .wouldBlock {
-                            let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
                             do {
-                                try await driver.waitForWrite(fd: rawFd)
+                                try await IO.Reactor.Driver.waitForWrite(fd: rawFd, backend: backend)
                                 continue
                             } catch {
                                 throw SubprocessError(

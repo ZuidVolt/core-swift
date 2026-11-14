@@ -461,6 +461,38 @@
                 try await context.waitForWrite(fd: fd)
             }
 
+            /// Waits for `fd` to become readable, using the host reactor for
+            /// host backends and a poll-sleep for virtual/mock backends (see
+            /// `Backend.usesHostReactor`). The sleep path keeps VirtualIO and
+            /// MockBackend hermetic: no host reactor thread, no fd-table
+            /// collisions, deterministic 10ms wakeups.
+            public static func waitForRead(fd: Int32, backend: IO.Backend) async throws(IO.Error) {
+                if backend.usesHostReactor {
+                    let driver = current ?? shared
+                    try await driver.waitForRead(fd: fd)
+                } else {
+                    do {
+                        try await Clock.sleep(for: .milliseconds(10))
+                    } catch {
+                        throw IO.Error.interrupted
+                    }
+                }
+            }
+
+            /// Backend-aware counterpart to `waitForWrite(fd:)`.
+            public static func waitForWrite(fd: Int32, backend: IO.Backend) async throws(IO.Error) {
+                if backend.usesHostReactor {
+                    let driver = current ?? shared
+                    try await driver.waitForWrite(fd: fd)
+                } else {
+                    do {
+                        try await Clock.sleep(for: .milliseconds(10))
+                    } catch {
+                        throw IO.Error.interrupted
+                    }
+                }
+            }
+
             /// Races a read-wakeup for `fd` against an absolute monotonic deadline.
             ///
             /// Returns on wakeup (the caller re-reads); past deadlines throw

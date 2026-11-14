@@ -72,11 +72,14 @@ import CoreCxx
                 if n < 0, let err = readErr {
                     if err == .interrupted { continue }
                     if err == .wouldBlock {
-                        let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
-                        try await driver.waitForRead(fd: rawFd)
+                        try await IO.Reactor.Driver.waitForRead(fd: rawFd, backend: backend)
                         continue
                     }
-                    break
+                    throw SubprocessError(
+                        code: .failedToReadFromSubprocess,
+                        underlyingError: err,
+                        reason: "Subprocess output read failed"
+                    )
                 }
             }
             if collected.count > self.maxSize {

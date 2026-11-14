@@ -337,6 +337,10 @@ import CoreCxx
             // closure writes); auto-finishing in the feeder would race it.
             let bodyOwnsStdin = input is CustomWriteInput
             // 1. Determine standard redirections
+            // (The `...IsPipe` flags mirror the .pipe arms below: only
+            // spawn-created pipes get flipped non-blocking later. Never
+            // mutate caller-owned .file descriptors.)
+            let stdinIsPipe = !(input is NoInput) && !(input is FileDescriptorInput)
             var stdinRedir: Redirection = .inherit
             if input is NoInput {
                 stdinRedir = .null
@@ -348,6 +352,7 @@ import CoreCxx
             }
 
             var stdoutRedir: Redirection = .inherit
+            let stdoutIsPipe = !(output is DiscardedOutput) && !(output is FileDescriptorOutput)
             if output is DiscardedOutput {
                 stdoutRedir = .null
             } else if let fdOutput = output as? FileDescriptorOutput {
@@ -358,6 +363,8 @@ import CoreCxx
             }
 
             var stderrRedir: Redirection = .inherit
+            let stderrIsPipe =
+                !(error is DiscardedOutput) && !(error is CombinedErrorOutput) && !(error is FileDescriptorOutput)
             if error is DiscardedOutput {
                 stderrRedir = .null
             } else if error is CombinedErrorOutput {
@@ -382,11 +389,31 @@ import CoreCxx
             // 3. Prepare handles
             var stdinWriter: StandardInputWriter?
             if let stdinPipe = child.takeStdin() {
-                stdinWriter = StandardInputWriter(rawFd: stdinPipe.release(), backend: backend)
+                let rawFd = stdinPipe.release()
+                // Non-blocking parent ends only: children keep blocking fds.
+                // Gated on spawn-created pipes so caller-owned .file
+                // descriptors are never mutated. Failing fast (rather than
+                // silently blocking) keeps the async capture contract — and
+                // its cancellation — intact.
+                if stdinIsPipe, backend.setNonBlocking(rawFd, 1) != 0 {
+                    _ = backend.close(rawFd)
+                    throw backend.lastError()
+                }
+                stdinWriter = StandardInputWriter(rawFd: rawFd, backend: backend)
             }
 
             var stdoutFd: Int32? = child.takeStdout()?.release()
+            if let fd = stdoutFd, stdoutIsPipe, backend.setNonBlocking(fd, 1) != 0 {
+                _ = backend.close(fd)
+                stdoutFd = nil
+                throw backend.lastError()
+            }
             var stderrFd: Int32? = child.takeStderr()?.release()
+            if let fd = stderrFd, stderrIsPipe, backend.setNonBlocking(fd, 1) != 0 {
+                _ = backend.close(fd)
+                stderrFd = nil
+                throw backend.lastError()
+            }
 
             let stdoutSeq: SubprocessOutputSequence?
             if let outFd = stdoutFd, output is SequenceOutput {

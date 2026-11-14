@@ -167,15 +167,18 @@ import Synchronization
                     if let err = attemptErr {
                         if err == .interrupted { continue }
                         if err == .wouldBlock {
-                            let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
                             do {
-                                try await driver.waitForRead(fd: state.rawFd)
+                                try await IO.Reactor.Driver.waitForRead(fd: state.rawFd, backend: state.backend)
                                 continue
                             } catch {
                                 isEOF = true
                                 return nil
                             }
                         }
+                        // A non-throwing iterator cannot surface I/O errors:
+                        // callers see a clean EOF instead (F23). Mid-stream
+                        // failures therefore truncate silently; prefer
+                        // `captureOutput` when error identity matters.
                         isEOF = true
                         return nil
                     }
