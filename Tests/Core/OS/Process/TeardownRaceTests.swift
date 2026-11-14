@@ -65,4 +65,52 @@ struct TeardownRaceTests {
         let elapsed = Instant.now() - start
         #expect(elapsed < .seconds(20), "run wedged (took \(elapsed))")
     }
+
+    @Test("Direct teardown reaps exactly once; wait honors the token", .timeLimit(.minutes(1)))
+    func teardownReapToken() async throws {
+        // F7 proper, per the shared reaped-state design: teardown returns
+        // the status it reaped, wait(reapedElsewhere:) honors it without a
+        // second waitpid, and a repeat teardown replays the same token
+        // instead of ECHILD-blowing-up.
+        let vio = VirtualIO()
+        let backend = vio.makeBackend()
+        var child = try Subprocess.spawn(
+            Configuration(executable: .at("/bin/echo"), arguments: ["x"]),
+            backend: backend
+        )
+        let pid = child.pid
+        #expect(vio.processes[pid] != nil)
+        let execution = Execution<NoInput, DiscardedOutput, DiscardedOutput>(
+            processIdentifier: pid,
+            backend: backend,
+            inputWriter: nil,
+            outputStream: nil,
+            errorStream: nil
+        )
+        let token = await execution.teardown(using: [TeardownStep.kill])
+        #expect(token == .exited(0))
+        #expect(vio.processes[pid] == nil)
+        let status = try child.wait(reapedElsewhere: token)
+        #expect(status == token)
+        let again = await execution.teardown(using: [TeardownStep.kill])
+        #expect(again == token)
+
+        // Already-reaped children report nil instead of throwing: nothing
+        // left to reap, and the caller must not waitpid again.
+        var child2 = try Subprocess.spawn(
+            Configuration(executable: .at("/bin/echo"), arguments: ["y"]),
+            backend: backend
+        )
+        let pid2 = child2.pid
+        _ = try child2.wait()
+        let execution2 = Execution<NoInput, DiscardedOutput, DiscardedOutput>(
+            processIdentifier: pid2,
+            backend: backend,
+            inputWriter: nil,
+            outputStream: nil,
+            errorStream: nil
+        )
+        let nothing = await execution2.teardown(using: [TeardownStep.kill])
+        #expect(nothing == nil)
+    }
 }

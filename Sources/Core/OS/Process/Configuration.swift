@@ -53,6 +53,20 @@
 
     public typealias ExitStatus = TerminationStatus
 
+    extension TerminationStatus {
+        /// Decodes a raw `waitpid` status word (WIFEXITED / WIFSIGNALED).
+        /// Single shared decoder for `ChildProcess.wait()` and
+        /// `Execution.teardown()` so the two reaping sites cannot drift.
+        @inlinable
+        internal init(rawWaitStatus: Int32) {
+            if (rawWaitStatus & 0x7F) == 0 {
+                self = .exited((rawWaitStatus >> 8) & 0xFF)
+            } else {
+                self = .signaled(rawWaitStatus & 0x7F)
+            }
+        }
+    }
+
     extension TerminationStatus: CustomStringConvertible {
         public var description: String {
             switch self {

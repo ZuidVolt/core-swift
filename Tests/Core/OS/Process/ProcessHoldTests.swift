@@ -80,13 +80,16 @@ struct ProcessHoldTests {
             errorStream: nil
         )
         let start = ContinuousClock.now
-        await execution.teardown(using: [
+        let token = await execution.teardown(using: [
             TeardownStep.send(
                 signal: .terminate, toProcessGroup: false, allowedDurationToNextStep: .milliseconds(60))
         ])
         let elapsed = ContinuousClock.now - start
         #expect(elapsed >= .milliseconds(40))
-        let status = try child.wait()
+        // The implicit terminal SIGKILL reaps: teardown returns the status,
+        // wait honors the token instead of double-reaping into ECHILD.
+        #expect(token == .signaled(9))
+        let status = try child.wait(reapedElsewhere: token)
         #expect(status == .signaled(9))
     }
 

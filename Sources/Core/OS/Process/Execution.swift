@@ -3,6 +3,7 @@
 #if !Embedded
 
     import CoreCxx
+    import Synchronization
 
     // MARK: - ChildProcess (Low-Level & Embedded ~Copyable Process Handle)
 
@@ -120,7 +121,18 @@
         ///
         /// Transparent retry on `EINTR`, matching the read/write drain discipline:
         /// a signal arriving mid-wait must not surface as a spurious failure.
-        public mutating func wait() throws(IO.Error) -> TerminationStatus {
+        ///
+        /// - Parameter reapedElsewhere: a status already reaped by
+        ///   `Execution.teardown()` (its return value). Records and returns it
+        ///   without a second `waitpid`, so teardown-then-wait never sees
+        ///   `ECHILD`. Already-reaped handles ignore the token and replay
+        ///   their recorded status.
+        public mutating func wait(reapedElsewhere: TerminationStatus? = nil) throws(IO.Error) -> TerminationStatus {
+            if let reapedElsewhere, !hasBeenReaped {
+                hasBeenReaped = true
+                reapedStatus = reapedElsewhere
+                return reapedElsewhere
+            }
             if hasBeenReaped {
                 return reapedStatus ?? .exited(0)
             }
@@ -136,15 +148,7 @@
             }
             hasBeenReaped = true
 
-            // WIFEXITED: (status & 0x7f) == 0
-            let status: TerminationStatus
-            if (rawStatus & 0x7F) == 0 {
-                let code = (rawStatus >> 8) & 0xFF
-                status = .exited(code)
-            } else {
-                // WIFSIGNALED: ((status & 0x7f) + 1) >> 1 > 0
-                status = .signaled(rawStatus & 0x7F)
-            }
+            let status = TerminationStatus(rawWaitStatus: rawStatus)
             reapedStatus = status
             return status
         }
@@ -253,6 +257,11 @@
             private let inputWriter: StandardInputWriter?
             private let outputStream: SubprocessOutputSequence?
             private let errorStream: SubprocessOutputSequence?
+            /// Shared reaped-state: every copy of this Execution (including
+            /// the one passed to `run()`'s body) records a teardown reap
+            /// here, so `run()`'s own teardown-then-`wait()` never double-reaps
+            /// into `ECHILD` no matter which call won the race.
+            private let reapedBox: ReapedBox
 
             public init(
                 processIdentifier: Int32,
@@ -266,6 +275,14 @@
                 self.inputWriter = inputWriter
                 self.outputStream = outputStream
                 self.errorStream = errorStream
+                self.reapedBox = ReapedBox()
+            }
+
+            /// The status reaped by any teardown on this Execution, if any.
+            /// `run()` passes this to `wait()`; direct callers use the
+            /// teardown return value instead.
+            internal var reapedStatus: TerminationStatus? {
+                reapedBox.status
             }
 
             /// Sends a signal to the running subprocess.
@@ -327,6 +344,19 @@
             case teardownFinished
         }
 
+        /// Reference-shared reaped-state for one `Execution` and all its
+        /// copies. Only successful reaps are stored; a concurrent loser
+        /// falls back to the winner's status.
+        private final class ReapedBox: Sendable {
+            private let mutex = Mutex<TerminationStatus?>(nil)
+            var status: TerminationStatus? {
+                mutex.withLock { $0 }
+            }
+            func record(_ status: TerminationStatus) {
+                mutex.withLock { $0 = status }
+            }
+        }
+
         private enum TeardownStepCompletion: Sendable {
             case processHasExited
             case processStillAlive
@@ -338,7 +368,18 @@
             ///
             /// The teardown sequence always ends with a `.kill` signal.
             /// - Parameter sequence: The steps to perform.
-            public func teardown(using sequence: some Sequence<TeardownStep> & Sendable) async {
+            /// - Returns: the reaped termination status when the child was
+            ///   dead and this call reaped it; `nil` when the child is still
+            ///   running (reap it with `wait()`) or was already reaped
+            ///   (returned by an earlier teardown on this Execution — every
+            ///   copy shares one box, so concurrent teardowns agree).
+            ///   A discarded return that is followed by a bare `wait()`
+            ///   throws `ECHILD`: pass the token to
+            ///   `wait(reapedElsewhere:)` instead.
+            @discardableResult
+            public func teardown(using sequence: some Sequence<TeardownStep> & Sendable) async
+                -> TerminationStatus?
+            {
                 await withUncancelledTask {
                     await withTaskGroup(of: TeardownGroupResult.self) { group in
                         group.addTask {
@@ -361,6 +402,23 @@
                         }
                     }
                 }
+
+                // Single non-blocking reap: whoever reaps first wins and
+                // records; losers (ECHILD) and still-running children (0)
+                // fall back to the shared box, which is also how run()'s
+                // own teardown observes a body-initiated reap.
+                if let recorded = reapedBox.status {
+                    return recorded
+                }
+                var rawStatus: Int32 = 0
+                // WNOHANG: never blocks; pidfd is unused by every backend
+                // (core_waitpid ignores it; VirtualIO never references it).
+                if backend.processWaitPid(processIdentifier, -1, &rawStatus, 1) == processIdentifier {
+                    let status = TerminationStatus(rawWaitStatus: rawStatus)
+                    reapedBox.record(status)
+                    return status
+                }
+                return reapedBox.status
             }
 
             private func gracefulShutDown(

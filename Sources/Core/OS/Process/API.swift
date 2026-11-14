@@ -525,12 +525,16 @@ import CoreCxx
                 if bodyOwnsStdin {
                     try? stdinWriter?.finish()
                 }
-                _ = try? child.wait()
+                // Whatever tore the child down (body, cleanup, or a
+                // body-initiated teardown) recorded the reap in the
+                // Execution's shared box; honor it so teardown-then-wait
+                // never double-reaps into ECHILD.
+                _ = try? child.wait(reapedElsewhere: execution.reapedStatus)
                 throw error
             }
 
             // Wait for child to exit
-            let status = try child.wait()
+            let status = try child.wait(reapedElsewhere: execution.reapedStatus)
 
             guard let closureVal = resultBox else {
                 throw SubprocessError(
