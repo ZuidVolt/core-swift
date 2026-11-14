@@ -48,4 +48,33 @@ struct AsyncCaptureTests {
         }
         #expect(Instant.now().durationSince(start) < .seconds(15))
     }
+
+    @Test("Async capture survives sustained wouldBlock and EINTR retries", .timeLimit(.minutes(1)))
+    func sustainedRetrySurvives() async throws {
+        // Closes the one-shot gap: faultNextReadErrno fires once, so it
+        // cannot prove the retry LOOP. faultRepeatedRead faults the next
+        // N reads then auto-expires — N sleeps, then data, then EOF, with
+        // no hang risk and no task juggling. readCount proves the loop
+        // ran: 5 faults + data + EOF reads.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            for errno in [VirtualIO(platform: platform).wouldBlockErrno, 4] {
+                let vio = VirtualIO(platform: platform)
+                let backend = vio.makeBackend()
+                let pipe = try IO.Pipe.make(nonBlocking: true, backend: backend)
+                let payload: [UInt8] = Array("hello\nworld\n".utf8)
+                let n = payload.withUnsafeBytes { raw in
+                    backend.write(pipe.writeEnd.rawFd, raw.baseAddress, payload.count)
+                }
+                #expect(n == payload.count)
+                _ = backend.close(pipe.writeEnd.rawFd)
+                vio.faultRepeatedRead = (errno: errno, remaining: 5)
+                let before = vio.readCount
+                let got = try await BytesOutput().captureOutput(
+                    fromFd: pipe.readEnd.rawFd, backend: backend, allocator: .system)
+                _ = backend.close(pipe.readEnd.rawFd)
+                #expect(got == payload)
+                #expect(vio.readCount - before >= 6)
+            }
+        }
+    }
 }

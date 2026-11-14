@@ -302,6 +302,13 @@
         // Fault injection & instrumentation hooks
         public var faultNextReadErrno: Int32?
         public var faultNextWriteErrno: Int32?
+        /// Sustained read fault: the next `remaining` reads fail with
+        /// `errno`, then reads proceed normally. Unlike the one-shot
+        /// `faultNextReadErrno`, this exercises retry loops over multiple
+        /// failures (e.g. async capture's wouldBlock sleep-retry) and is
+        /// self-bounding: it auto-expires, so a test cannot hang forever
+        /// on a fault that never clears.
+        public var faultRepeatedRead: (errno: Int32, remaining: Int)?
         public var maxChunkSize: Int?
         public var readCount: Int = 0
         public var writeCount: Int = 0
@@ -522,6 +529,12 @@
                 if let fault = faultNextReadErrno {
                     faultNextReadErrno = nil
                     lastErrno = fault
+                    return -1
+                }
+                if var repeated = faultRepeatedRead, repeated.remaining > 0 {
+                    repeated.remaining -= 1
+                    faultRepeatedRead = repeated.remaining > 0 ? repeated : nil
+                    lastErrno = repeated.errno
                     return -1
                 }
                 guard let buf, count >= 0 else {
