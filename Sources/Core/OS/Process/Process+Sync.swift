@@ -84,113 +84,216 @@
             return (child.pid, status)
         }
 
-        /// Drains one piped fd to EOF into a fixed stack buffer via a stack chunk.
-        static func drainFdSyncBounded<let C: Int>(
+        /// Single non-blocking read attempt for the sync drains.
+        ///
+        /// Returns the byte count, `.eof`, `.wait` (wouldBlock/interrupted:
+        /// silence, the caller sleeps and retries), or `.failure` for any
+        /// other error. The failure-as-value shape keeps the caller's stack
+        /// chunk closure non-throwing; the drain loop rethrows. Shared by
+        /// both sync drains so their EINTR discipline, error identity, and
+        /// wouldBlock handling cannot drift apart.
+        private enum DrainStep {
+            case bytes(Int)
+            case eof
+            case wait
+            case failure(IO.Error)
+        }
+
+        private static func drainOnceSync(
             _ rawFd: Int32,
-            into buffer: inout InlineByteBuffer<C>,
+            into chunk: UnsafeMutableRawBufferPointer,
             backend: IO.Backend
-        ) throws(IO.Error) {
-            defer { _ = backend.close(rawFd) }
-            while !buffer.isFull {
-                let toRead = min(512, buffer.remainingCapacity)
-                var n = -1
-                var readErr: IO.Error?
-                withUnsafeTemporaryAllocation(of: UInt8.self, capacity: toRead) { chunk in
-                    guard let base = chunk.baseAddress else { return }
-                    let r = backend.read(rawFd, base, toRead)
-                    if r < 0 {
-                        readErr = backend.lastError()
-                        return
-                    }
-                    n = r
-                    for i in 0..<r { buffer.append(chunk[i]) }
-                }
-                if n == 0 { break }
-                if n < 0, let err = readErr {
-                    if err == .interrupted { continue }
-                    throw err
-                }
+        ) -> DrainStep {
+            guard let base = chunk.baseAddress, chunk.count > 0 else { return .wait }
+            let r = backend.read(rawFd, base, chunk.count)
+            if r > 0 { return .bytes(r) }
+            if r == 0 { return .eof }
+            let err = backend.lastError()
+            if err == .interrupted || err == .wouldBlock { return .wait }
+            return .failure(err)
+        }
+
+        /// Marks a drained fd non-blocking. Failing fast (instead of
+        /// silently blocking below) keeps a misconfigured backend loud.
+        private static func requireNonBlocking(_ rawFd: Int32, backend: IO.Backend) throws(IO.Error) {
+            if backend.setNonBlocking(rawFd, 1) != 0 {
+                throw backend.lastError()
             }
         }
 
-        /// Drains piped stdout then stderr into fixed stack buffers via a stack chunk.
+        /// Drains piped stdout and stderr concurrently into fixed stack buffers.
+        /// Truncates silently at capacity (mirrors `maxOutputBytes`). Zero heap allocation.
+        ///
+        /// Both fds are drained in one loop: draining stdout to completion
+        /// first deadlocks when the child fills stderr past the pipe buffer
+        /// while stdout stays open-but-silent (the ffmpeg shape). Either side
+        /// stops at capacity or EOF; a pass with no progress sleeps 10ms.
         static func drainChildSyncBounded<let OutCap: Int, let ErrCap: Int>(
             _ child: inout ChildProcess,
             stdoutBuffer: inout InlineByteBuffer<OutCap>,
             stderrBuffer: inout InlineByteBuffer<ErrCap>,
             backend: IO.Backend
         ) throws(IO.Error) {
-            if let out = child.takeStdout() {
-                try Self.drainFdSyncBounded(out.release(), into: &stdoutBuffer, backend: backend)
+            let outFd = child.takeStdout()?.release()
+            let errFd = child.takeStderr()?.release()
+            defer {
+                if let outFd { _ = backend.close(outFd) }
+                if let errFd { _ = backend.close(errFd) }
             }
-            if let errFile = child.takeStderr() {
-                try Self.drainFdSyncBounded(errFile.release(), into: &stderrBuffer, backend: backend)
+            if let outFd { try Self.requireNonBlocking(outFd, backend: backend) }
+            if let errFd { try Self.requireNonBlocking(errFd, backend: backend) }
+
+            var outDone = outFd == nil
+            var errDone = errFd == nil
+            while !outDone || !errDone {
+                var progressed = false
+                if let outFd, !outDone {
+                    var stepErr: IO.Error?
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 512) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            for i in 0..<min(n, stdoutBuffer.remainingCapacity) { stdoutBuffer.append(chunk[i]) }
+                            return true
+                        case .eof:
+                            outDone = true
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    progressed = madeProgress
+                }
+                if let errFd, !errDone {
+                    var stepErr: IO.Error?
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 512) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            for i in 0..<min(n, stderrBuffer.remainingCapacity) { stderrBuffer.append(chunk[i]) }
+                            return true
+                        case .eof:
+                            errDone = true
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    progressed = progressed || madeProgress
+                }
+                if !progressed {
+                    Clock.sleep(.milliseconds(10))
+                }
             }
         }
 
-        /// Drains one piped fd to EOF, staging into `allocator` (no heap `Array`
-        /// traffic); truncates at maxOutputBytes. Mirrors async `captureOutput`
-        /// staging (`IO/Output.swift`): the returned array is the only heap
-        /// allocation, matching `BytesOutput` conversion semantics.
-        static func drainFdSync(
-            _ rawFd: Int32,
-            maxOutputBytes: Int,
-            backend: IO.Backend,
-            allocator: Allocator
-        ) throws(IO.Error) -> [UInt8] {
-            defer { _ = backend.close(rawFd) }
-            var collected = List<UInt8>(allocator: allocator)
-            while collected.count < maxOutputBytes {
-                var n = -1
-                var readErr: IO.Error?
-                withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
-                    guard let base = chunk.baseAddress else { return }
-                    let toRead = min(chunk.count, maxOutputBytes - collected.count)
-                    let r = backend.read(rawFd, base, toRead)
-                    if r >= 0 {
-                        n = r
-                    } else {
-                        readErr = backend.lastError()
-                    }
-                    if n > 0 {
-                        let toTake = min(n, maxOutputBytes - collected.count)
-                        let read = UnsafeBufferPointer(start: base, count: toTake)
-                        collected.append(contentsOf: Span(_unsafeElements: read))
-                    }
-                }
-                if n == 0 { break }
-                if n < 0, let err = readErr {
-                    if err == .interrupted { continue }
-                    throw err
-                }
-            }
-            return collected.withSpan { span in
-                span.withUnsafeBufferPointer { Array($0) }
-            }
-        }
-
-        /// Drains piped stdout then stderr from a spawned child.
+        /// Drains piped stdout and stderr concurrently, staging into `allocator`
+        /// (no heap `Array` traffic); truncates each stream at maxOutputBytes.
+        /// Mirrors async `captureOutput` staging (`IO/Output.swift`): the returned
+        /// array is the only heap allocation, matching `BytesOutput` conversion
+        /// semantics.
+        ///
+        /// Both fds are drained in one loop for the same reason as the bounded
+        /// drain: sequential stdout-first draining deadlocks on stderr-flooding
+        /// children. Either side stops at its cap or EOF; a pass with no
+        /// progress sleeps 10ms.
         static func drainChildSync(
             _ child: inout ChildProcess,
             backend: IO.Backend,
             maxOutputBytes: Int,
             allocator: Allocator
         ) throws(IO.Error) -> ([UInt8], [UInt8]) {
-            var outBytes: [UInt8] = []
-            var errBytes: [UInt8] = []
-
-            // Read stdout if pipe was requested
-            if let out = child.takeStdout() {
-                outBytes = try Self.drainFdSync(
-                    out.release(), maxOutputBytes: maxOutputBytes, backend: backend, allocator: allocator)
+            let outFd = child.takeStdout()?.release()
+            let errFd = child.takeStderr()?.release()
+            defer {
+                if let outFd { _ = backend.close(outFd) }
+                if let errFd { _ = backend.close(errFd) }
             }
+            if let outFd { try Self.requireNonBlocking(outFd, backend: backend) }
+            if let errFd { try Self.requireNonBlocking(errFd, backend: backend) }
 
-            // Read stderr if pipe was requested
-            if let err = child.takeStderr() {
-                errBytes = try Self.drainFdSync(
-                    err.release(), maxOutputBytes: maxOutputBytes, backend: backend, allocator: allocator)
+            var collectedOut = List<UInt8>(allocator: allocator)
+            var collectedErr = List<UInt8>(allocator: allocator)
+            var outDone = outFd == nil
+            var errDone = errFd == nil
+            while !outDone || !errDone {
+                var progressed = false
+                if let outFd, !outDone {
+                    var stepErr: IO.Error?
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            let toTake = min(n, maxOutputBytes - collectedOut.count)
+                            let read = UnsafeBufferPointer(start: base, count: toTake)
+                            collectedOut.append(contentsOf: Span(_unsafeElements: read))
+                            return true
+                        case .eof:
+                            outDone = true
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    progressed = madeProgress
+                }
+                if let errFd, !errDone {
+                    var stepErr: IO.Error?
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            let toTake = min(n, maxOutputBytes - collectedErr.count)
+                            let read = UnsafeBufferPointer(start: base, count: toTake)
+                            collectedErr.append(contentsOf: Span(_unsafeElements: read))
+                            return true
+                        case .eof:
+                            errDone = true
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    progressed = progressed || madeProgress
+                }
+                if !progressed {
+                    Clock.sleep(.milliseconds(10))
+                }
             }
-
+            let outBytes = collectedOut.withSpan { span in
+                span.withUnsafeBufferPointer { Array($0) }
+            }
+            let errBytes = collectedErr.withSpan { span in
+                span.withUnsafeBufferPointer { Array($0) }
+            }
             return (outBytes, errBytes)
         }
 
