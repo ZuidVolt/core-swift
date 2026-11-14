@@ -297,6 +297,290 @@
             return (outBytes, errBytes)
         }
 
+        /// Drains piped stdout and stderr concurrently, delivering complete
+        /// lines to the callbacks instead of staging bytes. Same interleave
+        /// loop as `drainChildSync` (shared `DrainStep` primitive): draining
+        /// stdout first would deadlock when the child fills stderr past the
+        /// pipe buffer while stdout stays open-but-silent (the ffmpeg shape).
+        /// Either side stops at EOF; a pass with no progress sleeps 10ms.
+        /// Trailing partial lines flush at EOF. Polls `isCancelled` every
+        /// pass and throws `.interrupted` promptly (the caller tears down).
+        static func drainChildSyncStreaming(
+            _ child: inout ChildProcess,
+            backend: IO.Backend,
+            maxLineLength: Int,
+            isCancelled: () -> Bool,
+            onOutputLine: (String) -> Void,
+            onErrorLine: (String) -> Void
+        ) throws(IO.Error) {
+            let outFd = child.takeStdout()?.release()
+            let errFd = child.takeStderr()?.release()
+            defer {
+                if let outFd { _ = backend.close(outFd) }
+                if let errFd { _ = backend.close(errFd) }
+            }
+            if let outFd { try Self.requireNonBlocking(outFd, backend: backend) }
+            if let errFd { try Self.requireNonBlocking(errFd, backend: backend) }
+
+            var outSplitter = SyncLineSplitter()
+            var errSplitter = SyncLineSplitter()
+            var outDone = outFd == nil
+            var errDone = errFd == nil
+            while !outDone || !errDone {
+                if isCancelled() { throw IO.Error.interrupted }
+                var progressed = false
+                if let outFd, !outDone {
+                    var stepErr: IO.Error?
+                    var fresh: [String] = []
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            do {
+                                fresh = try outSplitter.append(
+                                    UnsafeRawBufferPointer(start: UnsafeRawPointer(base), count: n),
+                                    maxLineLength: maxLineLength)
+                            } catch {
+                                stepErr = error as? IO.Error ?? .ioFailure
+                                return false
+                            }
+                            return true
+                        case .eof:
+                            outDone = true
+                            if let tail = outSplitter.finish() { fresh = [tail] }
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    for line in fresh { onOutputLine(line) }
+                    progressed = madeProgress
+                }
+                if let errFd, !errDone {
+                    var stepErr: IO.Error?
+                    var fresh: [String] = []
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            do {
+                                fresh = try errSplitter.append(
+                                    UnsafeRawBufferPointer(start: UnsafeRawPointer(base), count: n),
+                                    maxLineLength: maxLineLength)
+                            } catch {
+                                stepErr = error as? IO.Error ?? .ioFailure
+                                return false
+                            }
+                            return true
+                        case .eof:
+                            errDone = true
+                            if let tail = errSplitter.finish() { fresh = [tail] }
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    for line in fresh { onErrorLine(line) }
+                    progressed = progressed || madeProgress
+                }
+                if !progressed {
+                    Clock.sleep(.milliseconds(10))
+                }
+            }
+        }
+
+        /// Drains a spawned child with line streaming, then teardowns and waits.
+        /// On drain failure (including cancellation) the child is torn down
+        /// and reaped before rethrowing — never left live behind the error.
+        static func runSyncStreamingDraining(
+            _ child: inout ChildProcess,
+            backend: IO.Backend,
+            maxLineLength: Int,
+            teardownSequence: [TeardownStep] = [],
+            isCancelled: () -> Bool,
+            onOutputLine: (String) -> Void,
+            onErrorLine: (String) -> Void
+        ) throws(IO.Error) -> SyncStreamedResult {
+            do {
+                try Self.drainChildSyncStreaming(
+                    &child, backend: backend, maxLineLength: maxLineLength,
+                    isCancelled: isCancelled, onOutputLine: onOutputLine, onErrorLine: onErrorLine)
+            } catch {
+                // Prompt unwind: an empty sequence would leave teardownSync
+                // a no-op and wait() blocked on a live child, so guarantee
+                // the terminal kill rung (the sequence's own implicit kill
+                // otherwise). Never leave a child behind an error.
+                child.teardownSync(using: teardownSequence.isEmpty ? [.kill] : teardownSequence)
+                _ = try? child.wait()
+                throw error
+            }
+            child.teardownSync(using: teardownSequence)
+            let status = try child.wait()
+            return SyncStreamedResult(processIdentifier: child.pid, terminationStatus: status)
+        }
+
+        /// Runs a process synchronously, streaming standard output and error
+        /// as lines to the callbacks while the child runs.
+        ///
+        /// Sync counterpart to `run` with `.sequence` output: per-line
+        /// delivery is live (chunks stream during the run, not at reaping),
+        /// with no Concurrency runtime — the drain is the same interleave
+        /// loop as `runSync`, so it composes with VirtualIO backends and
+        /// virtual clocks deterministically.
+        ///
+        /// - Parameters:
+        ///   - stdin: Piped stdin is rejected (`.invalidArgument`): nobody
+        ///     writes it during a sync drain, so a child reading stdin would
+        ///     wedge. Use `.null` (or pre-stage input another way).
+        ///   - maxLineLength: lines longer than this throw `.noSpace`
+        ///     (after teardown) instead of growing without bound.
+        ///   - isCancelled: polled every drain pass; on true the child runs
+        ///     the teardown sequence and `.interrupted` is thrown.
+        public static func runSyncStreaming(
+            _ configuration: Configuration,
+            stdin: consuming Redirection = .null,
+            stdout: consuming Redirection = .pipe,
+            stderr: consuming Redirection = .pipe,
+            maxLineLength: Int = 65_536,
+            allocator: Allocator = .default,
+            backend: IO.Backend = FS.File.backend,
+            isCancelled: () -> Bool = { false },
+            onOutputLine: (String) -> Void,
+            onErrorLine: (String) -> Void
+        ) throws(IO.Error) -> SyncStreamedResult {
+            // Fail fast instead of wedging: a piped stdin is never written
+            // nor closed during a sync drain, so a child reading stdin
+            // would block forever (latent in runSync; rejected here).
+            // `if case` would consume the move-only enum, so switch-consume
+            // and rebuild it.
+            let stdinRedir: Redirection
+            switch consume stdin {
+            case .pipe:
+                throw IO.Error.invalidArgument
+            case .inherit:
+                stdinRedir = .inherit
+            case .null:
+                stdinRedir = .null
+            case .file(let file):
+                stdinRedir = .file(file)
+            case .mergeIntoStdout:
+                stdinRedir = .mergeIntoStdout
+            }
+            let allocator = configuration.effectiveAllocator(allocator)
+            var child = try Self.spawn(
+                configuration,
+                stdin: stdinRedir,
+                stdout: stdout,
+                stderr: stderr,
+                allocator: allocator,
+                backend: backend
+            )
+
+            return try Self.runSyncStreamingDraining(
+                &child,
+                backend: backend,
+                maxLineLength: maxLineLength,
+                teardownSequence: configuration.platformOptions.teardownSequence,
+                isCancelled: isCancelled,
+                onOutputLine: onOutputLine,
+                onErrorLine: onErrorLine
+            )
+        }
+
+        /// Runs an executable synchronously with line streaming.
+        public static func runSyncStreaming(
+            executable: Executable,
+            arguments: Arguments = [],
+            environment: Environment = .inherit,
+            workingDirectory: String? = nil,
+            platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
+            stdin: consuming Redirection = .null,
+            stdout: consuming Redirection = .pipe,
+            stderr: consuming Redirection = .pipe,
+            maxLineLength: Int = 65_536,
+            allocator: Allocator = .default,
+            backend: IO.Backend = FS.File.backend,
+            isCancelled: () -> Bool = { false },
+            onOutputLine: (String) -> Void,
+            onErrorLine: (String) -> Void
+        ) throws(IO.Error) -> SyncStreamedResult {
+            let config = Configuration(
+                executable: executable,
+                arguments: arguments,
+                environment: environment,
+                workingDirectory: workingDirectory,
+                platformOptions: platformOptions,
+                preparation: preparation
+            )
+            return try runSyncStreaming(
+                config,
+                stdin: stdin,
+                stdout: stdout,
+                stderr: stderr,
+                maxLineLength: maxLineLength,
+                allocator: allocator,
+                backend: backend,
+                isCancelled: isCancelled,
+                onOutputLine: onOutputLine,
+                onErrorLine: onErrorLine
+            )
+        }
+
+        /// Runs a command by executable name and arguments synchronously with line streaming.
+        public static func runSyncStreaming(
+            _ executable: String,
+            arguments: [String] = [],
+            environment: Environment = .inherit,
+            workingDirectory: String? = nil,
+            platformOptions: PlatformOptions = PlatformOptions(),
+            preparation: ProcessPreparation? = nil,
+            stdin: consuming Redirection = .null,
+            stdout: consuming Redirection = .pipe,
+            stderr: consuming Redirection = .pipe,
+            maxLineLength: Int = 65_536,
+            allocator: Allocator = .default,
+            backend: IO.Backend = FS.File.backend,
+            isCancelled: () -> Bool = { false },
+            onOutputLine: (String) -> Void,
+            onErrorLine: (String) -> Void
+        ) throws(IO.Error) -> SyncStreamedResult {
+            let config = Configuration(
+                executable: .name(executable),
+                arguments: Arguments(arguments),
+                environment: environment,
+                workingDirectory: workingDirectory,
+                platformOptions: platformOptions,
+                preparation: preparation
+            )
+            return try runSyncStreaming(
+                config,
+                stdin: stdin,
+                stdout: stdout,
+                stderr: stderr,
+                maxLineLength: maxLineLength,
+                allocator: allocator,
+                backend: backend,
+                isCancelled: isCancelled,
+                onOutputLine: onOutputLine,
+                onErrorLine: onErrorLine
+            )
+        }
+
         /// Runs a process synchronously with explicit parameters.
         public static func runSync(
             executable: Executable,

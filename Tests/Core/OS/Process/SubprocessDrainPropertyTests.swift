@@ -36,6 +36,23 @@ struct SubprocessDrainPropertyTests {
         let lines: [String]
         let chunk: Int?
     }
+
+    struct SplitterCase: Sendable, Equatable {
+        let bytes: [UInt8]
+        let chunk: Int?
+    }
+
+    struct StreamCase: Sendable, Equatable {
+        let out: [String]
+        let err: [String]
+        let chunk: Int?
+        let trailingNewline: Bool
+    }
+
+    struct CapLineCase: Sendable, Equatable {
+        let length: Int
+        let max: Int
+    }
 }
 
 extension Gen where Value == SubprocessDrainPropertyTests.TwoStreamCase {
@@ -84,6 +101,53 @@ extension Gen where Value == SubprocessDrainPropertyTests.FaultCase {
     }
 }
 
+extension Gen where Value == SubprocessDrainPropertyTests.SplitterCase {
+    static func splitter(
+        sizeRange: ClosedRange<Int> = 0...8192
+    ) -> Generator<SubprocessDrainPropertyTests.SplitterCase, Shrink.None<SubprocessDrainPropertyTests.SplitterCase>>
+    {
+        Generator { rng in
+            let bytes = Gen<[UInt8]>.ioBytes(sizeRange: sizeRange).run(using: &rng)
+            let chunks: [Int?] = [nil, 1, 2, 3, 7, 64, 4096]
+            let chunk = chunks[Int.random(in: 0..<chunks.count, using: &rng)]
+            return SubprocessDrainPropertyTests.SplitterCase(bytes: bytes, chunk: chunk)
+        }
+    }
+}
+
+extension Gen where Value == SubprocessDrainPropertyTests.CapLineCase {
+    static func capLine() -> Generator<SubprocessDrainPropertyTests.CapLineCase, Shrink.None<SubprocessDrainPropertyTests.CapLineCase>>
+    {
+        Generator { rng in
+            let length = Int.random(in: 0...3000, using: &rng)
+            let maxes = [0, 1, 63, 64, 65, 1023, 1024, 4095, Int.random(in: 0...3000, using: &rng)]
+            let max = maxes[Int.random(in: 0..<maxes.count, using: &rng)]
+            return SubprocessDrainPropertyTests.CapLineCase(length: length, max: max)
+        }
+    }
+}
+
+extension Gen where Value == SubprocessDrainPropertyTests.StreamCase {
+    static func stream(
+        count: ClosedRange<Int> = 0...30
+    ) -> Generator<SubprocessDrainPropertyTests.StreamCase, Shrink.None<SubprocessDrainPropertyTests.StreamCase>> {
+        Generator { rng in
+            let tokenGen = Gen<String>.argToken(length: 1...32)
+            var out: [String] = []
+            var err: [String] = []
+            for _ in 0..<Int.random(in: count, using: &rng) {
+                out.append(tokenGen.run(using: &rng))
+            }
+            for _ in 0..<Int.random(in: count, using: &rng) {
+                err.append(tokenGen.run(using: &rng))
+            }
+            let chunks: [Int?] = [nil, 1, 3, 7]
+            let chunk = chunks[Int.random(in: 0..<chunks.count, using: &rng)]
+            return SubprocessDrainPropertyTests.StreamCase(
+                out: out, err: err, chunk: chunk, trailingNewline: Bool.random(using: &rng))
+        }
+    }
+}
 extension Gen where Value == SubprocessDrainPropertyTests.LinesCase {
     static func lines(
         count: ClosedRange<Int> = 0...50
@@ -294,4 +358,244 @@ extension SubprocessDrainPropertyTests {
             }
         }
     }
+
+    @Test("SyncLineSplitter matches the byte model under chunkings")
+    func splitterModel() async {
+        await propertyCheck(input: Gen<SplitterCase>.splitter()) { c in
+            var splitter = SyncLineSplitter()
+            var got: [String] = []
+            do {
+                var off = 0
+                let size = c.chunk ?? c.bytes.count
+                while off < c.bytes.count {
+                    let end = min(off + size, c.bytes.count)
+                    let fresh: [String] = try c.bytes[off..<end].withUnsafeBytes { raw in
+                        try splitter.append(raw, maxLineLength: 1_000_000)
+                    }
+                    got.append(contentsOf: fresh)
+                    off = end
+                }
+                let tail = splitter.finish()
+                let (wantLines, wantTail) = modelSplitLines(c.bytes)
+                if got != wantLines {
+                    Issue.record("lines mismatch (chunk \(String(describing: c.chunk))): got \(got.count), want \(wantLines.count)")
+                }
+                if tail != wantTail {
+                    Issue.record("tail mismatch (chunk \(String(describing: c.chunk))): got \(String(describing: tail)), want \(String(describing: wantTail))")
+                }
+                // Splitter is single-use per stream: second finish is nil.
+                if splitter.finish() != nil {
+                    Issue.record("second finish must be nil")
+                }
+            } catch {
+                Issue.record("splitter threw on plain bytes: \(error)")
+            }
+        }
+    }
+
+    @Test("SyncLineSplitter throws noSpace past the cap, accepts at it")
+    func splitterCap() async {
+        await propertyCheck(input: Gen<CapLineCase>.capLine()) { c in
+            // Newline-free payloads: the whole payload is one unterminated line.
+            let bytes = [UInt8](repeating: 65, count: c.length)
+            var splitter = SyncLineSplitter()
+            do {
+                let lines: [String] = try bytes.withUnsafeBytes { raw in
+                    try splitter.append(raw, maxLineLength: c.max)
+                }
+                if c.length > c.max {
+                    Issue.record("length \(c.length) past cap \(c.max) must throw")
+                }
+                if !lines.isEmpty {
+                    Issue.record("newline-free payload must emit no lines")
+                }
+                let tail = splitter.finish()
+                let want = c.length == 0 ? nil : String(repeating: "A", count: c.length)
+                if tail != want {
+                    Issue.record("tail mismatch at length \(c.length)")
+                }
+            } catch let err as IO.Error {
+                if c.length <= c.max {
+                    Issue.record("length \(c.length) within cap \(c.max) must not throw, got \(err)")
+                } else if err != .noSpace {
+                    Issue.record("over-cap must throw noSpace, got \(err)")
+                }
+            } catch {
+                Issue.record("wrong error type: \(error)")
+            }
+        }
+    }
+
+    @Test("SyncLineSplitter delimiter edge cases")
+    func splitterEdges() throws {
+        func run(_ bytes: [UInt8]) throws -> ([String], String?) {
+            var splitter = SyncLineSplitter()
+            let lines: [String] = try bytes.withUnsafeBytes { raw in
+                try splitter.append(raw, maxLineLength: 1_000_000)
+            }
+            return (lines, splitter.finish())
+        }
+        // CRLF pair, lone newline (empty line), no trailing newline,
+        // CR-only line, mid-line CR preserved.
+        #expect(try run(Array("a\r\nb\r\n".utf8)) == (["a", "b"], nil))
+        #expect(try run(Array("\n".utf8)) == ([""], nil))
+        #expect(try run(Array("abc".utf8)) == ([], "abc"))
+        #expect(try run(Array("\r\n".utf8)) == ([""], nil))
+        #expect(try run(Array("a\rb\n".utf8)) == (["a\rb"], nil))
+        #expect(try run([]) == ([], nil))
+        // Over-cap line throws even when its newline has arrived.
+        var splitter = SyncLineSplitter()
+        do {
+            _ = try Array("aaa\n".utf8).withUnsafeBytes { raw in
+                try splitter.append(raw, maxLineLength: 2)
+            }
+            Issue.record("3-char line past cap 2 must throw")
+        } catch let err as IO.Error {
+            #expect(err == .noSpace)
+        }
+    }
+
+    @Test("Streaming delivers both streams line-exact under chunkings")
+    func streamingInterleave() async {
+        await propertyCheck(input: Gen<StreamCase>.stream()) { c in
+            for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+                let vio = VirtualIO(platform: platform)
+                vio.maxChunkSize = c.chunk
+                vio.registerProcessHandler(path: "/bin/lines_probe") { io, _, _, _, stdoutFd, stderrFd in
+                    let outText = c.out.joined(separator: "\n") + (c.out.isEmpty ? "" : (c.trailingNewline ? "\n" : ""))
+                    let errText = c.err.joined(separator: "\n") + (c.err.isEmpty ? "" : (c.trailingNewline ? "\n" : ""))
+                    writeAllBytes(Array(outText.utf8), to: stdoutFd, on: io)
+                    writeAllBytes(Array(errText.utf8), to: stderrFd, on: io)
+                    return 0
+                }
+                var gotOut: [String] = []
+                var gotErr: [String] = []
+                do {
+                    let result = try Subprocess.runSyncStreaming(
+                        Configuration(executable: .at("/bin/lines_probe")),
+                        backend: vio.makeBackend(),
+                        onOutputLine: { gotOut.append($0) },
+                        onErrorLine: { gotErr.append($0) }
+                    )
+                    if result.status != .exited(0) {
+                        Issue.record("expected exited(0) on \(platform), got \(result.status)")
+                    }
+                    if gotOut != c.out {
+                        Issue.record("stdout lines mismatch on \(platform) (chunk \(String(describing: c.chunk))): got \(gotOut.count), want \(c.out.count)")
+                    }
+                    if gotErr != c.err {
+                        Issue.record("stderr lines mismatch on \(platform) (chunk \(String(describing: c.chunk))): got \(gotErr.count), want \(c.err.count)")
+                    }
+                } catch {
+                    Issue.record("streaming run threw on \(platform): \(error)")
+                }
+            }
+        }
+    }
+
+    @Test("Streaming cancel tears down and throws interrupted")
+    func streamingCancel() throws {
+        // maxChunkSize 1 forces one byte per drain pass, so cancellation
+        // after exactly 5 lines is deterministic: each pass completes at
+        // most one line, and the next pass-top check throws.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.maxChunkSize = 1
+            let lines = (0..<50).map { "line-\($0)-padding-data" }
+            vio.registerProcessHandler(path: "/bin/lines_probe") { io, _, _, _, stdoutFd, _ in
+                writeAllBytes(Array(lines.joined(separator: "\n").utf8), to: stdoutFd, on: io)
+                return 0
+            }
+            var seen = 0
+            do {
+                _ = try Subprocess.runSyncStreaming(
+                    Configuration(executable: .at("/bin/lines_probe")),
+                    backend: vio.makeBackend(),
+                    isCancelled: { seen >= 5 },
+                    onOutputLine: { _ in seen += 1 },
+                    onErrorLine: { _ in }
+                )
+                Issue.record("cancel must throw on \(platform)")
+            } catch {
+                #expect(error == .interrupted, "cancel must surface interrupted on \(platform), got \(error)")
+            }
+            #expect(seen == 5, "expected exactly 5 lines before cancel on \(platform), got \(seen)")
+            #expect(vio.processes.isEmpty, "torn-down child must be reaped on \(platform)")
+        }
+    }
+
+    @Test("Streaming over-long line throws noSpace with no wedged child")
+    func streamingLineCap() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.registerProcessHandler(path: "/bin/blob_probe") { io, _, _, _, stdoutFd, _ in
+                writeAllBytes([UInt8](repeating: 65, count: 100_000), to: stdoutFd, on: io)
+                return 0
+            }
+            var delivered = 0
+            do {
+                _ = try Subprocess.runSyncStreaming(
+                    Configuration(executable: .at("/bin/blob_probe")),
+                    maxLineLength: 1024,
+                    backend: vio.makeBackend(),
+                    onOutputLine: { _ in delivered += 1 },
+                    onErrorLine: { _ in }
+                )
+                Issue.record("over-long line must throw on \(platform)")
+            } catch {
+                #expect(error == .noSpace, "expected noSpace on \(platform), got \(error)")
+            }
+            #expect(delivered == 0, "no partial line may leak on \(platform)")
+            #expect(vio.processes.isEmpty, "over-cap child must be torn down on \(platform)")
+        }
+    }
+
+    @Test("Streaming cancel on a live child kills and reaps")
+    func streamingCancelLive() throws {
+        // The exited-child cancel test cannot distinguish teardown from the
+        // deinit backstop (VirtualIO reaps exited children synchronously
+        // either way). A held child trapping SIGTERM can only be cleared by
+        // the kill rung: deinit's SIGTERM is ignored, so without the unwind
+        // teardown the entry — the zombie — would remain.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            do {
+                _ = try Subprocess.runSyncStreaming(
+                    Configuration(executable: .at("/bin/sleeper")),
+                    backend: vio.makeBackend(),
+                    isCancelled: { true },
+                    onOutputLine: { _ in },
+                    onErrorLine: { _ in }
+                )
+                Issue.record("cancel must throw on \(platform)")
+            } catch {
+                #expect(error == .interrupted, "expected interrupted on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "live child must be killed and reaped on \(platform)")
+        }
+    }
+}
+
+/// Byte-exact model for SyncLineSplitter: LF splits, one trailing CR
+/// stripped, trailing partial (or nothing) as the tail.
+private func modelSplitLines(_ bytes: [UInt8]) -> (lines: [String], tail: String?) {
+    func strip(_ b: [UInt8]) -> String {
+        var x = b
+        if x.last == 13 { x.removeLast() }
+        return String(decoding: x, as: UTF8.self)
+    }
+    var lines: [String] = []
+    var current: [UInt8] = []
+    for byte in bytes {
+        if byte == 10 {
+            lines.append(strip(current))
+            current.removeAll(keepingCapacity: true)
+        } else {
+            current.append(byte)
+        }
+    }
+    return (lines, current.isEmpty ? nil : strip(current))
 }

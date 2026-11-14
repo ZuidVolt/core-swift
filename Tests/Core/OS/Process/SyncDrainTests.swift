@@ -73,4 +73,68 @@ struct SyncDrainTests {
         #expect(err.count == 64)
         #expect(elapsed < .seconds(20), "bounded drain wedged (took \(elapsed))")
     }
+
+    @Test("Streaming delivers both streams live with exact counts", .timeLimit(.minutes(1)))
+    func streamingFloodCounts() throws {
+        // Streaming twin of stderrFloodDoesNotDeadlock: 30k lines per
+        // stream through the callbacks. Same wedge shape, sink swapped
+        // from staging arrays to per-line delivery.
+        var outCount = 0
+        var errCount = 0
+        var first: [String] = []
+        let start = Instant.now()
+        let result = try Subprocess.runSyncStreaming(
+            executable: .at("/bin/sh"),
+            arguments: ["-c", "for i in $(seq 1 30000); do echo $i; echo $i >&2; done"],
+            onOutputLine: { line in
+                outCount += 1
+                if first.count < 3 { first.append(line) }
+            },
+            onErrorLine: { _ in errCount += 1 }
+        )
+        let elapsed = Instant.now().durationSince(start)
+        #expect(result.status == .exited(0))
+        #expect(outCount == 30000)
+        #expect(errCount == 30000)
+        #expect(first == ["1", "2", "3"])
+        #expect(elapsed < .seconds(30), "streaming drain wedged (took \(elapsed))")
+    }
+
+    @Test("Streaming waits for true EOF on grandchild-held pipes", .timeLimit(.minutes(1)))
+    func streamingGrandchildHoldWaitsForEOF() throws {
+        // Streaming contract lock for wait-for-true-EOF: one line now, the
+        // pipe held ~2s by a grandchild. A future cancel-on-child-exit
+        // change must update this test deliberately.
+        var lines: [String] = []
+        let start = Instant.now()
+        let result = try Subprocess.runSyncStreaming(
+            executable: .at("/bin/sh"),
+            arguments: ["-c", "(sleep 2 &) ; echo hi ; exec sleep 0.1"],
+            onOutputLine: { lines.append($0) },
+            onErrorLine: { _ in }
+        )
+        let elapsed = Instant.now().durationSince(start)
+        #expect(result.status == .exited(0))
+        #expect(lines == ["hi"])
+        #expect(elapsed >= .seconds(1), "returned before the grandchild released the pipes (\(elapsed))")
+        #expect(elapsed < .seconds(20), "streaming wedged (took \(elapsed))")
+    }
+
+    @Test("Streaming rejects piped stdin instead of wedging", .timeLimit(.minutes(1)))
+    func streamingPipedStdinRejected() throws {
+        // A piped stdin is never written nor closed during a sync drain, so
+        // a child reading stdin would block forever. Fail fast (runSync has
+        // this wedge latent; the streaming API refuses it).
+        do {
+            _ = try Subprocess.runSyncStreaming(
+                Configuration(executable: .at("/bin/cat")),
+                stdin: .pipe,
+                onOutputLine: { _ in },
+                onErrorLine: { _ in }
+            )
+            Issue.record("piped stdin must throw invalidArgument")
+        } catch {
+            #expect(error == .invalidArgument)
+        }
+    }
 }

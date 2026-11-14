@@ -45,6 +45,31 @@
         }
     }
 
+    /// The result of running a subprocess synchronously with line streaming.
+    ///
+    /// Unlike `SyncExecutionResult`, output is delivered incrementally to
+    /// the `onOutputLine`/`onErrorLine` callbacks during the run instead of
+    /// being staged — only the reaped identity is returned.
+    public struct SyncStreamedResult: Sendable, Hashable {
+        /// The process ID of the reaped child process.
+        public let processIdentifier: Int32
+        /// The exit status of the child process.
+        public let terminationStatus: TerminationStatus
+
+        public init(
+            processIdentifier: Int32,
+            terminationStatus: TerminationStatus
+        ) {
+            self.processIdentifier = processIdentifier
+            self.terminationStatus = terminationStatus
+        }
+
+        /// Convenience alias for `terminationStatus`.
+        public var status: TerminationStatus {
+            terminationStatus
+        }
+    }
+
     // MARK: - ExecutionResult (#if !Embedded)
 
     #if !Embedded
