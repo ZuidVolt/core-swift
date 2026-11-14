@@ -74,11 +74,9 @@
                     &child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator,
                     deadline: deadline, isCancelled: isCancelled)
             } catch {
-                // Never leave a child behind an error: an empty sequence
-                // would leave teardownSync a no-op and wait() blocked on a
-                // live child, so guarantee the terminal kill rung.
-                child.teardownSync(using: teardownSequence.isEmpty ? [.kill] : teardownSequence)
-                _ = try? child.wait()
+                // Never leave a child behind an error: terminate() runs the
+                // kill-guaranteed teardown and reaps (ECHILD-safe via wait()).
+                _ = try? child.terminate(using: teardownSequence)
                 throw error
             }
             // Wait-with-teardown: lingering children run the sequence, then wait.
@@ -110,9 +108,8 @@
                     &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend,
                     deadline: deadline, isCancelled: isCancelled)
             } catch {
-                // Same unwind guarantee as runSyncDraining: kill, reap, rethrow.
-                child.teardownSync(using: teardownSequence.isEmpty ? [.kill] : teardownSequence)
-                _ = try? child.wait()
+                // Same unwind guarantee as runSyncDraining, via terminate().
+                _ = try? child.terminate(using: teardownSequence)
                 throw error
             }
             child.teardownSync(using: teardownSequence)
@@ -494,12 +491,9 @@
                     deadline: deadline, isCancelled: isCancelled,
                     onOutputLine: onOutputLine, onErrorLine: onErrorLine)
             } catch {
-                // Prompt unwind: an empty sequence would leave teardownSync
-                // a no-op and wait() blocked on a live child, so guarantee
-                // the terminal kill rung (the sequence's own implicit kill
-                // otherwise). Never leave a child behind an error.
-                child.teardownSync(using: teardownSequence.isEmpty ? [.kill] : teardownSequence)
-                _ = try? child.wait()
+                // Prompt unwind via terminate(): kill-guaranteed teardown
+                // plus reap, so no live child survives an error.
+                _ = try? child.terminate(using: teardownSequence)
                 throw error
             }
             child.teardownSync(using: teardownSequence)

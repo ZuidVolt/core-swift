@@ -204,6 +204,28 @@
             }
         }
 
+        /// Supervised synchronous termination: runs the teardown sequence,
+        /// then reaps. This is the kill-guaranteed composition of
+        /// `teardownSync` + `wait()` in one place, so every unwind path
+        /// shares the same never-leave-a-child-behind contract instead of
+        /// reimplementing it.
+        ///
+        /// Unlike `teardownSync` (a no-op for empty sequences, so lingering
+        /// children survive a plain `runSync`), this always ends the child:
+        /// an explicit empty sequence means an immediate SIGKILL with no
+        /// grace wait. The omitted default adds a SIGTERM grace first.
+        ///
+        /// - Parameter sequence: the teardown ladder. Defaults to SIGTERM
+        ///   with a 1s grace, then the implicit SIGKILL.
+        /// - Returns: the reaped termination status. Already-reaped handles
+        ///   replay their recorded status instead of failing with ECHILD.
+        public mutating func terminate(
+            using sequence: [TeardownStep] = [.send(signal: .terminate, allowedDurationToNextStep: .seconds(1))]
+        ) throws(IO.Error) -> TerminationStatus {
+            teardownSync(using: sequence.isEmpty ? [.kill] : sequence)
+            return try wait()
+        }
+
         private func isPotentiallyStillAlive() -> Bool {
             !backend.processPeekExited(pid)
         }
