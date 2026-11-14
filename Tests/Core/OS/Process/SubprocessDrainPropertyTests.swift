@@ -577,8 +577,78 @@ extension SubprocessDrainPropertyTests {
             #expect(vio.processes.isEmpty, "live child must be killed and reaped on \(platform)")
         }
     }
-}
 
+    @Test("runSync drain failure tears down and reaps")
+    func syncDrainErrorUnwinds() throws {
+        // The pre-fix shape propagated the drain error past teardown and
+        // wait, leaving the child to the deinit backstop (SIGTERM + one
+        // WNOHANG) — a zombie whenever the child outlives that race, e.g.
+        // trapped SIGTERM on a held child. The unwind guarantees kill+reap.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            vio.faultNextReadErrno = 5  // EIO mid-drain
+            do {
+                _ = try Subprocess.runSync(
+                    Configuration(executable: .at("/bin/sleeper")),
+                    backend: vio.makeBackend()
+                )
+                Issue.record("drain fault must throw on \(platform)")
+            } catch {
+                #expect(error == .ioFailure, "expected ioFailure on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "failed drain must not leak the child on \(platform)")
+        }
+    }
+
+    @Test("runSync bounded drain failure tears down and reaps")
+    func syncBoundedDrainErrorUnwinds() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            vio.faultNextReadErrno = 5  // EIO mid-drain
+            var out = InlineByteBuffer<64>()
+            var err = InlineByteBuffer<64>()
+            do {
+                _ = try Subprocess.runSync(
+                    Configuration(executable: .at("/bin/sleeper")),
+                    stdoutBuffer: &out,
+                    stderrBuffer: &err,
+                    backend: vio.makeBackend()
+                )
+                Issue.record("bounded drain fault must throw on \(platform)")
+            } catch {
+                #expect(error == .ioFailure, "expected ioFailure on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "failed bounded drain must not leak on \(platform)")
+        }
+    }
+
+    @Test("Streaming works with VirtualIO staged stdin")
+    func streamingStagedStdin() throws {
+        // The host-only stdin precondition exists precisely to preserve
+        // this: VirtualIO pre-stages stdin, so no writer is needed and
+        // nothing wedges.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.registerStdin(Array("staged input bytes".utf8), forPath: "/bin/cat")
+            var lines: [String] = []
+            let result = try Subprocess.runSyncStreaming(
+                Configuration(executable: .at("/bin/cat")),
+                stdin: .pipe,
+                backend: vio.makeBackend(),
+                onOutputLine: { lines.append($0) },
+                onErrorLine: { _ in }
+            )
+            #expect(result.status == .exited(0))
+            #expect(lines == ["staged input bytes"], "got \(lines) on \(platform)")
+        }
+    }
+}
 /// Byte-exact model for SyncLineSplitter: LF splits, one trailing CR
 /// stripped, trailing partial (or nothing) as the tail.
 private func modelSplitLines(_ bytes: [UInt8]) -> (lines: [String], tail: String?) {

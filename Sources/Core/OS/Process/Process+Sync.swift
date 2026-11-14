@@ -26,10 +26,15 @@
             allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend
         ) throws(IO.Error) -> SyncExecutionResult {
+            // Piped stdin on a host backend is never written nor closed
+            // during a sync drain, so a child reading stdin would block
+            // forever: fail fast. VirtualIO backends may pre-stage stdin
+            // (registerStdin), so the check is host-only.
+            let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             let allocator = configuration.effectiveAllocator(allocator)
             var child = try Self.spawn(
                 configuration,
-                stdin: stdin,
+                stdin: stdinRedir,
                 stdout: stdout,
                 stderr: stderr,
                 allocator: allocator,
@@ -54,8 +59,19 @@
             allocator: Allocator,
             teardownSequence: [TeardownStep] = []
         ) throws(IO.Error) -> SyncExecutionResult {
-            let (outBytes, errBytes) = try Self.drainChildSync(
-                &child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
+            let outBytes: [UInt8]
+            let errBytes: [UInt8]
+            do {
+                (outBytes, errBytes) = try Self.drainChildSync(
+                    &child, backend: backend, maxOutputBytes: maxOutputBytes, allocator: allocator)
+            } catch {
+                // Never leave a child behind an error: an empty sequence
+                // would leave teardownSync a no-op and wait() blocked on a
+                // live child, so guarantee the terminal kill rung.
+                child.teardownSync(using: teardownSequence.isEmpty ? [.kill] : teardownSequence)
+                _ = try? child.wait()
+                throw error
+            }
             // Wait-with-teardown: lingering children run the sequence, then wait.
             // Empty sequences no-op inside teardownSync — the fast path is one peek.
             child.teardownSync(using: teardownSequence)
@@ -77,8 +93,15 @@
             backend: IO.Backend,
             teardownSequence: [TeardownStep] = []
         ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
-            try Self.drainChildSyncBounded(
-                &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+            do {
+                try Self.drainChildSyncBounded(
+                    &child, stdoutBuffer: &stdoutBuffer, stderrBuffer: &stderrBuffer, backend: backend)
+            } catch {
+                // Same unwind guarantee as runSyncDraining: kill, reap, rethrow.
+                child.teardownSync(using: teardownSequence.isEmpty ? [.kill] : teardownSequence)
+                _ = try? child.wait()
+                throw error
+            }
             child.teardownSync(using: teardownSequence)
             let status = try child.wait()
             return (child.pid, status)
@@ -111,6 +134,30 @@
             let err = backend.lastError()
             if err == .interrupted || err == .wouldBlock { return .wait }
             return .failure(err)
+        }
+
+        /// Rejects piped stdin on host backends (nobody writes or closes it
+        /// during a sync drain, so a child reading stdin would block forever).
+        /// VirtualIO backends may pre-stage stdin (`registerStdin`), so the
+        /// check is host-only. Threaded through every direct-spawning sync
+        /// overload; the config funnels share it.
+        static func resolveSyncStdin(_ stdin: consuming Redirection, backend: IO.Backend) throws(IO.Error)
+            -> Redirection
+        {
+            switch consume stdin {
+            case .pipe where backend.usesHostReactor:
+                throw IO.Error.invalidArgument
+            case .pipe:
+                return .pipe
+            case .inherit:
+                return .inherit
+            case .null:
+                return .null
+            case .file(let file):
+                return .file(file)
+            case .mergeIntoStdout:
+                return .mergeIntoStdout
+            }
         }
 
         /// Marks a drained fd non-blocking. Failing fast (instead of
@@ -464,22 +511,11 @@
         ) throws(IO.Error) -> SyncStreamedResult {
             // Fail fast instead of wedging: a piped stdin is never written
             // nor closed during a sync drain, so a child reading stdin
-            // would block forever (latent in runSync; rejected here).
+            // on a host backend would block forever. VirtualIO backends
+            // may pre-stage stdin, so the check is host-only.
             // `if case` would consume the move-only enum, so switch-consume
             // and rebuild it.
-            let stdinRedir: Redirection
-            switch consume stdin {
-            case .pipe:
-                throw IO.Error.invalidArgument
-            case .inherit:
-                stdinRedir = .inherit
-            case .null:
-                stdinRedir = .null
-            case .file(let file):
-                stdinRedir = .file(file)
-            case .mergeIntoStdout:
-                stdinRedir = .mergeIntoStdout
-            }
+            let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             let allocator = configuration.effectiveAllocator(allocator)
             var child = try Self.spawn(
                 configuration,
@@ -737,6 +773,7 @@
             allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend
         ) throws(IO.Error) -> SyncExecutionResult {
+            let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             var child = try Self.spawn(
                 executable,
                 arguments: args,
@@ -745,7 +782,7 @@
                 workingDirectory: workingDirectory,
                 platformOptions: platformOptions,
                 preparation: preparation,
-                stdin: stdin,
+                stdin: stdinRedir,
                 stdout: stdout,
                 stderr: stderr,
                 allocator: allocator,
@@ -775,9 +812,10 @@
             allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend
         ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
+            let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             var child = try Self.spawn(
                 configuration,
-                stdin: stdin,
+                stdin: stdinRedir,
                 stdout: stdout,
                 stderr: stderr,
                 allocator: allocator,
@@ -848,6 +886,7 @@
             allocator: Allocator = .default,
             backend: IO.Backend = FS.File.backend
         ) throws(IO.Error) -> (processIdentifier: Int32, terminationStatus: TerminationStatus) {
+            let stdinRedir = try Self.resolveSyncStdin(stdin, backend: backend)
             var child = try Self.spawn(
                 executable,
                 arguments: args,
@@ -856,7 +895,7 @@
                 workingDirectory: workingDirectory,
                 platformOptions: platformOptions,
                 preparation: preparation,
-                stdin: stdin,
+                stdin: stdinRedir,
                 stdout: stdout,
                 stderr: stderr,
                 allocator: allocator,

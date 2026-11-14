@@ -120,17 +120,34 @@ struct SyncDrainTests {
         #expect(elapsed < .seconds(20), "streaming wedged (took \(elapsed))")
     }
 
-    @Test("Streaming rejects piped stdin instead of wedging", .timeLimit(.minutes(1)))
+    @Test("Streaming rejects piped stdin on host instead of wedging", .timeLimit(.minutes(1)))
     func streamingPipedStdinRejected() throws {
         // A piped stdin is never written nor closed during a sync drain, so
-        // a child reading stdin would block forever. Fail fast (runSync has
-        // this wedge latent; the streaming API refuses it).
+        // a child reading stdin would block forever. Fail fast on host
+        // backends. VirtualIO pre-staged stdin still works
+        // (see streamingStagedStdin).
         do {
             _ = try Subprocess.runSyncStreaming(
                 Configuration(executable: .at("/bin/cat")),
                 stdin: .pipe,
                 onOutputLine: { _ in },
                 onErrorLine: { _ in }
+            )
+            Issue.record("piped stdin must throw invalidArgument")
+        } catch {
+            #expect(error == .invalidArgument)
+        }
+    }
+
+    @Test("runSync rejects piped stdin on host instead of wedging", .timeLimit(.minutes(1)))
+    func syncPipedStdinRejected() throws {
+        // Same rule as streaming: nobody writes a host stdin pipe during a
+        // sync drain. VirtualIO staged stdin keeps working (see the
+        // staged-stdin tests in ProcessTests).
+        do {
+            _ = try Subprocess.runSync(
+                Configuration(executable: .at("/bin/cat")),
+                stdin: .pipe
             )
             Issue.record("piped stdin must throw invalidArgument")
         } catch {
