@@ -317,6 +317,16 @@
         /// `failedToWriteToSubprocess` instead of truncating. Self-bounding:
         /// auto-expires, so a test cannot hang on a fault that never clears.
         public var faultRepeatedWrite: (errno: Int32, remaining: Int)?
+        /// Opt-in pipe capacity for hermetic backpressure tests. `nil`
+        /// (default) keeps writes unbounded — the standing behavior every
+        /// handler-based test relies on (one-shot spawn-time handlers cannot
+        /// retry, so a global cap would silently truncate them; proven by
+        /// mutant). Set to bound a specific test's pipes: writes past the
+        /// buffered byte count fail with `wouldBlock`, modeling a real pipe
+        /// buffer and letting tests reproduce sequential-drain wedges and
+        /// writer/reader interleave requirements without host syscalls.
+        /// Applies to runtime writes only; staged-stdin preload bypasses it.
+        public var pipeCapacity: Int?
         public var maxChunkSize: Int?
         public var readCount: Int = 0
         public var writeCount: Int = 0
@@ -701,11 +711,25 @@
                             lastErrno = 32  // EPIPE: no readers
                             return -1
                         }
+                        // Opt-in backpressure: bound buffered bytes, report
+                        // wouldBlock at capacity like a real full pipe. The
+                        // default (nil) stays unbounded; see pipeCapacity.
+                        let room: Int
+                        if let cap = pipeCapacity {
+                            room = max(0, cap - entry.file.pipeBuffer.count)
+                            if room == 0 {
+                                lastErrno = wouldBlockErrno
+                                return -1
+                            }
+                        } else {
+                            room = maxToWrite
+                        }
+                        let capped = min(maxToWrite, room)
                         let typedBuf = buf.assumingMemoryBound(to: UInt8.self)
-                        for i in 0..<maxToWrite {
+                        for i in 0..<capped {
                             entry.file.pipeBuffer.append(typedBuf[i])
                         }
-                        return maxToWrite
+                        return capped
                     }
                     let typedBuf = buf.assumingMemoryBound(to: UInt8.self)
                     var offset = Int(entry.offset)

@@ -43,8 +43,7 @@ struct SubprocessBackendContractTests {
     }
 
     @Test("Spawned child is peekable, killable, and reaps with signal status")
-    func processLifecycle() throws {
-        // Held child trapping TERM: peek reports alive, TERM is ignored,
+    func processLifecycle() throws {        // Held child trapping TERM: peek reports alive, TERM is ignored,
         // KILL exits, wait reaps .signaled(9) exactly once.
         for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
             let vio = VirtualIO(platform: platform)
@@ -64,4 +63,146 @@ struct SubprocessBackendContractTests {
             #expect(vio.processes[pid] == nil, "reaped child must be gone on \(platform)")
         }
     }
+
+    @Test("Bounded pipe reports wouldBlock at capacity and recovers")
+    func boundedPipeBackpressure() throws {
+        // Accounting half of pipeCapacity: full pipe fails fast with
+        // wouldBlock (never truncates, never blocks), draining reopens room,
+        // and every byte round-trips exactly.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.pipeCapacity = 64
+            let backend = vio.makeBackend()
+            let pipe = try IO.Pipe.make(nonBlocking: true, backend: backend)
+            let wfd = pipe.writeEnd.rawFd
+            let rfd = pipe.readEnd.rawFd
+            let payload = [UInt8](repeating: 65, count: 200)
+            var done = 0
+            payload.withUnsafeBytes { raw in
+                while done < payload.count {
+                    let n = backend.write(wfd, raw.baseAddress! + done, payload.count - done)
+                    if n <= 0 { break }
+                    done += n
+                }
+            }
+            #expect(done == 64, "bounded pipe must stop at capacity on \(platform), wrote \(done)")
+            var probe = [UInt8](repeating: 65, count: 1)
+            let full = probe.withUnsafeMutableBytes { backend.write(wfd, $0.baseAddress!, 1) }
+            #expect(full < 0, "full pipe must fail on \(platform)")
+            #expect(backend.lastError() == .wouldBlock, "full pipe must report wouldBlock on \(platform)")
+            // Drain 10: exactly 10 bytes of room reopen, no more.
+            var head = [UInt8](repeating: 0, count: 10)
+            let r = head.withUnsafeMutableBytes { backend.read(rfd, $0.baseAddress!, $0.count) }
+            #expect(r == 10)
+            #expect(head.allSatisfy { $0 == 65 })
+            var topped = 0
+            while topped < 64 {
+                let n = probe.withUnsafeMutableBytes { backend.write(wfd, $0.baseAddress!, 1) }
+                if n <= 0 { break }
+                topped += n
+            }
+            #expect(topped == 10, "drained room must accept exactly 10 bytes on \(platform), took \(topped)")
+            let again = probe.withUnsafeMutableBytes { backend.write(wfd, $0.baseAddress!, 1) }
+            #expect(again < 0, "pipe must be full again on \(platform)")
+            #expect(backend.lastError() == .wouldBlock)
+            // Drain everything: the 64 bytes round-trip exactly.
+            var rest: [UInt8] = []
+            var chunk = [UInt8](repeating: 0, count: 32)
+            while rest.count < 64 {
+                let n = chunk.withUnsafeMutableBytes { backend.read(rfd, $0.baseAddress!, $0.count) }
+                #expect(n > 0, "bytes must be available on \(platform)")
+                rest.append(contentsOf: chunk[0..<n])
+            }
+            #expect(rest.count == 64 && rest.allSatisfy { $0 == 65 })
+            _ = backend.close(rfd)
+            _ = backend.close(wfd)
+        }
+    }
+
+    @Test("Sequential reader wedges on bounded pipes; interleave drains")
+    func boundedPipeWedge() async throws {
+        // Hermetic F24: writer must deliver A (256B through a 64B pipe) before
+        // touching B. A sequential reader starting at B waits on an empty
+        // pipe while the writer is parked on full A — the wedge, proven by a
+        // bounded readBefore timeout (never a hang). Draining A unparks the
+        // writer and everything completes byte-exact.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.pipeCapacity = 64
+            let backend = vio.makeBackend()
+            let pipeA = try IO.Pipe.make(nonBlocking: true, backend: backend)
+            let pipeB = try IO.Pipe.make(nonBlocking: true, backend: backend)
+            let payloadA = [UInt8](repeating: 65, count: 256)
+            let payloadB = [UInt8](repeating: 66, count: 128)
+            let writer = Task {
+                await writeAllVirtual(backend: backend, fd: pipeA.writeEnd.rawFd, bytes: payloadA)
+                await writeAllVirtual(backend: backend, fd: pipeB.writeEnd.rawFd, bytes: payloadB)
+                _ = backend.close(pipeA.writeEnd.rawFd)
+                _ = backend.close(pipeB.writeEnd.rawFd)
+            }
+            // Head start: writer fills A and parks on wouldBlock. Even under
+            // scheduling delay the wedge proof holds — B is empty until A
+            // completes, strictly ordered.
+            try? await Task.sleep(for: .milliseconds(200))
+            // Phase 1: a B-first sequential reader observes nothing before the
+            // deadline — the writer is parked on full A and never reaches B.
+            // Bounded at 1s by construction; a hang here would fail, never wedge.
+            let t0 = Instant.now()
+            var sawData = false
+            while Instant.now() < t0 + Duration.seconds(1) {
+                var probe = [UInt8](repeating: 0, count: 64)
+                let n = probe.withUnsafeMutableBytes {
+                    backend.read(pipeB.readEnd.rawFd, $0.baseAddress!, $0.count)
+                }
+                if n > 0 { sawData = true; break }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(!sawData, "B-first read must wedge on \(platform)")
+            // Phase 2: drain A (unparks writer), then B to EOF. All exact.
+            let gotA = await drainExactlyVirtual(backend: backend, fd: pipeA.readEnd.rawFd, count: 256)
+            #expect(gotA == payloadA, "A must drain exact on \(platform)")
+            let gotB = await drainExactlyVirtual(backend: backend, fd: pipeB.readEnd.rawFd, count: 128)
+            #expect(gotB == payloadB, "B must arrive after A on \(platform)")
+            await writer.value
+            _ = backend.close(pipeA.readEnd.rawFd)
+            _ = backend.close(pipeB.readEnd.rawFd)
+        }
+    }
+}
+
+// MARK: - Bounded-pipe test helpers
+
+/// Writes all bytes, sleeping through wouldBlock like a real nonblocking
+/// writer. Iteration-capped so a broken pipe model fails fast, never hangs.
+private func writeAllVirtual(backend: IO.Backend, fd: Int32, bytes: [UInt8]) async {
+    var done = 0
+    var rounds = 0
+    while done < bytes.count, rounds < 10_000 {
+        rounds += 1
+        let n = bytes.withUnsafeBytes { backend.write(fd, $0.baseAddress! + done, bytes.count - done) }
+        if n > 0 { done += n; continue }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    if done < bytes.count {
+        Issue.record("writer stalled after \(rounds) rounds (\(done)/\(bytes.count) bytes)")
+    }
+}
+
+/// Reads exactly `count` bytes from an open pipe, sleeping through wouldBlock.
+/// Bounded like the writer: fails fast instead of hanging the runner.
+private func drainExactlyVirtual(backend: IO.Backend, fd: Int32, count: Int) async -> [UInt8] {
+    var out: [UInt8] = []
+    var chunk = [UInt8](repeating: 0, count: 64)
+    var rounds = 0
+    while out.count < count, rounds < 10_000 {
+        rounds += 1
+        let n = chunk.withUnsafeMutableBytes { backend.read(fd, $0.baseAddress!, $0.count) }
+        if n > 0 { out.append(contentsOf: chunk[0..<n]); continue }
+        if n == 0 { break }  // EOF
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    if out.count < count {
+        Issue.record("drain stalled after \(rounds) rounds (\(out.count)/\(count) bytes)")
+    }
+    return out
 }
