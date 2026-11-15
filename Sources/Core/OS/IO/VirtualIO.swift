@@ -309,6 +309,14 @@
         /// self-bounding: it auto-expires, so a test cannot hang forever
         /// on a fault that never clears.
         public var faultRepeatedRead: (errno: Int32, remaining: Int)?
+        /// Sustained write fault: the next `remaining` writes fail with
+        /// `errno`, then writes proceed normally. Mirrors
+        /// `faultRepeatedRead` for the input-feeder retry loop
+        /// (`StandardInputWriter.write`): EINTR and wouldBlock must be
+        /// retried transparently, every other errno must throw
+        /// `failedToWriteToSubprocess` instead of truncating. Self-bounding:
+        /// auto-expires, so a test cannot hang on a fault that never clears.
+        public var faultRepeatedWrite: (errno: Int32, remaining: Int)?
         public var maxChunkSize: Int?
         public var readCount: Int = 0
         public var writeCount: Int = 0
@@ -627,6 +635,12 @@
                 if let fault = faultNextWriteErrno {
                     faultNextWriteErrno = nil
                     lastErrno = fault
+                    return -1
+                }
+                if var repeated = faultRepeatedWrite, repeated.remaining > 0 {
+                    repeated.remaining -= 1
+                    faultRepeatedWrite = repeated.remaining > 0 ? repeated : nil
+                    lastErrno = repeated.errno
                     return -1
                 }
                 guard let buf, count >= 0 else {

@@ -198,6 +198,54 @@
             }
         }
 
+        @Test("StandardInputWriter write fault throws failedToWriteToSubprocess")
+        func testWriteFaultThrows() async throws {
+            // Write-side mirror of midStreamErrorThrows: a mid-stream errno
+            // must throw instead of reporting a short write as success.
+            let vIO = VirtualIO(platform: .linux)
+            let backend = vIO.makeBackend()
+            let pipe = try IO.Pipe.make(nonBlocking: true, backend: backend)
+            let writer = StandardInputWriter(rawFd: pipe.writeEnd.rawFd, backend: backend)
+            vIO.faultNextWriteErrno = 5
+            do {
+                _ = try await writer.write(Array("staged".utf8))
+                Issue.record("write must throw on a mid-stream fault, not truncate")
+            } catch {
+                #expect(error.code == .failedToWriteToSubprocess)
+            }
+            _ = backend.close(pipe.readEnd.rawFd)
+            _ = backend.close(pipe.writeEnd.rawFd)
+        }
+
+        @Test("StandardInputWriter survives sustained wouldBlock and EINTR retries")
+        func testSustainedWriteRetrySurvives() async throws {
+            // Write-side mirror of sustainedRetrySurvives: faultRepeatedWrite
+            // faults the next N writes then auto-expires. wouldBlock×5 and
+            // EINTR×5 per platform, writeCount proves the loop ran (5 faults
+            // + data writes), payload intact. One-shot faultNextWriteErrno
+            // cannot pin the loop — it fires once.
+            for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+                for errno in [VirtualIO(platform: platform).wouldBlockErrno, 4] {
+                    let vio = VirtualIO(platform: platform)
+                    let backend = vio.makeBackend()
+                    let pipe = try IO.Pipe.make(nonBlocking: true, backend: backend)
+                    let writer = StandardInputWriter(rawFd: pipe.writeEnd.rawFd, backend: backend)
+                    let payload: [UInt8] = Array("hello\nworld\n".utf8)
+                    vio.faultRepeatedWrite = (errno: errno, remaining: 5)
+                    let before = vio.writeCount
+                    let n = try await writer.write(payload)
+                    #expect(n == payload.count)
+                    #expect(vio.writeCount - before >= 6, "retry loop must run on \(platform) errno \(errno)")
+                    var buf = [UInt8](repeating: 0, count: 64)
+                    let r = buf.withUnsafeMutableBytes { backend.read(pipe.readEnd.rawFd, $0.baseAddress, $0.count) }
+                    #expect(r == payload.count)
+                    #expect(Array(buf[0..<r]) == payload)
+                    _ = backend.close(pipe.readEnd.rawFd)
+                    _ = backend.close(pipe.writeEnd.rawFd)
+                }
+            }
+        }
+
         @Test("Execution.send failure surfaces processControlFailed with cause")
         func testProcessControlFailed() async throws {
             // No ambient scope (see testFailedToWriteInvalidFd note): the kill
