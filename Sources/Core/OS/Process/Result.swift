@@ -131,6 +131,12 @@
 
         extension ExecutionResult: Copyable where ClosureResult: Copyable {}
 
+        extension ExecutionResult: Equatable
+        where ClosureResult: Equatable, Output.OutputType: Equatable, Error.OutputType: Equatable {}
+
+        extension ExecutionResult: Hashable
+        where ClosureResult: Hashable, Output.OutputType: Hashable, Error.OutputType: Hashable {}
+
         extension ExecutionResult: CustomStringConvertible
         where Output.OutputType: CustomStringConvertible, Error.OutputType: CustomStringConvertible {
             public var description: String {
