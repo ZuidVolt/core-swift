@@ -642,6 +642,33 @@ i32 core_reactor_poll(i32 reactor_fd, core_reactor_event_t* _Nonnull events, i32
 // Process Operations Implementation
 // ============================================================================
 
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
+// pidfd numbers are jointly allocated on x86_64/aarch64/riscv64; gate on the
+// two CI arches and keep the kill(pid) fallback elsewhere. (An earlier
+// revision used 422 here, which is preadv2, not pidfd_send_signal — the
+// pidfd branch silently signaled nothing. Verified against the kernel
+// syscall tables: pidfd_send_signal = 424, pidfd_open = 434.)
+static constexpr isize CR_NR_pidfd_open = 434;
+static constexpr isize CR_NR_pidfd_send_signal = 424;
+
+// Best-effort pidfd for an unreaped child. Safe against PID reuse: our own
+// reap is the only thing that frees the pid, and it happens after this
+// returns. CLOEXEC so spawned grandchildren never inherit it. Any failure
+// yields -1 and the caller keeps pid-based kill/wait.
+static i32 core_pidfd_open(i32 pid) noexcept {
+    const isize pfd = syscall(CR_NR_pidfd_open, static_cast<isize>(pid), 0);
+    if (pfd < 0) {
+        return -1;
+    }
+    const i32 fd = static_cast<i32>(pfd);
+    if (fcntl(fd, 2 /* F_SETFD */, 1 /* FD_CLOEXEC */) != 0) {
+        (void)close(fd);
+        return -1;
+    }
+    return fd;
+}
+#endif
+
 i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonnull path,
                const char* _Nullable const* _Nonnull argv,
                const char* _Nullable const* _Nullable envp,
@@ -823,10 +850,10 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
         }
 
         *out_pid = child;
-#ifdef __linux__
-        const isize pfd = syscall(434, static_cast<isize>(child), 0);
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
+        const i32 pfd = core_pidfd_open(child);
         if (pfd >= 0) {
-            *out_pidfd = static_cast<i32>(pfd);
+            *out_pidfd = pfd;
         }
 #endif
         return 0;
@@ -848,11 +875,11 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
 
     *out_pid = pid;
 
-#ifdef __linux__
-    // Try to obtain pidfd on Linux (kernel >= 5.3, __NR_pidfd_open = 434)
-    const isize pfd = syscall(434, static_cast<isize>(pid), 0);
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
+    // Best-effort: keep -1 (pid-based kill/wait) when the kernel predates 5.3.
+    const i32 pfd = core_pidfd_open(pid);
     if (pfd >= 0) {
-        *out_pidfd = static_cast<i32>(pfd);
+        *out_pidfd = pfd;
     }
 #endif
 
@@ -871,13 +898,19 @@ i32 core_waitpid(i32 pid, i32 /*pidfd*/, i32* _Nonnull out_status, i32 options) 
 }
 
 i32 core_kill(i32 pid, i32 pidfd, i32 signal, i32 to_process_group) noexcept {
-#ifdef __linux__
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
     if (to_process_group == 0 && pidfd >= 0) {
-        // __NR_pidfd_send_signal = 422
-        const isize res =
-            syscall(422, static_cast<isize>(pidfd), static_cast<isize>(signal), nullptr, 0);
+        const isize res = syscall(CR_NR_pidfd_send_signal, static_cast<isize>(pidfd),
+                                  static_cast<isize>(signal), nullptr, 0);
         if (res == 0) {
             return 0;
+        }
+        // ESRCH/EPERM from a valid pidfd is authoritative (target gone or
+        // denied): falling back to kill(pid) could signal a recycled pid.
+        // EBADF means the borrowed pidfd outlived its owner — only then is
+        // the pid-based fallback safe-ish (and the best available).
+        if (*__errno_location() != 9 /* EBADF */) {
+            return -1;
         }
     }
     const i32 target_pid = (to_process_group != 0) ? -pid : pid;

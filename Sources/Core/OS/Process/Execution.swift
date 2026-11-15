@@ -49,6 +49,13 @@
                 var status: Int32 = 0
                 _ = backend.processWaitPid(pid, pidfd, &status, 1)  // WNOHANG
             }
+            // Sole owner (~Copyable): exactly-once close. VirtualIO and mock
+            // backends synthesize pidfd -1, so this only fires for host Linux
+            // spawns. wait() deliberately leaves the fd open — its lifetime
+            // is the handle's, which ends here at the latest.
+            if pidfd >= 0 {
+                _ = backend.close(pidfd)
+            }
         }
 
         // MARK: - Lifetime-Safe Borrowing
@@ -433,8 +440,9 @@
                     return recorded
                 }
                 var rawStatus: Int32 = 0
-                // WNOHANG: never blocks; pidfd is unused by every backend
-                // (core_waitpid ignores it; VirtualIO never references it).
+                // WNOHANG: never blocks. core_waitpid ignores pidfd; on host
+                // Linux the pid-based wait is race-free for our own unreaped
+                // children (only the reaper frees the pid).
                 if backend.processWaitPid(processIdentifier, -1, &rawStatus, 1) == processIdentifier {
                     let status = TerminationStatus(rawWaitStatus: rawStatus)
                     reapedBox.record(status)

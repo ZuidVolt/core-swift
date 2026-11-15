@@ -65,13 +65,23 @@ to subprocess and may trap-not-implemented on a minimal port.
    overwrites its recorded status (Unix preserves it). The sync liveness
    guard (`Execution.swift:193`) relies on this — never signal dead children
    or exit statuses clobber (`terminateReapsExited` proves it).
-7. **Teardown always ends in SIGKILL.** Both ladders append the terminal kill
+7. **pidfds (host Linux only).** `core_spawn` best-efforts a CLOEXEC
+   pidfd per child (x86_64/aarch64; -1 elsewhere, including all Apple
+   platforms). Non-group kills prefer `pidfd_send_signal` (syscall 424 —
+   a prior 422 was preadv2 and silently signaled nothing) with an
+   EBADF-only pid fallback: ESRCH/EPERM from a valid pidfd is authoritative
+   and must NOT fall back, or a recycled pid could be signaled. `ChildProcess`
+   (~Copyable, single owner) closes its pidfd exactly once in `deinit`;
+   `Execution` and other borrowers hold the int only and tolerate EBADF.
+   `waitpid` stays pid-based: reaping your own unreaped child is already
+   race-free.
+8. **Teardown always ends in SIGKILL.** Both ladders append the terminal kill
    rung unconditionally, including for empty input sequences. The kill rung
    inherits process-group targeting from the last explicit step.
-8. **Reaping is single-winner.** Concurrent teardowns/waits must not
+9. **Reaping is single-winner.** Concurrent teardowns/waits must not
    double-reap into ECHILD: one shared reaped-state box per Execution,
    losers replay the winner's status (`ReapedBox`, `Execution.swift:372`).
-9. **Virtual fds are monotonic, never reused** (VirtualIO `nextFd` from 100).
+10. **Virtual fds are monotonic, never reused** (VirtualIO `nextFd` from 100).
    Double-close is harmless. A port may differ but must keep close-idempotent
    and document its reuse discipline, because tests close explicitly.
 
