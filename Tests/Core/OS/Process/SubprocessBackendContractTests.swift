@@ -119,6 +119,35 @@ struct SubprocessBackendContractTests {
         }
     }
 
+    @Test("Bounded pipes carry a full flood through runSync byte-exact")
+    func boundedFloodRunSync() throws {
+        // Hermetic flood: 300KB staged through 64B pipes via the drip
+        // reservoir, drained by runSync's interleave loop. The pre-fix
+        // sequential drain would wedge on the first full pipe; byte-exact
+        // arrival on both streams proves every byte crossed. Fast: refills
+        // are synchronous in the read path, no sleeps involved.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.pipeCapacity = 64
+            let bigOut = [UInt8](repeating: 65, count: 200_000)
+            let bigErr = [UInt8](repeating: 66, count: 100_000)
+            vio.registerProcessHandler(path: "/bin/flood") { io, _, _, _, stdoutFd, stderrFd in
+                io.stageDrip(bigOut, to: stdoutFd)
+                io.stageDrip(bigErr, to: stderrFd)
+                return 0
+            }
+            let result = try Subprocess.runSync(
+                Configuration(executable: .at("/bin/flood")),
+                maxOutputBytes: 300_000,
+                backend: vio.makeBackend()
+            )
+            #expect(result.terminationStatus == .exited(0), "flood child must exit cleanly on \\(platform)")
+            #expect(result.standardOutput == bigOut, "stdout must arrive exact on \\(platform)")
+            #expect(result.standardError == bigErr, "stderr must arrive exact on \\(platform)")
+            #expect(vio.processes.isEmpty, "flood child must be reaped on \\(platform)")
+        }
+    }
+
     @Test("Sequential reader wedges on bounded pipes; interleave drains")
     func boundedPipeWedge() async throws {
         // Hermetic F24: writer must deliver A (256B through a 64B pipe) before

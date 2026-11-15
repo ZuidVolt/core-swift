@@ -603,6 +603,17 @@
                     let maxToRead = maxChunkSize.map { min(count, $0) } ?? count
 
                     if entry.file.isPipe {
+                        // Trickle release: a non-empty reservoir refills the
+                        // buffer (up to capacity) whenever a read finds it
+                        // drained, so EOF below provably means the writer is
+                        // done, not merely outpaced.
+                        let dripKey = ObjectIdentifier(entry.file)
+                        if entry.file.pipeBuffer.isEmpty, let rest = dripReservoir[dripKey], !rest.isEmpty {
+                            let quantum = min(rest.count, pipeCapacity ?? rest.count)
+                            entry.file.pipeBuffer.append(contentsOf: rest.prefix(quantum))
+                            let remaining = rest.dropFirst(quantum)
+                            dripReservoir[dripKey] = remaining.isEmpty ? nil : Array(remaining)
+                        }
                         if entry.file.pipeBuffer.isEmpty {
                             if entry.file.isWriteClosed {
                                 return 0  // EOF on pipe
@@ -1542,6 +1553,36 @@
             // Explicit return: see registerProcessHandler.
             stateLock.withLock { _ in
                 stagedStdin.removeValue(forKey: path)
+                return
+            }
+        }
+
+        /// Trickle-feed reservoir per pipe, keyed by the underlying file's
+        /// identity. `stageDrip` appends; the pipe read path releases into
+        /// the buffer refill-to-capacity whenever a read finds it drained.
+        /// Models a writer that always has more data — pair with
+        /// `pipeCapacity` for hermetic flood tests. Keyed by file, not fd:
+        /// a pipe's read and write ends are different fds over one shared
+        /// `VirtualFile`, and the stager only ever sees the handler's end.
+        /// A non-empty reservoir suppresses EOF structurally (the writer is
+        /// alive by definition); EOF needs an exhausted reservoir AND a
+        /// closed write end. Stdout and stderr drip independently.
+        public var dripReservoir: [ObjectIdentifier: [UInt8]] = [:]
+
+        /// Stages trickle-feed bytes for a pipe: held in the reservoir and
+        /// released into the pipe buffer as the reader drains it, instead of
+        /// landing all at once like a handler write. Call from a process
+        /// handler with its stdout/stderr fds to simulate a flooding child
+        /// through a bounded pipe (`pipeCapacity`); without a capacity the
+        /// first drained read releases everything (degenerates to preload).
+        /// Runs outside lock regions (handlers are invoked unlocked), so it
+        /// takes `stateLock` itself; the read path touches the dict directly
+        /// under its own lock.
+        public func stageDrip(_ bytes: [UInt8], to fd: Int32) {
+            guard !bytes.isEmpty, fd >= 0 else { return }
+            stateLock.withLock { _ in
+                guard let file = descriptors[fd]?.file else { return }
+                dripReservoir[ObjectIdentifier(file), default: []].append(contentsOf: bytes)
                 return
             }
         }
