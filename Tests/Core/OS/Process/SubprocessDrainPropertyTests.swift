@@ -1,5 +1,6 @@
 import Core
 import PropertyBased
+import Synchronization
 import Testing
 
 /// Generative enforcement for the sync interleave drain and the async capture
@@ -715,6 +716,101 @@ extension SubprocessDrainPropertyTests {
                 #expect(error == .interrupted, "expected interrupted on \(platform), got \(error)")
             }
             #expect(vio.processes.isEmpty, "cancelled child must be reaped on \(platform)")
+        }
+    }
+
+    @Test("OwnedArgs runSync honors past deadline and reaps")
+    func ownedArgsDeadlineFires() throws {
+        // The OwnedArgs overloads accept deadline/isCancelled; this pins
+        // the passthrough (the config funnel is covered by syncDeadlineFires).
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            var arena = Arena(capacity: 64 * 1_024)
+            let args = OwnedArgs(in: &arena)
+            let env = OwnedEnv(in: &arena)
+            do {
+                _ = try Subprocess.runSync(
+                    executable: .at("/bin/sleeper"),
+                    arguments: args,
+                    environment: env,
+                    backend: vio.makeBackend(),
+                    deadline: Instant.now() - .seconds(1)
+                )
+                Issue.record("past deadline must throw on \(platform)")
+            } catch {
+                #expect(error == .timedOut, "expected timedOut on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "timed-out child must be reaped on \(platform)")
+        }
+    }
+
+    @Test("OwnedArgs runSync honors cancel and reaps")
+    func ownedArgsCancelAborts() throws {
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.trappedSignals = [15]
+            vio.registerProcessHandler(path: "/bin/sleeper") { _, _, _, _, _, _ in 0 }
+            var arena = Arena(capacity: 64 * 1_024)
+            let args = OwnedArgs(in: &arena)
+            let env = OwnedEnv(in: &arena)
+            do {
+                _ = try Subprocess.runSync(
+                    executable: .at("/bin/sleeper"),
+                    arguments: args,
+                    environment: env,
+                    backend: vio.makeBackend(),
+                    isCancelled: { true }
+                )
+                Issue.record("cancelled run must throw on \(platform)")
+            } catch {
+                #expect(error == .interrupted, "expected interrupted on \(platform), got \(error)")
+            }
+            #expect(vio.processes.isEmpty, "cancelled child must be reaped on \(platform)")
+        }
+    }
+
+    @Test("Streaming delivers lines live before child exit")
+    func streamingDeliversLive() throws {
+        // Liveness lock: the handler writes one line, then the held child
+        // parks with pipes open (no EOF possible). The backstop witnesses at
+        // 500ms — child still alive — so a delivered line proves live
+        // per-pass delivery. A buffer-until-EOF implementation delivers
+        // nothing and fails the witness. Mutex boxes: the witness runs on a
+        // Task while the drain owns the test thread.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.holdProcessesRunning = true
+            vio.registerProcessHandler(path: "/bin/trickle") { io, _, _, _, stdoutFd, _ in
+                writeText("live-line\n", to: stdoutFd, on: io)
+                return 0
+            }
+            let seen = Mutex<[String]>([])
+            let witness = Mutex<(lines: [String], childAlive: Bool)?>(nil)
+            let _ = Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                witness.withLock {
+                    $0 = (seen.withLock { Array($0) }, !vio.processes.isEmpty)
+                }
+                if let pid = vio.processes.keys.first {
+                    _ = vio.finishProcess(pid: pid, exitStatus: 0)
+                }
+            }
+            let result = try Subprocess.runSyncStreaming(
+                Configuration(executable: .at("/bin/trickle")),
+                backend: vio.makeBackend(),
+                onOutputLine: { line in seen.withLock { $0.append(line) } },
+                onErrorLine: { _ in }
+            )
+            #expect(result.status == .exited(0))
+            let w = witness.withLock { $0 }
+            #expect(w?.lines == ["live-line"], "line must arrive while the child is alive on \(platform), got \(String(describing: w))")
+            #expect(w?.childAlive == true, "child must still be held at the witness on \(platform)")
+            #expect(seen.withLock { $0 } == ["live-line"])
+            #expect(vio.processes.isEmpty, "finished child must be reaped on \(platform)")
         }
     }
 

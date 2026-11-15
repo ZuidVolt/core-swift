@@ -85,7 +85,8 @@ import CoreCxx
             if collected.count > self.maxSize {
                 throw SubprocessError(
                     code: .outputLimitExceeded,
-                    reason: "Subprocess produced more than the \(self.maxSize)-byte limit"
+                    reason: "Subprocess produced more than the \(self.maxSize)-byte limit",
+                    limit: self.maxSize
                 )
             }
             return try collected.withSpan { span in try self.output(from: ByteSpan(span)) }

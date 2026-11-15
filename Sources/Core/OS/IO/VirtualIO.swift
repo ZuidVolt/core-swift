@@ -1737,6 +1737,13 @@
                     lastErrno = 0
                     return 0
                 }
+                // NOTE: stricter than Unix — a real kill() on an unreaped
+                // zombie succeeds without changing waitpid status, but here
+                // any signal overwrites the recorded exit (even on an
+                // already-exited entry). Sync teardown relies on this: the
+                // isPotentiallyStillAlive guard never signals dead children,
+                // preserving their true status (see terminateReapsExited —
+                // without the guard the status clobbers to signaled).
                 entry.terminationSignal = sig
                 if sig == 9 || !trappedSignals.contains(sig) {
                     entry.isExited = true

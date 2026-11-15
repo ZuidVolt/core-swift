@@ -77,4 +77,35 @@ struct AsyncCaptureTests {
             }
         }
     }
+
+    @Test("Cancelled capture throws interrupted instead of returning partial", .timeLimit(.minutes(1)))
+    func cancelledCaptureThrows() async throws {
+        // Pins the throw-semantic against a future partial-return change:
+        // bytes already staged are dropped when the wait is cancelled.
+        // (Upstream returns partial here; revisit only if Perch/Vigil ask.)
+        let vio = VirtualIO(platform: .linux)
+        let backend = vio.makeBackend()
+        let pipe = try IO.Pipe.make(nonBlocking: true, backend: backend)
+        let payload: [UInt8] = Array("partial-data".utf8)
+        let n = payload.withUnsafeBytes { raw in
+            backend.write(pipe.writeEnd.rawFd, raw.baseAddress, payload.count)
+        }
+        #expect(n == payload.count)
+        // Write end stays open: the reader consumes the payload, then parks
+        // in waitForRead with no EOF coming — cancel lands mid-wait.
+        let t = Task {
+            try await BytesOutput().captureOutput(
+                fromFd: pipe.readEnd.rawFd, backend: backend, allocator: .system)
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        t.cancel()
+        do {
+            _ = try await t.value
+            Issue.record("cancelled capture must throw, not return partial")
+        } catch let error as IO.Error {
+            #expect(error == .interrupted, "expected interrupted, got \(error)")
+        }
+        _ = backend.close(pipe.readEnd.rawFd)
+        _ = backend.close(pipe.writeEnd.rawFd)
+    }
 }

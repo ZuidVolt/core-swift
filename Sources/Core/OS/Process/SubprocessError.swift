@@ -12,11 +12,16 @@
         public let underlyingError: IO.Error?
         /// Additional context or reason for this failure.
         public let reason: String?
+        /// The configured output limit, when `code == .outputLimitExceeded`.
+        /// Upstream carries this in its error context; without it the limit
+        /// is only visible inside the human-readable reason string.
+        public let limit: Int?
 
-        public init(code: Self.Code, underlyingError: IO.Error? = nil, reason: String? = nil) {
+        public init(code: Self.Code, underlyingError: IO.Error? = nil, reason: String? = nil, limit: Int? = nil) {
             self.code = code
             self.underlyingError = underlyingError
             self.reason = reason
+            self.limit = limit
         }
     }
 
