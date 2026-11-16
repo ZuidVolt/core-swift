@@ -79,8 +79,86 @@ struct CommandResult: Sendable {
     var output: String
 }
 
-func runCommand(_ executable: String, _ args: [String], echoOnError: Bool = false, stdin: Data? = nil) -> CommandResult
-{
+// MARK: - Streaming + disk log (SwiftFilter-shaped)
+
+/// Per-invocation log under Scripts/.cache/remote-logs/. Every streamed
+/// chunk is appended verbatim as it arrives, framed by a header (what/where/
+/// when) and a footer (exit code, duration). `tail -f` the path printed at
+/// startup for live viewing; the file persists after for post-mortems.
+final class RunLog: @unchecked Sendable {
+    let path: String
+    private let handle: FileHandle
+    private let lock = NSLock()
+    private let start = Date()
+
+    init?(verb: String) {
+        let dir = "Scripts/.cache/remote-logs"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: start)
+            .replacingOccurrences(of: ":", with: "-")
+        self.path = "\(dir)/remote-\(verb)-\(stamp).log"
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let h = FileHandle(forWritingAtPath: path) else { return nil }
+        self.handle = h
+        writeLine("=== remote \(verb) @ \(BOX_TARGET) started \(start) ===")
+    }
+
+    func write(_ bytes: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        try? handle.write(contentsOf: bytes)
+    }
+
+    func writeLine(_ line: String) {
+        if let d = (line + "\n").data(using: .utf8) { write(d) }
+    }
+
+    func close(exit: Int32) {
+        let secs = String(format: "%.1f", Date().timeIntervalSince(start))
+        writeLine("=== exit=\(exit) after \(secs)s ===")
+        try? handle.close()
+    }
+}
+
+var currentLog: RunLog? = nil
+
+/// Reader: forwards one pipe to the terminal AND the log AND the
+/// accumulated buffer. `availableData` blocks without a runloop; EOF
+/// (empty Data) ends the loop. Runs on a DispatchGroup thread.
+func streamPipe(_ fh: FileHandle, log: RunLog?, into acc: LockedData, group: DispatchGroup) {
+    group.enter()
+    DispatchQueue.global().async {
+        defer { group.leave() }
+        while true {
+            let chunk = fh.availableData
+            if chunk.isEmpty { break }
+            FileHandle.standardOutput.write(chunk)
+            log?.write(chunk)
+            acc.append(chunk)
+        }
+    }
+}
+
+/// Locked accumulator for streamed bytes (returned for `which` parsing).
+final class LockedData: @unchecked Sendable {
+    private var data = Data()
+    private let lock = NSLock()
+    func append(_ chunk: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        data.append(chunk)
+    }
+    var bytes: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return data
+    }
+}
+
+func runCommand(
+    _ executable: String, _ args: [String], echoOnError: Bool = false, stdin: Data? = nil,
+    quiet: Bool = false
+) -> CommandResult {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = args
@@ -105,24 +183,52 @@ func runCommand(_ executable: String, _ args: [String], echoOnError: Bool = fals
             return CommandResult(exitCode: 127, output: "failed to launch \(executable): \(error)")
         }
     }
-    process.waitUntilExit()
-    let out = String(decoding: outPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    let err = String(decoding: errPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    let combined = out + (err.isEmpty ? "" : "\n[stderr]\n" + err)
-    if echoOnError, process.terminationStatus != 0 {
-        fputs(combined, stderr)
+    // Stream live like a pty: reader threads forward every chunk to the
+    // terminal and the disk log the moment it arrives, instead of dumping
+    // everything at exit. `quiet` (tool lookups) collects silently.
+    let group = DispatchGroup()
+    let acc = LockedData()
+    let log = quiet ? nil : currentLog
+    if quiet {
+        group.enter()
+        DispatchQueue.global().async {
+            defer { group.leave() }
+            while true {
+                let chunk = outPipe.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                acc.append(chunk)
+            }
+        }
+        group.enter()
+        DispatchQueue.global().async {
+            defer { group.leave() }
+            while true {
+                let chunk = errPipe.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                acc.append(chunk)
+            }
+        }
+    } else {
+        streamPipe(outPipe.fileHandleForReading, log: log, into: acc, group: group)
+        streamPipe(errPipe.fileHandleForReading, log: log, into: acc, group: group)
     }
+    process.waitUntilExit()
+    // Closing our read ends is unnecessary (child exit EOFs the readers);
+    // just wait for the threads to drain, then report.
+    group.wait()
+    let combined = String(decoding: acc.bytes, as: UTF8.self)
     return CommandResult(exitCode: process.terminationStatus, output: combined)
 }
 
 func which(_ tool: String) -> String {
-    let r = runCommand("/usr/bin/which", [tool])
+    let r = runCommand("/usr/bin/which", [tool], quiet: true)
     let first = r.output.split(separator: "\n").first.map(String.init) ?? tool
     return r.exitCode == 0 ? first : tool
 }
 
 func fail(_ message: String) -> Never {
     fputs("REMOTE fail\t\(message)\n", stderr)
+    currentLog?.close(exit: 1)
     exit(1)
 }
 
@@ -203,17 +309,17 @@ func shQuote(_ s: String) -> String {
 
 // MARK: - Verbs
 
-func cmdCheck(_ inv: Invocation) {
+func cmdCheck(_ inv: Invocation) -> Int32 {
     let timeout = Int(flag(inv, "timeout", "t") ?? "60") ?? 60
     let r = remote(
         "uname -a; echo ---; swift --version 2>&1 | head -2; echo ---; nproc; uptime; echo ---; df -h ~ | tail -1",
         timeoutSecs: timeout)
-    print(r.output, terminator: "")
     print("BOX\tcheck\texit=\(r.exitCode)")
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
-func cmdSync(_ inv: Invocation) {
+func cmdSync(_ inv: Invocation) -> Int32 {
     let timeout = Int(flag(inv, "timeout", "t") ?? "300") ?? 300
     var args = ["-az", "--delete"]
     if hasFlag(inv, "no-delete") {
@@ -232,26 +338,26 @@ func cmdSync(_ inv: Invocation) {
         full = [which("timeout"), "\(timeout)"] + full
     }
     let r = runCommand(full[0], Array(full.dropFirst()))
-    print(r.output, terminator: "")
     print(
         "SYNC\tsync\tdelete=\(hasFlag(inv, "no-delete") ? "no" : "yes")\tdry-run=\(hasFlag(inv, "dry-run", "n") ? "yes" : "no")\texit=\(r.exitCode)"
     )
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
-func cmdBuild(_ inv: Invocation) {
+func cmdBuild(_ inv: Invocation) -> Int32 {
     let timeout = Int(flag(inv, "timeout", "t") ?? "600") ?? 600
     var cmd = "cd \(BOX_DIR) && swift build"
     if let t = flag(inv, "target") {
         cmd += " --target \(t)"
     }
     let r = remote(cmd, timeoutSecs: timeout)
-    print(r.output, terminator: "")
     print("BUILD\tbuild\texit=\(r.exitCode)")
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
-func cmdTest(_ inv: Invocation) {
+func cmdTest(_ inv: Invocation) -> Int32 {
     let timeout = Int(flag(inv, "timeout", "t") ?? "600") ?? 600
     var cmd = "cd \(BOX_DIR) && swift test"
     if hasFlag(inv, "skip-build") {
@@ -261,12 +367,12 @@ func cmdTest(_ inv: Invocation) {
         cmd += " --filter \(shQuote(f))"
     }
     let r = remote(cmd, timeoutSecs: timeout)
-    print(r.output, terminator: "")
     print("TEST\ttest\texit=\(r.exitCode)")
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
-func cmdRun(_ inv: Invocation) {
+func cmdRun(_ inv: Invocation) -> Int32 {
     guard let file = inv.positionals.first else {
         fail("run needs a local file: Remote run <file> [-- args...]")
     }
@@ -286,25 +392,25 @@ func cmdRun(_ inv: Invocation) {
         cmd += " " + inv.positionals.dropFirst().joined(separator: " ")
     }
     let r = remote(cmd, timeoutSecs: timeout)
-    print(r.output, terminator: "")
     print("RUN\trun\tfile=\(base)\texit=\(r.exitCode)")
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
-func cmdShell(_ inv: Invocation) {
+func cmdShell(_ inv: Invocation) -> Int32 {
     guard !inv.positionals.isEmpty else {
         fail("shell needs a command: Remote shell <cmd...>")
     }
     let timeout = Int(flag(inv, "timeout", "t") ?? "300") ?? 300
-    // Joined verbatim; runs under /bin/sh -c. Fish never sees it, but single
-    // quotes inside still break the -c quoting — keep commands quote-free.
+    // Joined verbatim and piped to /bin/sh -s on the box; fish never
+    // parses it, so quotes/pipes/semicolons all survive intact.
     let r = remote(inv.positionals.joined(separator: " "), timeoutSecs: timeout)
-    print(r.output, terminator: "")
     print("SHELL\tshell\texit=\(r.exitCode)")
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
-func cmdFetch(_ inv: Invocation) {
+func cmdFetch(_ inv: Invocation) -> Int32 {
     guard inv.positionals.count >= 2 else {
         fail("fetch needs paths: Remote fetch <remote-path> <local-path>")
     }
@@ -315,19 +421,19 @@ func cmdFetch(_ inv: Invocation) {
         full = [which("timeout"), "\(timeout)"] + full
     }
     let r = runCommand(full[0], Array(full.dropFirst()))
-    print(r.output, terminator: "")
     print("FETCH\tfetch\tsrc=\(inv.positionals[0])\texit=\(r.exitCode)")
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
-func cmdWipe(_ inv: Invocation) {
+func cmdWipe(_ inv: Invocation) -> Int32 {
     guard hasFlag(inv, "force") else {
         fail("wipe deletes \(BOX_DIR) on \(BOX_HOST); re-run with --force")
     }
     let r = remote("rm -rf \(BOX_DIR) \(BOX_RUN_DIR)", timeoutSecs: 120)
-    print(r.output, terminator: "")
     print("WIPE\twipe\tforced\texit=\(r.exitCode)")
-    if r.exitCode != 0 { exit(r.exitCode) }
+    if r.exitCode != 0 { return r.exitCode }
+    return 0
 }
 
 func usage() {
@@ -347,30 +453,46 @@ func usage() {
           wipe --force                 delete the remote mirror (refuses otherwise)
         Global: --timeout=N / -t N per-verb remote timeout (check 60, sync 300,
           build/test 600, run/shell 300, fetch 120).
-        Notes: remote commands run under /bin/sh -c (box login shell is fish;
-          travel via ssh stdin to /bin/sh -s, so no quoting layer touches them. The remote dir is scratch by
-          contract — never store anything else in it. Nothing here modifies the
-          local tree except fetch with explicit paths.
+        Notes: remote commands travel via ssh stdin to /bin/sh -s, so no
+          quoting layer touches them (fish never parses the payload). Every
+          byte of output streams live to this terminal AND to a disk log
+          (the LOG row prints its path; tail -f it from another shell).
+          The remote dir is scratch by contract — never store anything else
+          in it. Nothing here modifies the local tree except fetch with
+          explicit paths.
         All : -h/--help on any verb prints this.
         """)
 }
 
 checkSelfRecompile()
+// Unbuffered stdout: reader threads write their chunks via raw syscalls the
+// moment they arrive; print() must not lag behind in a stdio buffer when
+// piped (just recipes, log scrapers), or the LOG row would trail the stream.
+setbuf(stdout, nil)
 let inv = parseArgs(CommandLine.arguments)
 if inv.verb == "help" || inv.verb == "-h" || inv.verb == "--help" || hasFlag(inv, "h", "help") {
     usage()
     exit(0)
 }
+currentLog = RunLog(verb: inv.verb)
+if let log = currentLog {
+    print("LOG\tlog\tpath=\(log.path)")
+} else {
+    fputs("REMOTE warn\tcould not open log file; continuing without disk log\n", stderr)
+}
+let code: Int32
 switch inv.verb {
-case "check": cmdCheck(inv)
-case "sync": cmdSync(inv)
-case "build": cmdBuild(inv)
-case "test": cmdTest(inv)
-case "run": cmdRun(inv)
-case "shell": cmdShell(inv)
-case "fetch": cmdFetch(inv)
-case "wipe": cmdWipe(inv)
+case "check": code = cmdCheck(inv)
+case "sync": code = cmdSync(inv)
+case "build": code = cmdBuild(inv)
+case "test": code = cmdTest(inv)
+case "run": code = cmdRun(inv)
+case "shell": code = cmdShell(inv)
+case "fetch": code = cmdFetch(inv)
+case "wipe": code = cmdWipe(inv)
 default:
     usage()
-    exit(1)
+    code = 1
 }
+currentLog?.close(exit: code)
+exit(code)
