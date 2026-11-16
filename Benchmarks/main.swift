@@ -25,7 +25,9 @@ func getResidentMemoryKiB() -> Int {
         return 0
     #else
         var usage = rusage()
-        if getrusage(RUSAGE_SELF, &usage) == 0 {
+        // RUSAGE_SELF is 0 on Linux; the Glibc overlay types it as
+        // __rusage_who (not the Int32 __rusage_who_t getrusage wants).
+        if getrusage(RUSAGE_SELF.rawValue, &usage) == 0 {
             return usage.ru_maxrss
         }
         return 0

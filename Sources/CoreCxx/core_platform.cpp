@@ -757,7 +757,7 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
 
     if (actions != nullptr) {
         if (actions->process_group_id >= 0) {
-            flags |= 0x0002U; // POSIX_SPAWN_SETPGROUP
+            flags |= 0x0002U; // POSIX_SPAWN_SETPGROUP (both OSes)
             (void)posix_spawnattr_setpgroup(&attr, actions->process_group_id);
         }
 #ifdef __APPLE__
@@ -766,10 +766,22 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
         }
 #endif
         if (actions->create_session != 0) {
-            flags |= 0x0400U; // POSIX_SPAWN_SETSID
+#ifdef __linux__
+            flags |= 0x0080U; // POSIX_SPAWN_SETSID (Linux; Darwin uses 0x0400)
+#else
+            flags |= 0x0400U; // POSIX_SPAWN_SETSID (Darwin)
+#endif
         }
     }
-    (void)posix_spawnattr_setflags(&attr, static_cast<short>(flags));
+    // Fail loudly on rejected flags: glibc validates (e.g. an out-of-range
+    // bit returns EINVAL) and a silent ignore would drop sigmask/sigdefault
+    // setsid together, spawning children with the parent's mask.
+    rc = posix_spawnattr_setflags(&attr, static_cast<short>(flags));
+    if (rc != 0) {
+        (void)posix_spawnattr_destroy(&attr);
+        (void)posix_spawn_file_actions_destroy(&fa);
+        return rc;
+    }
 
     if (actions != nullptr && actions->configurator != nullptr) {
         const i32 cfg_rc = actions->configurator(
@@ -827,7 +839,12 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
                 _exit(127);
             }
 
+            // POSIX_SPAWN_SETEXEC is Apple-only (0x40 is USEVFORK on Linux,
+            // which must not be set here — the manual fork above already
+            // happened, so the child wants a plain exec spawn).
+#ifdef __APPLE__
             flags |= 0x0040U; // POSIX_SPAWN_SETEXEC
+#endif
             (void)posix_spawnattr_setflags(&attr, static_cast<short>(flags));
             i32 exec_pid = 0;
             const i32 spawn_rc = posix_spawn(&exec_pid, path, &fa, &attr, actual_argv, actual_env);
