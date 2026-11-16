@@ -369,7 +369,7 @@ introduced three hazards Core must not adopt:
 - [ ] Delete the tern-local copies as items land (replace with Core API).
 
 **PureJSON**
-- [x] Value ADT (done in draft: `JsonValue` indirect enum + `JsonField` nominal type, `Tests/Core/Parsers/PureJson.swift`).
+- [x] Value ADT (done in draft, green macOS + Linux: `JsonValue` indirect enum, `JsonField` nominal type, `Tests/Core/Parsers/PureJson.swift`; combinators, builder DSL, escape corpus, manifest roundtrip all in-file).
 - [x] `field` / nested `at` with path-prefixed faults + `one_of` (draft, green).
 - [x] Write side: `JsonValue` -> text with escaping, non-finite -> null (draft, green incl. surrogate pairs).
 - [x] Benchmark vs cursor: ~6x for full materialization on 90KB doc (release).
