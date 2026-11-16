@@ -814,6 +814,29 @@ extension SubprocessDrainPropertyTests {
         }
     }
 
+    @Test("Streaming flushes a trailing partial line at EOF")
+    func streamingTailFlush() throws {
+        // No test pinned SyncLineSplitter.finish() through the drain: a
+        // newline-less tail must still be delivered exactly once.
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.registerProcessHandler(path: "/bin/notrail") { io, _, _, _, stdoutFd, _ in
+                writeText("unterminated", to: stdoutFd, on: io)
+                return 0
+            }
+            var seen: [String] = []
+            let result = try Subprocess.runSyncStreaming(
+                Configuration(executable: .at("/bin/notrail")),
+                backend: vio.makeBackend(),
+                onOutputLine: { seen.append($0) },
+                onErrorLine: { _ in }
+            )
+            #expect(result.status == .exited(0))
+            #expect(seen == ["unterminated"], "tail must flush on \(platform), got \(seen)")
+            #expect(vio.processes.isEmpty)
+        }
+    }
+
     @Test("runSyncStreaming past deadline throws timedOut and reaps")
     func streamingDeadlineFires() throws {
         for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {

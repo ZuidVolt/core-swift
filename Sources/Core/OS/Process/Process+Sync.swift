@@ -178,6 +178,109 @@
             }
         }
 
+        /// Single interleave engine for the three sync drains. Both fds are
+        /// drained in one loop: draining one side to completion first deadlocks
+        /// when the child fills the other past the pipe buffer while this side
+        /// stays open-but-silent (the ffmpeg shape). Either side stops at its
+        /// sink's cap or EOF; a pass with no progress sleeps 10ms.
+        ///
+        /// The sinks own bytes-vs-cap and EOF policy (truncate, stage,
+        /// split lines); cancel and deadline are checked every pass
+        /// (`.interrupted` / `.timedOut`).
+        /// Sink errors surface as values, not throws: a `try` of a typed-throws
+        /// call inside a non-trailing closure literal infers `any Error` and
+        /// fails conversion to the parameter's `throws(IO.Error)`, so the
+        /// sinks report `IO.Error?` (`nil` = ok) instead.
+        private static func drainInterleaved(
+            outFd: Int32?,
+            errFd: Int32?,
+            chunkCapacity: Int,
+            backend: IO.Backend,
+            deadline: Instant?,
+            isCancelled: () -> Bool,
+            onOutBytes: (UnsafeRawBufferPointer) -> IO.Error?,
+            onOutEof: () -> IO.Error?,
+            onErrBytes: (UnsafeRawBufferPointer) -> IO.Error?,
+            onErrEof: () -> IO.Error?
+        ) throws(IO.Error) {
+            if let outFd { try Self.requireNonBlocking(outFd, backend: backend) }
+            if let errFd { try Self.requireNonBlocking(errFd, backend: backend) }
+            defer {
+                if let outFd { _ = backend.close(outFd) }
+                if let errFd { _ = backend.close(errFd) }
+            }
+            var outDone = outFd == nil
+            var errDone = errFd == nil
+            while !outDone || !errDone {
+                if isCancelled() { throw IO.Error.interrupted }
+                if let deadline, Instant.now() >= deadline { throw IO.Error.timedOut }
+                var progressed = false
+                if let outFd, !outDone {
+                    var stepErr: IO.Error?
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: chunkCapacity) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            if let err = onOutBytes(UnsafeRawBufferPointer(start: base, count: n)) {
+                                stepErr = err
+                                return false
+                            }
+                            return true
+                        case .eof:
+                            outDone = true
+                            if let err = onOutEof() {
+                                stepErr = err
+                            }
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    progressed = madeProgress
+                }
+                if let errFd, !errDone {
+                    var stepErr: IO.Error?
+                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: chunkCapacity) { chunk in
+                        guard let base = chunk.baseAddress else { return false }
+                        switch Self.drainOnceSync(
+                            errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
+                            backend: backend)
+                        {
+                        case .bytes(let n):
+                            if let err = onErrBytes(UnsafeRawBufferPointer(start: base, count: n)) {
+                                stepErr = err
+                                return false
+                            }
+                            return true
+                        case .eof:
+                            errDone = true
+                            if let err = onErrEof() {
+                                stepErr = err
+                            }
+                            return false
+                        case .wait:
+                            return false
+                        case .failure(let err):
+                            stepErr = err
+                            return false
+                        }
+                    }
+                    if let err = stepErr { throw err }
+                    progressed = progressed || madeProgress
+                }
+                if !progressed {
+                    Clock.sleep(.milliseconds(10))
+                }
+            }
+        }
+
         /// Drains piped stdout and stderr concurrently into fixed stack buffers.
         /// Truncates silently at capacity (mirrors `maxOutputBytes`). Zero heap allocation.
         ///
@@ -195,71 +298,28 @@
         ) throws(IO.Error) {
             let outFd = child.takeStdout()?.release()
             let errFd = child.takeStderr()?.release()
-            defer {
-                if let outFd { _ = backend.close(outFd) }
-                if let errFd { _ = backend.close(errFd) }
-            }
-            if let outFd { try Self.requireNonBlocking(outFd, backend: backend) }
-            if let errFd { try Self.requireNonBlocking(errFd, backend: backend) }
-
-            var outDone = outFd == nil
-            var errDone = errFd == nil
-            while !outDone || !errDone {
-                if isCancelled() { throw IO.Error.interrupted }
-                if let deadline, Instant.now() >= deadline { throw IO.Error.timedOut }
-                var progressed = false
-                if let outFd, !outDone {
-                    var stepErr: IO.Error?
-                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 512) { chunk in
-                        guard let base = chunk.baseAddress else { return false }
-                        switch Self.drainOnceSync(
-                            outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
-                        case .bytes(let n):
-                            for i in 0..<min(n, stdoutBuffer.remainingCapacity) { stdoutBuffer.append(chunk[i]) }
-                            return true
-                        case .eof:
-                            outDone = true
-                            return false
-                        case .wait:
-                            return false
-                        case .failure(let err):
-                            stepErr = err
-                            return false
-                        }
+            try Self.drainInterleaved(
+                outFd: outFd,
+                errFd: errFd,
+                chunkCapacity: 512,
+                backend: backend,
+                deadline: deadline,
+                isCancelled: isCancelled,
+                onOutBytes: { buf in
+                    for i in 0..<min(buf.count, stdoutBuffer.remainingCapacity) {
+                        stdoutBuffer.append(buf[i])
                     }
-                    if let err = stepErr { throw err }
-                    progressed = madeProgress
-                }
-                if let errFd, !errDone {
-                    var stepErr: IO.Error?
-                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 512) { chunk in
-                        guard let base = chunk.baseAddress else { return false }
-                        switch Self.drainOnceSync(
-                            errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
-                        case .bytes(let n):
-                            for i in 0..<min(n, stderrBuffer.remainingCapacity) { stderrBuffer.append(chunk[i]) }
-                            return true
-                        case .eof:
-                            errDone = true
-                            return false
-                        case .wait:
-                            return false
-                        case .failure(let err):
-                            stepErr = err
-                            return false
-                        }
+                    return nil
+                },
+                onOutEof: { nil },
+                onErrBytes: { buf in
+                    for i in 0..<min(buf.count, stderrBuffer.remainingCapacity) {
+                        stderrBuffer.append(buf[i])
                     }
-                    if let err = stepErr { throw err }
-                    progressed = progressed || madeProgress
-                }
-                if !progressed {
-                    Clock.sleep(.milliseconds(10))
-                }
-            }
+                    return nil
+                },
+                onErrEof: { nil }
+            )
         }
 
         /// Drains piped stdout and stderr concurrently, staging into `allocator`
@@ -282,77 +342,28 @@
         ) throws(IO.Error) -> ([UInt8], [UInt8]) {
             let outFd = child.takeStdout()?.release()
             let errFd = child.takeStderr()?.release()
-            defer {
-                if let outFd { _ = backend.close(outFd) }
-                if let errFd { _ = backend.close(errFd) }
-            }
-            if let outFd { try Self.requireNonBlocking(outFd, backend: backend) }
-            if let errFd { try Self.requireNonBlocking(errFd, backend: backend) }
-
             var collectedOut = List<UInt8>(allocator: allocator)
             var collectedErr = List<UInt8>(allocator: allocator)
-            var outDone = outFd == nil
-            var errDone = errFd == nil
-            while !outDone || !errDone {
-                if isCancelled() { throw IO.Error.interrupted }
-                if let deadline, Instant.now() >= deadline { throw IO.Error.timedOut }
-                var progressed = false
-                if let outFd, !outDone {
-                    var stepErr: IO.Error?
-                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
-                        guard let base = chunk.baseAddress else { return false }
-                        switch Self.drainOnceSync(
-                            outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
-                        case .bytes(let n):
-                            let toTake = min(n, maxOutputBytes - collectedOut.count)
-                            let read = UnsafeBufferPointer(start: base, count: toTake)
-                            collectedOut.append(contentsOf: Span(_unsafeElements: read))
-                            return true
-                        case .eof:
-                            outDone = true
-                            return false
-                        case .wait:
-                            return false
-                        case .failure(let err):
-                            stepErr = err
-                            return false
-                        }
-                    }
-                    if let err = stepErr { throw err }
-                    progressed = madeProgress
-                }
-                if let errFd, !errDone {
-                    var stepErr: IO.Error?
-                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
-                        guard let base = chunk.baseAddress else { return false }
-                        switch Self.drainOnceSync(
-                            errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
-                        case .bytes(let n):
-                            let toTake = min(n, maxOutputBytes - collectedErr.count)
-                            let read = UnsafeBufferPointer(start: base, count: toTake)
-                            collectedErr.append(contentsOf: Span(_unsafeElements: read))
-                            return true
-                        case .eof:
-                            errDone = true
-                            return false
-                        case .wait:
-                            return false
-                        case .failure(let err):
-                            stepErr = err
-                            return false
-                        }
-                    }
-                    if let err = stepErr { throw err }
-                    progressed = progressed || madeProgress
-                }
-                if !progressed {
-                    Clock.sleep(.milliseconds(10))
-                }
-            }
+            try Self.drainInterleaved(
+                outFd: outFd,
+                errFd: errFd,
+                chunkCapacity: 4096,
+                backend: backend,
+                deadline: deadline,
+                isCancelled: isCancelled,
+                onOutBytes: { buf in
+                    let toTake = min(buf.count, maxOutputBytes - collectedOut.count)
+                    collectedOut.append(contentsOf: buf.prefix(toTake))
+                    return nil
+                },
+                onOutEof: { nil },
+                onErrBytes: { buf in
+                    let toTake = min(buf.count, maxOutputBytes - collectedErr.count)
+                    collectedErr.append(contentsOf: buf.prefix(toTake))
+                    return nil
+                },
+                onErrEof: { nil }
+            )
             let outBytes = collectedOut.withSpan { span in
                 span.withUnsafeBufferPointer { Array($0) }
             }
@@ -365,10 +376,10 @@
         /// Drains piped stdout and stderr concurrently, delivering complete
         /// lines to the callbacks instead of staging bytes. Checks `deadline`
         /// alongside `isCancelled` every pass (`.timedOut` / `.interrupted`).
-        /// Same interleave
-        /// loop as `drainChildSync` (shared `DrainStep` primitive): draining
-        /// stdout first would deadlock when the child fills stderr past the
-        /// pipe buffer while stdout stays open-but-silent (the ffmpeg shape).
+        /// Same interleave engine as every sync drain (`drainInterleaved`):
+        /// draining stdout first would deadlock when the child fills stderr
+        /// past the pipe buffer while stdout stays open-but-silent (the
+        /// ffmpeg shape).
         /// Either side stops at EOF; a pass with no progress sleeps 10ms.
         /// Trailing partial lines flush at EOF. Polls `isCancelled` every
         /// pass and throws `.interrupted` promptly (the caller tears down).
@@ -383,93 +394,44 @@
         ) throws(IO.Error) {
             let outFd = child.takeStdout()?.release()
             let errFd = child.takeStderr()?.release()
-            defer {
-                if let outFd { _ = backend.close(outFd) }
-                if let errFd { _ = backend.close(errFd) }
-            }
-            if let outFd { try Self.requireNonBlocking(outFd, backend: backend) }
-            if let errFd { try Self.requireNonBlocking(errFd, backend: backend) }
-
             var outSplitter = SyncLineSplitter()
             var errSplitter = SyncLineSplitter()
-            var outDone = outFd == nil
-            var errDone = errFd == nil
-            while !outDone || !errDone {
-                if isCancelled() { throw IO.Error.interrupted }
-                if let deadline, Instant.now() >= deadline { throw IO.Error.timedOut }
-                var progressed = false
-                if let outFd, !outDone {
-                    var stepErr: IO.Error?
-                    var fresh: [String] = []
-                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
-                        guard let base = chunk.baseAddress else { return false }
-                        switch Self.drainOnceSync(
-                            outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
-                        case .bytes(let n):
-                            do {
-                                fresh = try outSplitter.append(
-                                    UnsafeRawBufferPointer(start: UnsafeRawPointer(base), count: n),
-                                    maxLineLength: maxLineLength)
-                            } catch {
-                                stepErr = error as? IO.Error ?? .ioFailure
-                                return false
-                            }
-                            return true
-                        case .eof:
-                            outDone = true
-                            if let tail = outSplitter.finish() { fresh = [tail] }
-                            return false
-                        case .wait:
-                            return false
-                        case .failure(let err):
-                            stepErr = err
-                            return false
+            try Self.drainInterleaved(
+                outFd: outFd,
+                errFd: errFd,
+                chunkCapacity: 4096,
+                backend: backend,
+                deadline: deadline,
+                isCancelled: isCancelled,
+                onOutBytes: { buf in
+                    do {
+                        for line in try outSplitter.append(buf, maxLineLength: maxLineLength) {
+                            onOutputLine(line)
                         }
+                    } catch {
+                        return error as? IO.Error ?? .ioFailure
                     }
-                    if let err = stepErr { throw err }
-                    for line in fresh { onOutputLine(line) }
-                    progressed = madeProgress
-                }
-                if let errFd, !errDone {
-                    var stepErr: IO.Error?
-                    var fresh: [String] = []
-                    let madeProgress = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunk in
-                        guard let base = chunk.baseAddress else { return false }
-                        switch Self.drainOnceSync(
-                            errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
-                        case .bytes(let n):
-                            do {
-                                fresh = try errSplitter.append(
-                                    UnsafeRawBufferPointer(start: UnsafeRawPointer(base), count: n),
-                                    maxLineLength: maxLineLength)
-                            } catch {
-                                stepErr = error as? IO.Error ?? .ioFailure
-                                return false
-                            }
-                            return true
-                        case .eof:
-                            errDone = true
-                            if let tail = errSplitter.finish() { fresh = [tail] }
-                            return false
-                        case .wait:
-                            return false
-                        case .failure(let err):
-                            stepErr = err
-                            return false
+                    return nil
+                },
+                onOutEof: {
+                    if let tail = outSplitter.finish() { onOutputLine(tail) }
+                    return nil
+                },
+                onErrBytes: { buf in
+                    do {
+                        for line in try errSplitter.append(buf, maxLineLength: maxLineLength) {
+                            onErrorLine(line)
                         }
+                    } catch {
+                        return error as? IO.Error ?? .ioFailure
                     }
-                    if let err = stepErr { throw err }
-                    for line in fresh { onErrorLine(line) }
-                    progressed = progressed || madeProgress
+                    return nil
+                },
+                onErrEof: {
+                    if let tail = errSplitter.finish() { onErrorLine(tail) }
+                    return nil
                 }
-                if !progressed {
-                    Clock.sleep(.milliseconds(10))
-                }
-            }
+            )
         }
 
         /// Drains a spawned child with line streaming, then teardowns and waits.
