@@ -512,10 +512,16 @@ struct VirtualSocketPropertyTests {
 
         @Test("checkConnectResult and tryConnect handle EALREADY and SO_ERROR correctly")
         func testConnectResultValidation() throws {
-            // 1. Simulate Darwin with EALREADY (37)
+            // 1. Simulate EALREADY for the running platform (Darwin 37,
+            // Linux 114): tryConnect must report wouldBlock, not throw.
+#if os(Linux)
+            let alreadyErrno: Int32 = 114
+#else
+            let alreadyErrno: Int32 = 37
+#endif
             let darwinMock = MockBackend(base: .host)
             darwinMock.onConnect = { fd, addr, len in
-                darwinMock.lastErrno = 37  // Darwin EALREADY
+                darwinMock.lastErrno = alreadyErrno
                 return -1
             }
             try FS.File.withBackend(darwinMock.makeBackend()) {
@@ -529,7 +535,11 @@ struct VirtualSocketPropertyTests {
             let errorMock = MockBackend(base: .host)
             errorMock.onGetsockopt = { fd, level, optname, optval, optlen in
                 if let optval, let optlen, optlen.pointee >= 4 {
+#if os(Linux)
+                    let errCode: Int32 = 111  // Linux ECONNREFUSED
+#else
                     let errCode: Int32 = 61  // Darwin ECONNREFUSED
+#endif
                     UnsafeMutableRawPointer(optval).storeBytes(of: errCode, as: Int32.self)
                     optlen.pointee = 4
                     return 0

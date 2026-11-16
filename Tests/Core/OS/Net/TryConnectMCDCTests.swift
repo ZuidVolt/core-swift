@@ -8,12 +8,28 @@ struct TryConnectMCDCTests: VerifiedSuite {
         var errno: Int32
     }
 
+    // Hook errnos for the RUNNING platform: the mock injects raw errnos and
+    // the product maps them per backend.platform, so the matrix must speak
+    // the host's numbers (Darwin EAGAIN/EINPROGRESS/EALREADY/ECONNREFUSED;
+    // Linux EAGAIN/EINPROGRESS/EALREADY/ECONNREFUSED).
+#if os(Linux)
+    static let eAgain: Int32 = 11
+    static let eInProgress: Int32 = 115
+    static let eAlready: Int32 = 114
+    static let eRefused: Int32 = 111
+#else
+    static let eAgain: Int32 = 35
+    static let eInProgress: Int32 = 36
+    static let eAlready: Int32 = 37
+    static let eRefused: Int32 = 61
+#endif
+
     static let states = [
         ConnState(ret: 0, errno: 0),
-        ConnState(ret: -1, errno: 35),
-        ConnState(ret: -1, errno: 36),
-        ConnState(ret: -1, errno: 37),
-        ConnState(ret: -1, errno: 61),
+        ConnState(ret: -1, errno: eAgain),
+        ConnState(ret: -1, errno: eInProgress),
+        ConnState(ret: -1, errno: eAlready),
+        ConnState(ret: -1, errno: eRefused),
     ]
 
     enum ConnectOutcome: Sendable, Equatable, CustomStringConvertible {
@@ -58,10 +74,10 @@ struct TryConnectMCDCTests: VerifiedSuite {
         PredicateDecision<ConnState>(
             conditions: [
                 MCDCCondition("succeeded", group: "hook") { $0.ret == 0 },
-                MCDCCondition("c35", group: "hook") { $0.errno == 35 },
-                MCDCCondition("c36", group: "hook") { $0.errno == 36 },
-                MCDCCondition("c37", group: "hook") { $0.errno == 37 },
-                MCDCCondition("refused", group: "hook") { $0.errno == 61 },
+                MCDCCondition("cAgain", group: "hook") { $0.errno == eAgain },
+                MCDCCondition("cInProgress", group: "hook") { $0.errno == eInProgress },
+                MCDCCondition("cAlready", group: "hook") { $0.errno == eAlready },
+                MCDCCondition("refused", group: "hook") { $0.errno == eRefused },
             ],
             decide: decide,
             feasibleStates: states)
@@ -85,17 +101,17 @@ struct TryConnectMCDCTests: VerifiedSuite {
     @Test("Seeded operator faults are all killed")
     func mutationKills() {
         #expect(Self.outcome(ConnState(ret: 0, errno: 0)) == .ready)
-        #expect(Self.outcome(ConnState(ret: -1, errno: 61)) == .threw)
+        #expect(Self.outcome(ConnState(ret: -1, errno: Self.eRefused)) == .threw)
         Self.decision.verifyNonVacuous()
         let pairs = Self.decision.maskingPairs()
         let score = Self.decision.killScore(
             mutants: [
                 MCDCMutant("ret-only") { $0.ret == 0 },
-                MCDCMutant("single-errno") { $0.errno == 35 },
+                MCDCMutant("single-errno") { $0.errno == Self.eAgain },
                 MCDCMutant(
                     "refused-as-negation",
                     equivalent: "refused coincides with neither-ready-nor-wouldBlock on feasible lanes",
-                    decide: { $0.errno == 61 }
+                    decide: { $0.errno == Self.eRefused }
                 ),
             ],
             pairs: pairs,
