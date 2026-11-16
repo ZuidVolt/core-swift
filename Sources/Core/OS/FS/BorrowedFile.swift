@@ -9,6 +9,14 @@ extension FS {
     public struct BorrowedFile: ~Escapable, Copyable, BitwiseCopyable, Sendable {
         public let rawFd: Int32
 
+        /// Scratch size for chunked read loops. 64 KiB keeps large-file
+        /// drains at bulk-`read` throughput (measured equal to a single
+        /// fstat-sized buffer) while staying small enough for stack
+        /// temporaries on every thread that reads. Probed 2026-11; do not
+        /// shrink without re-running the read benchmarks.
+        @usableFromInline
+        static let readChunkBytes = 64 * 1024
+
         /// Borrows the file descriptor from an owning `File`.
         @inlinable
         @_lifetime(borrow owner)
@@ -414,9 +422,9 @@ extension FS {
             list.reserveCapacity(list.count + count)
             var remaining = count
             var loopResult: Result<Void, IO.Error> = .success(())
-            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunkBuf in
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: Self.readChunkBytes) { chunkBuf in
                 while remaining > 0 {
-                    let chunkSize = min(remaining, 4_096)
+                    let chunkSize = min(remaining, Self.readChunkBytes)
                     var span = MutableByteSpan(MutableSpan(_unsafeStart: chunkBuf.baseAddress!, count: chunkSize))
                     switch tryRead(into: &span) {
                     case .success(let n):
@@ -590,7 +598,7 @@ extension FS {
         public func readAll(into list: inout List<UInt8>) throws(IO.Error) -> Int {
             var total = 0
             var loopResult: Result<Void, IO.Error> = .success(())
-            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunkBuf in
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: Self.readChunkBytes) { chunkBuf in
                 while true {
                     var mutSpan = MutableByteSpan(MutableSpan(_unsafeElements: chunkBuf))
                     switch tryRead(into: &mutSpan) {
@@ -1023,7 +1031,7 @@ extension FS {
                 if let meta = try? metadata(), meta.isFile, meta.size > 0 {
                     result.reserveCapacity(Int(meta.size))
                 }
-                var chunk = [UInt8](repeating: 0, count: 4_096)
+                var chunk = [UInt8](repeating: 0, count: Self.readChunkBytes)
                 while true {
                     let n = try read(into: &chunk)
                     if n == 0 { break }
@@ -1140,9 +1148,9 @@ extension FS {
                 var remaining = count
                 var totalRead = 0
                 var fault: IO.Error?
-                withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 4_096) { chunkBuf in
+                withUnsafeTemporaryAllocation(of: UInt8.self, capacity: Self.readChunkBytes) { chunkBuf in
                     while remaining > 0 {
-                        let chunkSize = min(remaining, 4_096)
+                        let chunkSize = min(remaining, Self.readChunkBytes)
                         var span = MutableByteSpan(MutableSpan(_unsafeStart: chunkBuf.baseAddress!, count: chunkSize))
                         switch tryRead(into: &span) {
                         case .success(let n):

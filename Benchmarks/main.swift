@@ -689,6 +689,33 @@ print(
         (Double(elementCount) / Double(swissPreSet.capacity)) * 100.0))
 print("        Dense Raw Buffers:          Eliminates Optional<T> tags (saves 50% memory)")
 
+// 7. File read throughput: chunked drain vs bulk pread sized by fstat.
+// The 64 KiB interleave quantum (BorrowedFile.readChunkBytes, picked
+// 2026-11 by direct measurement) keeps large-file drains at bulk-read
+// throughput without changing pipe/proc-file semantics. This section pins
+// the medians; the numbers below are machine-class references, not gates.
+print("      7. File Read Throughput (10 MiB fixture, median of runs):")
+let benchBytes = 10 * 1024 * 1024
+let benchPath = (FileManager.default.temporaryDirectory.path as NSString)
+    .appendingPathComponent("core_read_bench_\(ProcessInfo.processInfo.processIdentifier).bin")
+do {
+    let filler = [UInt8](repeating: 0xAB, count: 1 << 20)
+    let benchOut = try FS.open(path: benchPath, flags: [.writeOnly, .create, .truncate])
+    for _ in 0..<10 { try benchOut.writeAll(from: filler) }
+    try benchOut.close()
+    let readBenchRuns = 5
+    let readUs = measureMedian(runs: readBenchRuns, iterations: 1) {
+        let fd = try! FS.open(path: benchPath, flags: .readOnly)
+        let got = try! fd.readAll()
+        blackHole(got.count)
+    }
+    let readMBs = Double(benchBytes) / (readUs / 1_000_000.0) / (1024.0 * 1024.0)
+    print(String(format: "        readAll 10 MiB median: %.2f ms (%.0f MiB/s)", readUs / 1000.0, readMBs))
+    try? FS.remove(at: benchPath)
+} catch {
+    print("        fixture setup failed: \(error) (skipping)")
+}
+
 print("\n================================================================")
 print("✔ All benchmark suites and safety invariants completed cleanly!")
 print("================================================================")

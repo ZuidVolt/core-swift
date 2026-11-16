@@ -243,4 +243,36 @@ struct FSIOTests {
         let streamContent = try FS.readString(from: streamPath)
         #expect(streamContent == "Formatted number: 42\nHex: 0xff\n")
     }
+
+    @Test("readAll round-trips multi-chunk payloads byte-exact on host and virtual backends")
+    func testReadAllLargeRoundtrip() throws {
+        // Crosses several 64 KiB interleave quanta (plus a partial tail), on
+        // both backends: pins the chunked drain against truncation, short
+        // reads, and off-by-capacity regressions. No timing assertions.
+        var payload = [UInt8]()
+        payload.reserveCapacity(300_000)
+        for i in 0..<300_000 {
+            payload.append(UInt8((i &* 2654435761) & 0xFF))
+        }
+        for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+            let vio = VirtualIO(platform: platform)
+            vio.files["big.bin"] = VirtualIO.VirtualFile(data: payload)
+            try FS.File.withBackend(vio.makeBackend()) {
+                let f = try FS.File.open(path: "big.bin", flags: .readOnly)
+                let got = try f.readAll()
+                #expect(got == payload, "virtual roundtrip exact on \(platform)")
+            }
+        }
+        let dir = tempDir()
+        defer { cleanupDir(dir) }
+        let filePath = dir + "/big.bin"
+        try FS.write(to: filePath, contents: payload)
+        let got = try FS.read(from: filePath)
+        #expect(got == payload, "host roundtrip exact")
+        let listed = try FS.open(path: filePath, flags: .readOnly)
+        var list = List<UInt8>(allocator: .system)
+        _ = try listed.readAll(into: &list)
+        let listBytes = list.withSpan { span in span.withUnsafeBufferPointer { Array($0) } }
+        #expect(listBytes == payload, "List variant exact")
+    }
 }
