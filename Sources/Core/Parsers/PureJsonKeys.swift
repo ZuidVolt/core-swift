@@ -60,7 +60,7 @@ extension PureJson {
         if words.count == 1 {
             out += words[0]
         } else {
-            out += words[0].lowercased()
+            out += keyLowerWord(words[0])
             for w in words[1...] { out += capitalizeWord(w) }
         }
         out += String(chars[(last + 1)...])
@@ -79,11 +79,11 @@ extension PureJson {
         var s = 1
         while s < chars.count {
             var u = s
-            while u < chars.count, !chars[u].isUppercase { u += 1 }
+            while u < chars.count, !keyIsUpper(chars[u]) { u += 1 }
             guard u < chars.count else { break }
             words.append(wordStart..<u)
             var l = u
-            while l < chars.count, !chars[l].isLowercase { l += 1 }
+            while l < chars.count, !keyIsLower(chars[l]) { l += 1 }
             guard l < chars.count else {
                 wordStart = u
                 break
@@ -100,7 +100,7 @@ extension PureJson {
         var out = ""
         for (n, r) in words.enumerated() {
             if n > 0 { out.append("_") }
-            out += String(chars[r]).lowercased()
+            out += keyLowerWord(String(chars[r]))
         }
         return out
     }
@@ -132,11 +132,62 @@ extension PureJson {
 
     // MARK: - Word casing (private)
 
+    #if hasFeature(Embedded)
+        // ASCII-only casing for embedded (see below): branch the four
+        // Unicode-table primitives once, here, so the algorithms above stay
+        // single-source on both configurations.
+        private static func keyIsUpper(_ c: Character) -> Bool { asciiIsUpper(c) }
+        private static func keyIsLower(_ c: Character) -> Bool { asciiIsLower(c) }
+        private static func keyLowerWord(_ s: String) -> String { asciiLowerWord(s) }
+    #else
+        private static func keyIsUpper(_ c: Character) -> Bool { c.isUppercase }
+        private static func keyIsLower(_ c: Character) -> Bool { c.isLowercase }
+        private static func keyLowerWord(_ s: String) -> String { s.lowercased() }
+    #endif
+
     /// Uppercase the first character, lowercase the rest — the
     /// locale-independent half of Foundation's `capitalized` that matters
     /// for key mapping (the Dutch-IJ titlecase edge is documented above).
     private static func capitalizeWord(_ w: String) -> String {
-        guard let f = w.first else { return w }
-        return String(f).uppercased() + String(w.dropFirst()).lowercased()
+        #if hasFeature(Embedded)
+            asciiCapitalizeWord(w)
+        #else
+            guard let f = w.first else { return w }
+            return String(f).uppercased() + String(w.dropFirst()).lowercased()
+        #endif
     }
+
+    #if hasFeature(Embedded)
+        // ASCII-only casing for embedded: the embedded stdlib has no Unicode
+        // case tables, so anything non-ASCII is caseless and passes through
+        // unchanged. Documented divergence (hosted lowercases per Unicode
+        // default casing): `ÉCOLE_TEST` maps to `ÉCOLE_TEST` here vs
+        // `écoleTest` hosted. ASCII keys — the overwhelmingly common case,
+        // and all JSON keys on MCUs in practice — behave identically;
+        // force the fallback on hosted (temporarily invert this condition)
+        // and the ASCII corpus passes unchanged.
+        private static func asciiIsUpper(_ c: Character) -> Bool {
+            guard let v = c.asciiValue else { return false }
+            return v >= 0x41 && v <= 0x5A
+        }
+
+        private static func asciiIsLower(_ c: Character) -> Bool {
+            guard let v = c.asciiValue else { return false }
+            return v >= 0x61 && v <= 0x7A
+        }
+
+        private static func asciiLowerWord(_ s: String) -> String {
+            String(decoding: s.utf8.map { $0 >= 0x41 && $0 <= 0x5A ? $0 + 32 : $0 }, as: UTF8.self)
+        }
+
+        private static func asciiCapitalizeWord(_ w: String) -> String {
+            var bytes = Array(w.utf8)
+            guard !bytes.isEmpty else { return w }
+            if bytes[0] >= 0x61 && bytes[0] <= 0x7A { bytes[0] -= 32 }
+            for i in 1..<bytes.count where bytes[i] >= 0x41 && bytes[i] <= 0x5A {
+                bytes[i] += 32
+            }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+    #endif
 }

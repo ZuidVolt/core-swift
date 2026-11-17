@@ -1244,7 +1244,15 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             touch(path: smokeSwiftObj)
 
             // 3. Link against hosted CoreCxx and run natively.
-            let linkRes = runCommand("/usr/bin/xcrun", ["clang++", smokeSwiftObj] + hostObjs + ["-o", smokeBin])
+            // -dead_strip is the macOS half of the firmware flow's
+            // --gc-sections: -ffunction-sections is emitted at compile, and
+            // without the link half the whole object (incl. unused Unicode
+            // table users) is retained and the link fails on missing
+            // embedded stdlib tables. Stripping keeps all live code; the IO
+            // paths under test are unaffected.
+            let linkRes = runCommand(
+                "/usr/bin/xcrun",
+                ["clang++", "-dead_strip", smokeSwiftObj] + hostObjs + ["-o", smokeBin])
             guard linkRes.exitCode == 0 else {
                 reportFailure(
                     title: "Hosted Embedded Smoke Link Failed",
