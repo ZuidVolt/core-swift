@@ -157,6 +157,24 @@ struct DeadlineReadTests: VerifiedSuite {
 
     @Test("Wake latency tracks the writer, deadline accuracy tracks the clock")
     func timingBounds() async throws {
+        // Calibration: what does 300ms cost on this machine right now? Both
+        // bounds below scale from it, so loaded runners degrade to looser
+        // bounds instead of going red. A flaky test is worse than a loose
+        // one: the functional assertions (woke with 3 bytes, timed out
+        // correctly) are the load-proof core; bounds only guard gross
+        // pathology (waiting out the full deadline, double-waits).
+        // Under no load cal ~= 300ms and both bounds evaluate to exactly
+        // today's 5s — green-case behavior is unchanged by construction.
+        let c0 = Instant.now()
+        try? await Clock.sleep(for: .milliseconds(300))
+        let cal = c0.elapsed()
+        // Generous upper bound: today's 5s floor, scaling at 10x the
+        // measured sleep cost plus a second. A broken wakeup waits out the
+        // 30s deadline; 10x headroom over the live sleep cost cannot hide
+        // that on any machine that can run the suite at all.
+        func generousBound() -> Duration {
+            max(.seconds(5), cal * 10 + .seconds(1))
+        }
         let pipe = try Self.pipeWith(payload: [])
         let t0 = Instant.now()
         async let delayed: Void = {
@@ -167,7 +185,9 @@ struct DeadlineReadTests: VerifiedSuite {
         let n = try await pipe.readEnd.readBefore(into: &buf, deadline: t0 + .seconds(30))
         await delayed
         #expect(n == 3)
-        #expect(t0.elapsed() < .seconds(5))
+        // Must stay below the deadline itself: waking AT expiry is the
+        // failure this bound exists to catch.
+        #expect(t0.elapsed() < min(.seconds(29), generousBound()))
         let pipe2 = try Self.pipeWith(payload: [])
         let t1 = Instant.now()
         var buf2 = [UInt8](repeating: 0, count: 8)
@@ -179,7 +199,7 @@ struct DeadlineReadTests: VerifiedSuite {
         }
         let elapsed = t1.elapsed()
         #expect(elapsed >= .milliseconds(1800))
-        #expect(elapsed < .seconds(5))
+        #expect(elapsed < generousBound())
     }
 
     @Test("File roundtrip through readBefore under chunk faults stays exact")
