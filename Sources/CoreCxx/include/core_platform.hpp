@@ -78,6 +78,11 @@ CR_NODISCARD i32 core_host_open(const char* _Nonnull path, i32 flags, u32 mode) 
 // Darwin.errno / Glibc.errno. Hosted platforms only.
 CR_NODISCARD i32 core_host_errno(void) noexcept;
 
+// Zeroes the calling thread's errno. Needed wherever C reports errors
+// out-of-band (readdir returns NULL at end-of-stream and on error; only a
+// pre-zeroed errno distinguishes them). Same importability story as above.
+void core_host_errno_set(i32 value) noexcept;
+
 // ============================================================================
 // Platform Socket Operations (atomic creation, non-blocking, cloexec)
 // ============================================================================

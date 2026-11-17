@@ -927,6 +927,17 @@ extension IO {
     }
 
     @usableFromInline
+    internal func hostZeroErrno() {
+        #if hasFeature(Embedded)
+            core_host_errno_set(0)
+        #elseif canImport(Darwin)
+            Darwin.errno = 0
+        #elseif canImport(Glibc)
+            Glibc.errno = 0
+        #endif
+    }
+
+    @usableFromInline
     internal func hostUnlink(_ context: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> Int32 {
         guard let path else { return -1 }
         #if canImport(Darwin)
@@ -1002,7 +1013,7 @@ extension IO {
         #if canImport(Darwin)
             guard let dir = Darwin.opendir(cPath) else { return -1 }
             defer { Darwin.closedir(dir) }
-            Darwin.errno = 0
+            hostZeroErrno()
             while let ent = Darwin.readdir(dir) {
                 let name: UnsafePointer<CChar> = withUnsafeBytes(of: ent.pointee.d_name) { raw in
                     raw.baseAddress!.assumingMemoryBound(to: CChar.self)
@@ -1011,11 +1022,11 @@ extension IO {
                 if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { continue }  // ".."
                 visit(visitCtx, name)
             }
-            return Darwin.errno == 0 ? 0 : -1
+            return hostGetErrno(context) == 0 ? 0 : -1
         #elseif canImport(Glibc)
             guard let dir = Glibc.opendir(cPath) else { return -1 }
             defer { Glibc.closedir(dir) }
-            Glibc.errno = 0
+            hostZeroErrno()
             while let ent = Glibc.readdir(dir) {
                 let name: UnsafePointer<CChar> = withUnsafeBytes(of: ent.pointee.d_name) { raw in
                     raw.baseAddress!.assumingMemoryBound(to: CChar.self)
@@ -1024,7 +1035,7 @@ extension IO {
                 if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { continue }  // ".."
                 visit(visitCtx, name)
             }
-            return Glibc.errno == 0 ? 0 : -1
+            return hostGetErrno(context) == 0 ? 0 : -1
         #else
             return -1
         #endif

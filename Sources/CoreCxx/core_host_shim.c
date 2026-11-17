@@ -46,6 +46,14 @@ core_shim_i32 core_host_errno(void) {
 #endif
 }
 
+void core_host_errno_set(core_shim_i32 value) {
+#if defined(__APPLE__)
+    *__error() = (int)value;
+#else
+    *__errno_location() = (int)value;
+#endif
+}
+
 #else
 
 // Bare-metal and unknown platforms: no hosted libc to bridge.
