@@ -101,8 +101,9 @@ video metrics, SIGINT policy).
   over an 85-case corpus: `file_name`/`stem`/`prefix`/`extension`/`parent`/
   `starts_with`/`ends_with`/`strip_prefix`/`join`/`with_extension` all match.
   Two findings: `parent()` now normalizes trailing dots like Rust (fixed,
-  pinned); absolute-segment `join` is a deliberate Odin fork (pinned, user
-  decision pending — see below). App `baseName`/`stemName`/`parentDir`
+  pinned); absolute-segment `join` is a settled Odin fork (user decision
+  2026-11-17: keep concat, no silent base-discard; Rust replace documented
+  in the `testJoinAbsoluteSegments` pin). App `baseName`/`stemName`/`parentDir`
   String shims stay as cold-path boundary conveniences (26x slower than
   borrows at 936ns vs 36ns, still sub-microsecond; hot loops must use
   `PathSpan` directly) — not tech debt, no deletion.
