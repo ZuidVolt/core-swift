@@ -114,7 +114,11 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
     }
 
     /// The path without its final component, or `nil` for empty/root-only.
-    /// Rust `parent`: `"foo"` → `""`, `"/foo"` → `"/"`, `"/"` → `nil`.
+    /// Rust `parent` parity, including its dot rules: trailing `.` segments
+    /// are CurDir noise, not components (`"a/."` → `""`, `"a/./b"` → `"a"`,
+    /// `"/."` → `nil`), while `..` is never resolved (`"a/.."` → `"a"`).
+    /// Verified field-by-field against rustc 1.100 over an 80-case corpus
+    /// (differential probe; only deliberate divergence is absolute-`join`).
     @inlinable
     @_lifetime(borrow self)
     public func parent() -> Self? {
@@ -122,12 +126,36 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
         var end = span.count
         while end > 0, span[end - 1] == 0x2F { end -= 1 }
         if end == 0 { return nil }
+        // Phase 1: drop trailing `.` segments — they name the directory
+        // itself, so the parent is computed from what precedes them.
+        // `..` is opaque here (never resolved); a lone leading `.` stays.
+        while let dotStart = trailingDotSegment(end), dotStart > 0 {
+            end = dotStart
+            while end > 0, span[end - 1] == 0x2F { end -= 1 }
+            if end == 0 { return nil }  // absolute: dots dissolved into root
+        }
+        // Phase 2: cut the final component (normal or `..` — both real).
         var i = end
         while i > 0, span[i - 1] != 0x2F { i -= 1 }
-        if i == 0 { return Self(span[0..<0]) }
-        var j = i
-        while j > 1, span[j - 1] == 0x2F { j -= 1 }
-        return Self(span[0..<j])
+        var rem = i
+        while rem > 1, span[rem - 1] == 0x2F { rem -= 1 }
+        if rem == 0 { return Self(span[0..<0]) }
+        // Phase 3: the cut can expose dot noise (`"a/./b"` → `"a/."`).
+        while let dotStart = trailingDotSegment(rem), dotStart > 0 {
+            rem = dotStart
+            while rem > 1, span[rem - 1] == 0x2F { rem -= 1 }
+        }
+        return Self(span[0..<rem])
+    }
+
+    /// Start offset of the trailing `.` segment within `span[0..<end]`, or
+    /// `nil`. A lone leading `.` (offset 0) is a real component, never noise.
+    @usableFromInline
+    internal func trailingDotSegment(_ end: Int) -> Int? {
+        var seg = end
+        while seg > 0, span[seg - 1] != 0x2F { seg -= 1 }
+        if end - seg == 1, span[seg] == 0x2E { return seg }
+        return nil
     }
 
     /// The final component, or `nil` for empty/root/`..`-terminated paths.

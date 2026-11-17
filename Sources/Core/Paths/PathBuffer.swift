@@ -303,6 +303,40 @@ public struct PathBuffer<let Capacity: Int>: Copyable, Sendable, Equatable, Hash
         return trySetExtension(ext) ? .success(()) : .failure(.capacityExceeded)
     }
 
+    /// Replaces the final component per Rust `with_file_name` rules:
+    /// `foo.png`+`bar` → `foo/bar`-style joins after dropping the old name
+    /// (`/tmp/foo.png`+`bar` → `/tmp/bar`, `foo/`+`bar` → `bar`,
+    /// `/tmp/foo`+`""` → `/tmp/`), pushing when there is no file name
+    /// (`..`+`x` → `../x`, `/`+`bar` → `/bar`). No Rust-style absolute
+    /// replace: an absolute `name` joins like any other segment (the pinned
+    /// `joined` fork applies here too). Every row of the oracle test below
+    /// was observed from rustc 1.100.
+    @inlinable
+    public mutating func trySetFileName(_ name: PathSpan) -> Bool {
+        // Bind the intermediate: chaining borrows off a temporary dangles.
+        let hasName: Bool = {
+            let path = toPathSpan()
+            return path.fileName() != nil
+        }()
+        if hasName {
+            guard removeLastComponent() else { return false }
+        }
+        if name.isEmpty {
+            // Rust `push("")`: separator unless empty or trailing already.
+            if text.isEmpty || text[text.count - 1] == pathSeparatorByte { return true }
+            return text.tryAppend(pathSeparatorByte)
+        }
+        return tryAppendPath(name)
+    }
+
+    /// `Result` spelling of `trySetFileName`. No `.emptyPath` case: without
+    /// a file name the operation degrades to a push, which always succeeds
+    /// within capacity.
+    @inlinable
+    public mutating func settingFileName(_ name: PathSpan) -> Result<Void, PathError> {
+        trySetFileName(name) ? .success(()) : .failure(.capacityExceeded)
+    }
+
     /// Normalizes in place through the single shared engine
     /// (`normalizeStaging`: linear reverse pass). All-or-nothing like every
     /// fallible path write in this layer — streaming writes stage in a local

@@ -159,6 +159,28 @@ struct PathSpanTests {
         expectParent("/foo/bar/", "/foo")
     }
 
+    @Test("Parent dot rules match Rust (differential probe vs rustc 1.100)")
+    func testParentDots() {
+        // Trailing `.` is CurDir noise, never a component; `..` is opaque.
+        expectParent("/.", nil)
+        expectParent("/a/.", "/")
+        expectParent("/a/./", "/")
+        expectParent("a/.", "")
+        expectParent("a/./", "")
+        expectParent("a/./b", "a")
+        expectParent("a/b/./c", "a/b")
+        expectParent("a/b/././c", "a/b")
+        expectParent("x/./y/../z", "x/./y/..")
+        expectParent("foo.txt/.", "")
+        expectParent("./a", ".")
+        expectParent("./.", "")
+        expectParent(".", "")
+        expectParent("..", "")
+        expectParent("a/..", "a")
+        expectParent("foo.txt/..", "foo.txt")
+        expectParent("a/../b", "a/..")
+    }
+
     @Test("File name matrix (Rust rules verbatim)")
     func testFileName() {
         expectFileName("/usr/bin/", "bin")
@@ -455,6 +477,26 @@ struct PathBufferTests {
         }
     }
 
+    @Test("Join follows Odin, not Rust, on absolute segments (pinned fork)")
+    func testJoinAbsoluteSegments() {
+        // Rust `join`/`push` REPLACES the base on an absolute segment
+        // (`/etc` + `/bin/sh` → `/bin/sh`); Odin `join` concatenates and
+        // cleans (`/etc/bin/sh`). Core follows Odin: in a fixed-capacity
+        // builder, silently discarding the base is the worse sin, and
+        // capacity accounting stays local. Verified against rustc 1.100
+        // (differential probe); this test pins the fork deliberately.
+        withPaths("/etc", "/bin/sh") { a, b in
+            var p = PathBuffer<64>(a)
+            p = p / b
+            expectPathEqual(p.toPathSpan(), "/etc/bin/sh")
+        }
+        withPaths("foo", "/bar") { a, b in
+            var p = PathBuffer<64>(a)
+            p = p / b
+            expectPathEqual(p.toPathSpan(), "foo/bar")
+        }
+    }
+
     @Test("joined(with:) infers capacity from context")
     func testJoined() {
         withPaths("a", "b/c") { a, b in
@@ -515,6 +557,39 @@ struct PathBufferTests {
             expectPathEqual(p.toPathSpan(), "/")
             let r2 = p.removeLastComponent()
             #expect(!r2)
+        }
+    }
+
+    @Test("trySetFileName follows Rust with_file_name (rustc oracle)")
+    func testSetFileName() {
+        // Every row observed from rustc 1.100 (differential probe).
+        let rows: [(String, String, String)] = [
+            ("/tmp/foo.png", "bar", "/tmp/bar"),
+            ("/tmp", "var", "/var"),
+            ("foo.txt", "bar.txt", "bar.txt"),
+            ("foo.txt", "", ""),
+            ("/", "bar", "/bar"),
+            ("", "bar", "bar"),
+            ("foo/", "bar", "bar"),
+            ("/tmp/foo", "", "/tmp/"),
+            ("..", "x", "../x"),
+            (".", "x", "./x"),
+            ("foo.txt", ".", "."),
+            ("foo.txt", "bar/", "bar/"),
+            ("/", "", "/"),
+            ("", "", ""),
+            ("/tmp", "", "/"),
+            ("foo.txt", "..", ".."),
+        ]
+        for (start, name, want) in rows {
+            start.withStringSpan { ss in
+                name.withStringSpan { ns in
+                    var buf = PathBuffer<64>(PathSpan(ss))
+                    let ok = buf.trySetFileName(PathSpan(ns))
+                    #expect(ok)
+                    expectPathEqual(buf.toPathSpan(), want)
+                }
+            }
         }
     }
 

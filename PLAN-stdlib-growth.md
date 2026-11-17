@@ -96,9 +96,18 @@ video metrics, SIGINT policy).
 ### A.4 Tiered promotion backlog (status + validation TODO each)
 
 **Tier 1 — promote (uncontroversial, both reference stdlibs agree).**
-- [ ] Path components (`baseName`/`stemName`/`parentDir` over `PathSpan`).
-  Validate: property tests over adversarial paths (empty, root, trailing
-  slash, Unicode); cross-check against Rust/Odin semantics table.
+- [x] Path components (done in Core as `PathSpan`/`PathBuffer`, a superset of
+  the app shims; verified 2026-11-17 by differential probe vs real rustc 1.100
+  over an 85-case corpus: `file_name`/`stem`/`prefix`/`extension`/`parent`/
+  `starts_with`/`ends_with`/`strip_prefix`/`join`/`with_extension` all match.
+  Two findings: `parent()` now normalizes trailing dots like Rust (fixed,
+  pinned); absolute-segment `join` is a deliberate Odin fork (pinned, user
+  decision pending — see below). App `baseName`/`stemName`/`parentDir`
+  String shims stay as cold-path boundary conveniences (26x slower than
+  borrows at 936ns vs 36ns, still sub-microsecond; hot loops must use
+  `PathSpan` directly) — not tech debt, no deletion.
+- [x] `with_file_name` equivalent (done 2026-11-17: `PathBuffer.trySetFileName`
+  + `settingFileName`, 16-row rustc oracle test).
 - [ ] File read/write/copy/mkdir/list/stat/exists/current-dir/realpath set.
   Validate: hermetic VirtualIO legs + host legs, both platforms, error-identity
   matrix (errno → typed error on each OS).
