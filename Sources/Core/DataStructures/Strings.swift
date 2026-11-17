@@ -1,0 +1,234 @@
+// Sources/Core/DataStructures/Strings.swift — String-level span conveniences.
+//
+// Owned-`String` conveniences over the `StringSpan` machinery: trimming,
+// literal replacement, line splitting, searching, ASCII lowering, UTF-8
+// decoding, tail-keeping, and ASCII byte classification. Promoted from the
+// Dugite/yt-local `Text.swift`/`Strings.swift` twins (byte-identical kernels,
+// now one copy). Behavior is total and Foundation-free; hot loops should use
+// `StringSpan` directly (the `forEachLine` scoped walker is the bridge).
+//
+// Memory: every function retains at most its output plus one working buffer
+// (replace) or no working buffer at all (trim/split-walk). The unbounded
+// `replacingOccurrences` grows its byte buffer geometrically (transient peak
+// ~= 2x final); the `maxBytes` twin fails closed with `nil` instead. See
+// `Benchmarks/main.swift` ("strings" section) for measured numbers.
+
+// MARK: - Trimming
+
+extension String {
+    /// Owned trim without Foundation. Predicate form only (Foundation's `in:`
+    /// overload is a different function — always pass `where:`).
+    /// Single slice: no per-character copying (a `removeFirst` loop would be
+    /// O(n^2)). Grapheme-correct; ASCII-only inputs never segment (scan is
+    /// over `Character`, but boundary search short-circuits).
+    public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
+        // Bounds first, single slice: removeFirst in a loop is O(n^2).
+        let start = firstIndex(where: { !isTrim($0) }) ?? endIndex
+        let end = lastIndex(where: { !isTrim($0) }).map { index(after: $0) } ?? start
+        guard start < end else { return "" }
+        return String(self[start..<end])
+    }
+
+    /// ASCII whitespace trim via Core spans (space, tab, CR, LF, FF).
+    /// Zero-copy scan; allocates only the result.
+    public func trimmedWhitespace() -> String {
+        withStringSpan { $0.trimWhitespace().toString() }
+    }
+}
+
+extension Substring {
+    /// Same predicate trim for `split()` output (Foundation covered both via
+    /// `StringProtocol`; without it each concrete type needs its own).
+    public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
+        String(self).trimmingCharacters(where: isTrim)
+    }
+}
+
+// MARK: - Literal replacement
+
+extension String {
+    /// Literal (non-regex) replacement over Core spans (SIMD-assisted search).
+    /// Empty needle matches nothing and returns `self` (Foundation inserts at
+    /// boundaries — deliberate divergence, pinned by test). Single pass: the
+    /// replacement is never rescanned (so `replace("aa","a","aa")` terminates
+    /// with `"aaaa"`). One byte buffer + one decode; no per-match `String`
+    /// appends (measured ~2x over the naive `+=` loop on 1MB/500k-match
+    /// input; see Benchmarks).
+    public func replacingOccurrences(of needle: String, with replacement: String) -> String {
+        guard !needle.isEmpty else { return self }
+        let replBytes = Array(replacement.utf8)
+        return withStringSpan { h in
+            needle.withStringSpan { n in
+                var out = [UInt8]()
+                out.reserveCapacity(h.count)
+                var base = 0
+                while base < h.count {
+                    let window = h.dropFirst(base)
+                    guard let at = window.firstIndex(of: n) else {
+                        window.withUnsafeBufferPointer { out.append(contentsOf: $0) }
+                        break
+                    }
+                    window.prefix(at).withUnsafeBufferPointer { out.append(contentsOf: $0) }
+                    out.append(contentsOf: replBytes)
+                    base += at + n.count
+                }
+                return String(decoding: out, as: UTF8.self)
+            }
+        }
+    }
+
+    /// Bounded twin: fails closed with `nil` when the result would exceed
+    /// `maxBytes` (embedded shape). Retention is capped at exactly
+    /// `maxBytes`; transient peak stays ~= 2x from geometric growth. A cap
+    /// that exactly fits still succeeds.
+    public func replacingOccurrences(
+        of needle: String, with replacement: String, maxBytes: Int
+    ) -> String? {
+        guard !needle.isEmpty else { return self }
+        let replBytes = Array(replacement.utf8)
+        return withStringSpan { h in
+            needle.withStringSpan { n -> String? in
+                var out = [UInt8]()
+                out.reserveCapacity(min(h.count, maxBytes))
+                var base = 0
+                while base < h.count {
+                    let window = h.dropFirst(base)
+                    guard let at = window.firstIndex(of: n) else {
+                        let rest = window.count
+                        guard out.count + rest <= maxBytes else { return nil }
+                        window.withUnsafeBufferPointer { out.append(contentsOf: $0) }
+                        break
+                    }
+                    let piece = window.prefix(at)
+                    let need = piece.count + replBytes.count
+                    guard out.count + need <= maxBytes else { return nil }
+                    piece.withUnsafeBufferPointer { out.append(contentsOf: $0) }
+                    out.append(contentsOf: replBytes)
+                    base += at + n.count
+                }
+                return String(decoding: out, as: UTF8.self)
+            }
+        }
+    }
+}
+
+// MARK: - Line splitting
+
+extension String {
+    /// Split keeping byte offsets: `[(line, byteOffset)]` for `\n` (and lone
+    /// `\r`) separators; `\r\n` counts as one separator. Trailing line
+    /// without newline is kept; empty input yields one empty line. Lines are
+    /// decoded per piece (each piece is char-boundary aligned by
+    /// construction). Collects via `forEachLine`, so there is exactly one
+    /// tested walk.
+    public func splitLines() -> [(line: String, byteOffset: Int)] {
+        // Labeled element type throughout: converting between labeled and
+        // unlabeled tuples is a cast Embedded Swift cannot do.
+        var out: [(line: String, byteOffset: Int)] = []
+        forEachLine { span, off in out.append((span.toString(), off)) }
+        return out
+    }
+
+    /// Scoped line walk: no input copy, no array, no per-line `String`
+    /// unless the body makes one. Measured ~7x over materializing 58k lines
+    /// when the caller only inspects (see Benchmarks). The spans borrow the
+    /// string for the call; they must not escape `body`.
+    public func forEachLine(_ body: (StringSpan, Int) throws -> Void) rethrows {
+        try withStringSpan { h in
+            var start = 0
+            var i = 0
+            while i < h.count {
+                let b = h[i]
+                if b == UInt8(ascii: "\n") || b == UInt8(ascii: "\r") {
+                    try body(h[start..<i], start)
+                    if b == UInt8(ascii: "\r"), i + 1 < h.count, h[i + 1] == UInt8(ascii: "\n") {
+                        i += 1
+                    }
+                    i += 1
+                    start = i
+                } else {
+                    i += 1
+                }
+            }
+            try body(h[start..<h.count], start)
+        }
+    }
+}
+
+// MARK: - Searching (free functions; methods would collide with Foundation)
+
+/// Substring test without Foundation (`String.contains(String)` is one).
+/// Empty needle is always found.
+public func strContains(_ haystack: String, needle: String) -> Bool {
+    if needle.isEmpty { return true }
+    return haystack.withStringSpan { h in
+        needle.withStringSpan { n in
+            h.contains(n)
+        }
+    }
+}
+
+/// First range of a literal needle without Foundation (`String.range(of:)`
+/// needs it). Character-wise walk (Unicode-correct; byte offsets cannot index
+/// `String` with multibyte content before the match). Empty needle matches at
+/// `start` (or `startIndex`).
+public func rangeOfString(
+    _ needle: String, in haystack: String, from start: String.Index? = nil
+) -> Range<String.Index>? {
+    if needle.isEmpty {
+        let s = start ?? haystack.startIndex
+        return s..<s
+    }
+    var from = start ?? haystack.startIndex
+    while from < haystack.endIndex {
+        var hi = from
+        var ni = needle.startIndex
+        while hi < haystack.endIndex && ni < needle.endIndex && haystack[hi] == needle[ni] {
+            hi = haystack.index(after: hi)
+            ni = needle.index(after: ni)
+        }
+        if ni == needle.endIndex { return from..<hi }
+        from = haystack.index(after: from)
+    }
+    return nil
+}
+
+// MARK: - ASCII + decoding + tail
+
+/// Lowercase ASCII copy without Foundation (identifier/keyword matching).
+/// Non-ASCII bytes pass through untouched.
+public func asciiLower(_ s: String) -> String {
+    String(decoding: s.utf8.map { $0 >= 65 && $0 <= 90 ? $0 + 32 : $0 }, as: UTF8.self)
+}
+
+/// Decode bytes known to be valid UTF-8 (e.g. slices of a `String`'s own utf8
+/// view — always valid by construction). Lossy `decoding:as:` is stdlib, not
+/// Foundation; use only where validity is established, never on foreign input.
+public func decodeUTF8(_ bytes: [UInt8]) -> String {
+    String(decoding: bytes, as: UTF8.self)
+}
+
+/// Slice twin (avoids copying valid ranges before decoding).
+public func decodeUTF8(_ bytes: ArraySlice<UInt8>) -> String {
+    String(decoding: bytes, as: UTF8.self)
+}
+
+/// Keep the tail of a string within width (report excerpts keep their
+/// distinctive tail). Short strings pass through untouched. Grapheme-based
+/// (`suffix` counts `Character`, not bytes).
+public func truncateTail(_ s: String, width: Int) -> String {
+    if s.count <= width { return s }
+    return String(s.suffix(width))
+}
+
+// MARK: - ASCII byte classification
+
+extension UInt8 {
+    /// ASCII decimal digit (`0`–`9`). Bytes >= 0x80 are never digits.
+    public var isASCIIDigit: Bool { self >= UInt8(ascii: "0") && self <= UInt8(ascii: "9") }
+    /// ASCII letter (`A`–`Z`, `a`–`z`). Bytes >= 0x80 are never letters.
+    public var isASCIILetter: Bool {
+        (self >= UInt8(ascii: "A") && self <= UInt8(ascii: "Z"))
+            || (self >= UInt8(ascii: "a") && self <= UInt8(ascii: "z"))
+    }
+}

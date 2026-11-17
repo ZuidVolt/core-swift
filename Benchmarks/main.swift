@@ -716,6 +716,37 @@ do {
     print("        fixture setup failed: \(error) (skipping)")
 }
 
+// 8. String conveniences: replace shapes, split materialization, trim.
+// Numbers are machine-class references, not gates. Memory note: the
+// unbounded replace retains geometrically (transient peak ~= 2x final);
+// the maxBytes twin caps retention exactly (nil past the cap).
+print("      8. String Conveniences (1 MiB fixtures, median of runs):")
+let memBefore = getResidentMemoryKiB()
+    let hay = String(repeating: "ab", count: 500_000)
+    let plainUs = measureMedian(runs: 5, iterations: 1) {
+        blackHole(hay.replacingOccurrences(of: "b", with: "XY").utf8.count)
+    }
+    let boundedUs = measureMedian(runs: 5, iterations: 1) {
+        blackHole(hay.replacingOccurrences(of: "b", with: "XY", maxBytes: 4_000_000)!.utf8.count)
+    }
+    let doc = String(repeating: "line content here\n", count: 58_824)
+    let splitUs = measureMedian(runs: 5, iterations: 1) {
+        blackHole(doc.splitLines().count)
+    }
+    let scopedUs = measureMedian(runs: 5, iterations: 1) {
+        var n = 0
+        doc.forEachLine { _, _ in n += 1 }
+        blackHole(n)
+    }
+    let pad = String(repeating: "x", count: 1_000_000)
+    let trimUs = measureMedian(runs: 5, iterations: 1) {
+        blackHole(("   " + pad + "   ").trimmedWhitespace().utf8.count)
+    }
+    let memAfter = getResidentMemoryKiB()
+    print(String(format: "        replace 1MB/500k-match: unbounded %.2f ms, bounded %.2f ms", plainUs / 1000.0, boundedUs / 1000.0))
+    print(String(format: "        split 1MB/59k-line: materialize %.2f ms, scoped %.2f ms", splitUs / 1000.0, scopedUs / 1000.0))
+    print(String(format: "        trim 1MB: %.2f ms; section RSS delta: %d KiB (approx)", trimUs / 1000.0, memAfter - memBefore))
+
 print("\n================================================================")
 print("✔ All benchmark suites and safety invariants completed cleanly!")
 print("================================================================")

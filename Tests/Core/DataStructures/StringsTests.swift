@@ -1,0 +1,199 @@
+// Tests/Core/DataStructures/StringsTests.swift — String-level span conveniences.
+//
+// Covers Core's `Strings.swift` promotion (Dugite `Text.swift` / yt-local
+// `Strings.swift` twins): trimming, literal replacement (+bounded twin),
+// line splitting (+scoped walker), searching, ASCII lowering, UTF-8 decoding,
+// tail-keeping, ASCII classification. Imports Foundation on purpose: every
+// `String` API here must coexist with it unambiguously (if this file fails
+// to compile on overload resolution, the name ships wrong).
+import Core
+import Foundation
+import Testing
+
+@Suite("String Conveniences")
+struct StringConveniencesTests {
+    @Test("trimmingCharacters tables incl substring twin")
+    func trimTables() throws {
+        let ws: (Character) -> Bool = { $0 == " " || $0 == "\t" || $0 == "\n" }
+        let rows: [(String, String)] = [
+            ("", ""), ("   ", ""), ("abc", "abc"), ("  abc  ", "abc"),
+            ("\t x \n", "x"), (" 日本語  ", "日本語"), ("no", "no"), (" a b ", "a b"),
+        ]
+        for (input, want) in rows {
+            #expect(input.trimmingCharacters(where: ws) == want)
+        }
+        #expect("  ab  ".dropFirst(0).trimmingCharacters(where: ws) == "ab")
+        #expect("xx".trimmingCharacters(where: { _ in true }) == "")
+        // NBSP is not ASCII whitespace: an ASCII-only predicate leaves it
+        // alone; a Unicode predicate trims it. Both are correct — the caller
+        // owns the predicate.
+        #expect(" nbsp ".trimmingCharacters(where: ws) == " nbsp ")
+        #expect(" nbsp ".trimmingCharacters(where: { $0.isWhitespace }) == "nbsp")
+    }
+
+    @Test("trimmedWhitespace is ASCII-whitespace exact")
+    func trimmedWhitespaceExact() throws {
+        #expect(" \t\r\n\u{0B}\u{0C}x \t".trimmedWhitespace() == "x")
+        #expect(" nbsp ".trimmedWhitespace() == " nbsp ")
+        #expect("".trimmedWhitespace() == "")
+        // Differential vs Foundation on space/tab-only inputs (shared semantics).
+        for s in ["", " ", "  x", "x  ", " \tx\t ", "a b"] {
+            #expect(s.trimmedWhitespace() == s.trimmingCharacters(in: .whitespaces))
+        }
+    }
+
+    @Test("replacingOccurrences tables incl multibyte and deletion")
+    func replaceTables() throws {
+        let rows: [(String, String, String, String)] = [
+            ("", "a", "b", ""), ("abc", "", "b", "abc"), ("abc", "z", "b", "abc"),
+            ("aaa", "a", "b", "bbb"), ("aaa", "aa", "b", "ba"),
+            ("ababab", "ab", "X", "XXX"), ("aXbXc", "X", "", "abc"),
+            ("日本語テスト", "本語", "X", "日Xテスト"), ("日本日本", "日本", "J", "JJ"),
+            ("a\nb\na\n", "\n", ";", "a;b;a;"), ("   ", " ", "_", "___"),
+        ]
+        for (s, needle, repl, want) in rows {
+            #expect(s.replacingOccurrences(of: needle, with: repl) == want)
+        }
+    }
+
+    @Test("replacement is never rescanned (terminates)")
+    func replaceNoRescan() throws {
+        // Single pass: "aa" -> "aa" would loop forever under rescanning.
+        #expect("aa".replacingOccurrences(of: "a", with: "aa") == "aaaa")
+        #expect("aaa".replacingOccurrences(of: "aa", with: "a") == "aa")
+    }
+
+    @Test("replacingOccurrences matches Foundation on literal inputs")
+    func replaceDifferential() throws {
+        let corpus = ["", "abc", "aaa", "ababab", "日本語テスト日本", "a\nb\na\n", "   ", "x"]
+        for s in corpus {
+            for (needle, repl) in [("a", "XY"), ("日本", "J"), (" ", "_"), ("zzz", "Q"), ("b", "")] {
+                #expect(
+                    s.replacingOccurrences(of: needle, with: repl)
+                        == (s as NSString).replacingOccurrences(of: needle, with: repl)
+                )
+            }
+        }
+    }
+
+    @Test("bounded replace fails closed at the cap")
+    func replaceBounded() throws {
+        #expect("aaa".replacingOccurrences(of: "a", with: "bb", maxBytes: 5) == nil)
+        #expect("aaa".replacingOccurrences(of: "a", with: "bb", maxBytes: 6) == "bbbbbb")
+        #expect("abc".replacingOccurrences(of: "z", with: "way-too-long", maxBytes: 3) == "abc")
+        #expect("".replacingOccurrences(of: "a", with: "bb", maxBytes: 0) == "")
+        #expect("abc".replacingOccurrences(of: "", with: "x", maxBytes: 0) == "abc")
+        // Agreement with unbounded below the cap.
+        let s = "ab" + String(repeating: "cd", count: 100)
+        let capped = s.replacingOccurrences(of: "cd", with: "XY", maxBytes: 10_000)
+        #expect(capped == s.replacingOccurrences(of: "cd", with: "XY"))
+    }
+
+    @Test("splitLines tables incl separator zoo")
+    func splitTables() throws {
+        let rows: [(String, [(String, Int)])] = [
+            ("", [("", 0)]), ("\n", [("", 0), ("", 1)]),
+            ("a", [("a", 0)]), ("a\n", [("a", 0), ("", 2)]),
+            ("a\nb\r\nc\rd", [("a", 0), ("b", 2), ("c", 5), ("d", 7)]),
+            ("a\n\nb", [("a", 0), ("", 2), ("b", 3)]),
+            ("\r\n", [("", 0), ("", 2)]), ("日本\n語\r\n", [("日本", 0), ("語", 7), ("", 12)]),
+        ]
+        for (input, want) in rows {
+            let got = input.splitLines()
+            #expect(got.count == want.count)
+            for (g, w) in zip(got, want) { #expect(g == w) }
+        }
+    }
+
+    @Test("splitLines offsets are structurally sound on generated inputs")
+    func splitOffsetsProperty() throws {
+        let seps = ["\n", "\r\n", "\r"]
+        let pieces = ["", "a", "日本", "xy"]
+        for sepA in seps {
+            for sepB in seps {
+                for p in pieces {
+                    let s = "q" + sepA + p + sepB + "z"
+                    let lines = s.splitLines()
+                    let raw = Array(s.utf8)
+                    var prevEnd = -1
+                    for (line, off) in lines {
+                        #expect(off > prevEnd)
+                        let lb = Array(line.utf8)
+                        #expect(Array(raw[off..<(off + lb.count)]) == lb)
+                        prevEnd = off
+                    }
+                    #expect(lines.last?.0 == "z")
+                }
+            }
+        }
+    }
+
+    @Test("forEachLine agrees with splitLines and inspects without keeping")
+    func forEachLineAgreement() throws {
+        let corpus = ["", "\n", "a\nb\r\nc\rd", "日本\n語", "trailing\n"]
+        for s in corpus {
+            var collected: [(String, Int)] = []
+            s.forEachLine { span, off in collected.append((span.toString(), off)) }
+            let want = s.splitLines()
+            #expect(collected.count == want.count)
+            for (g, w) in zip(collected, want) { #expect(g == w) }
+        }
+        var count = 0
+        ("x\n" + String(repeating: "y\n", count: 999)).forEachLine { _, _ in count += 1 }
+        #expect(count == 1001)
+    }
+
+    @Test("strContains and rangeOfString tables")
+    func searchTables() throws {
+        #expect(strContains("abc", needle: "b"))
+        #expect(!strContains("abc", needle: "z"))
+        #expect(strContains("", needle: ""))
+        #expect(strContains("日本語", needle: "本"))
+        #expect(rangeOfString("b", in: "abc") == "abc".index(at: 1)..<"abc".index(at: 2))
+        #expect(rangeOfString("z", in: "abc") == nil)
+        #expect(rangeOfString("", in: "abc") == "abc".startIndex..<"abc".startIndex)
+        #expect(rangeOfString("本", in: "日本語") != nil)
+        let r = rangeOfString("a", in: "banana", from: "banana".index(at: 2))
+        #expect(r == "banana".index(at: 3)..<"banana".index(at: 4))
+        #expect(rangeOfString("a", in: "", from: nil) == nil)
+    }
+
+    @Test("asciiLower passes non-ASCII through")
+    func asciiLowerTable() throws {
+        #expect(asciiLower("AbC xYz 09") == "abc xyz 09")
+        #expect(asciiLower("日本語ABC") == "日本語abc")
+        #expect(asciiLower("") == "")
+    }
+
+    @Test("decodeUTF8 round-trips slices and arrays")
+    func decodeTables() throws {
+        let s = "a日本b"
+        let bytes = Array(s.utf8)
+        #expect(decodeUTF8(bytes) == s)
+        #expect(decodeUTF8(bytes[1..<(bytes.count - 1)]) == "日本")
+        #expect(decodeUTF8([UInt8]()) == "")
+    }
+
+    @Test("truncateTail keeps the distinctive tail")
+    func truncateTable() throws {
+        #expect(truncateTail("abcdef", width: 3) == "def")
+        #expect(truncateTail("abc", width: 3) == "abc")
+        #expect(truncateTail("ab", width: 5) == "ab")
+        #expect(truncateTail("日本語テスト", width: 2) == "スト")
+    }
+
+    @Test("UInt8 ASCII classification rejects high bytes")
+    func asciiClassTable() throws {
+        #expect(UInt8(ascii: "5").isASCIIDigit)
+        #expect(!UInt8(ascii: "a").isASCIIDigit)
+        #expect(!UInt8(0x80).isASCIIDigit)
+        #expect(UInt8(ascii: "Z").isASCIILetter)
+        #expect(UInt8(ascii: "m").isASCIILetter)
+        #expect(!UInt8(ascii: "5").isASCIILetter)
+        #expect(!UInt8(0xC3).isASCIILetter)
+    }
+}
+
+extension String {
+    fileprivate func index(at n: Int) -> Index { index(startIndex, offsetBy: n) }
+}
