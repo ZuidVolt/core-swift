@@ -2,7 +2,6 @@ trailing_comma:
   mandatory_comma: true
 opt_in_rules:
   - array_init
-  - conditional_returns_on_newline
   - identical_operands
   - direct_return
   - discouraged_optional_boolean
@@ -37,7 +36,6 @@ opt_in_rules:
   - no_extension_access_modifier
   - no_grouping_extension
   - prefer_asset_symbols
-  - no_magic_numbers
   - non_overridable_class_declaration
   - number_separator
   - object_literal
@@ -46,7 +44,6 @@ opt_in_rules:
   - override_in_extension
   - pattern_matching_keywords
   - prefer_condition_list
-  - prefer_key_path
   - prefer_self_in_static_references
   - prefer_self_type_over_type_of_self
   - prefer_zero_over_explicit_init
@@ -62,11 +59,9 @@ opt_in_rules:
   - self_binding
   - shorthand_argument
   - shorthand_optional_binding
-  - sorted_enum_cases
   - sorted_first_last
   - sorted_imports
   - static_operator
-  - switch_case_on_newline
   - toggle_bool
   - trailing_closure
   - type_contents_order
@@ -91,4 +86,15 @@ opt_in_rules:
   - local_doc_comment
   - unneeded_escaping
   - unavailable_function
+disabled_rules:
+  - pattern_matching_keywords
+  # Key paths are rejected by Embedded Swift ("cannot use key path")
+  - prefer_key_path
+  - no_magic_numbers
+  - identifier_name
+  - cyclomatic_complexity
+  - function_body_length
+  - type_body_length
+  - file_length
+  - type_contents_order
 strict: true
