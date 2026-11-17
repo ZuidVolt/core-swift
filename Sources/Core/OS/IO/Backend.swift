@@ -58,13 +58,15 @@ public typealias UnlinkHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePo
 public typealias MkdirHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UInt32) -> Int32
 public typealias RmdirHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Int32
 public typealias ListDirVisit = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void
-public typealias ListDirHook = @convention(c) (
-    UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, ListDirVisit?
-) -> Int32
+public typealias ListDirHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, ListDirVisit?
+    ) -> Int32
 public typealias GetcwdHook = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int) -> Int32
-public typealias RealpathHook = @convention(c) (
-    UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, Int
-) -> Int32
+public typealias RealpathHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, Int
+    ) -> Int32
 public typealias RenameHook =
     @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
 public typealias GetErrnoHook = @convention(c) (UnsafeMutableRawPointer?) -> Int32
@@ -595,7 +597,8 @@ extension IO {
 
         @inlinable
         public func socket(_ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32)
-            -> Int32 {
+            -> Int32
+        {
             socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
         }
 
@@ -638,13 +641,15 @@ extension IO {
 
         @inlinable
         public func getsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             getSockNameHook(context, fd, addr, addrlen)
         }
 
         @inlinable
         public func getpeername(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             getPeerNameHook(context, fd, addr, addrlen)
         }
 
@@ -670,7 +675,8 @@ extension IO {
 
         @inlinable
         public func reactorCtl(_ reactorFd: Int32, _ op: Int32, _ targetFd: Int32, _ interests: UInt32, _ token: UInt64)
-            -> Int32 {
+            -> Int32
+        {
             reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
         }
 
@@ -769,7 +775,8 @@ extension IO {
 
     @usableFromInline
     internal func hostRead(_ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeMutableRawPointer?, count: Int)
-        -> Int {
+        -> Int
+    {
         guard let buf else { return -1 }
         #if canImport(Darwin)
             return Darwin.read(fd, buf, count)
@@ -836,7 +843,8 @@ extension IO {
 
     @usableFromInline
     internal func hostPipe(_ context: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<Int32>?, flags: Int32)
-        -> Int32 {
+        -> Int32
+    {
         guard let fds else { return -1 }
         return core_pipe2(fds, flags)
     }
@@ -901,7 +909,8 @@ extension IO {
 
     @usableFromInline
     internal func hostWritev(_ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeRawPointer?, count: Int32)
-        -> Int {
+        -> Int
+    {
         Int(core_writev(fd, iovs, count))
     }
 
@@ -909,7 +918,8 @@ extension IO {
     internal func hostReadv(
         _ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32
     )
-        -> Int {
+        -> Int
+    {
         Int(core_readv(fd, iovs, count))
     }
 
@@ -1015,12 +1025,17 @@ extension IO {
             defer { Darwin.closedir(dir) }
             hostZeroErrno()
             while let ent = Darwin.readdir(dir) {
-                let name: UnsafePointer<CChar> = withUnsafeBytes(of: ent.pointee.d_name) { raw in
-                    raw.baseAddress!.assumingMemoryBound(to: CChar.self)
+                // NOTE: the name pointer must not escape this closure: it
+                // borrows a copy of d_name that dies with the call. (An
+                // earlier shape returned it outward and read garbage on
+                // embedded, where the stack slot does not survive — caught
+                // by the macosHost smoke, silent on hosted by luck.)
+                withUnsafeBytes(of: ent.pointee.d_name) { raw in
+                    guard let name = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return }
+                    if name[0] == 0x2E, name[1] == 0 { return }  // "."
+                    if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { return }  // ".."
+                    visit(visitCtx, name)
                 }
-                if name[0] == 0x2E, name[1] == 0 { continue }  // "."
-                if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { continue }  // ".."
-                visit(visitCtx, name)
             }
             return hostGetErrno(context) == 0 ? 0 : -1
         #elseif canImport(Glibc)
@@ -1028,12 +1043,14 @@ extension IO {
             defer { Glibc.closedir(dir) }
             hostZeroErrno()
             while let ent = Glibc.readdir(dir) {
-                let name: UnsafePointer<CChar> = withUnsafeBytes(of: ent.pointee.d_name) { raw in
-                    raw.baseAddress!.assumingMemoryBound(to: CChar.self)
+                // NOTE: see Darwin branch above — the name pointer must not
+                // escape the withUnsafeBytes scope.
+                withUnsafeBytes(of: ent.pointee.d_name) { raw in
+                    guard let name = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return }
+                    if name[0] == 0x2E, name[1] == 0 { return }  // "."
+                    if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { return }  // ".."
+                    visit(visitCtx, name)
                 }
-                if name[0] == 0x2E, name[1] == 0 { continue }  // "."
-                if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { continue }  // ".."
-                visit(visitCtx, name)
             }
             return hostGetErrno(context) == 0 ? 0 : -1
         #else
@@ -1492,7 +1509,8 @@ extension IO {
     }
     @usableFromInline
     internal func unconfiguredReactorCtl(_: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UInt32, _: UInt64)
-        -> CInt {
+        -> CInt
+    {
         panic("IO.Backend unconfigured")
     }
     @usableFromInline
