@@ -440,8 +440,116 @@ func verifyNoRuntimeTrapPrimitives(sources: [String]) {
     }
 }
 
-// MARK: - Swift Toolchain & Resolution
+/// Unicode-table APIs that compile for Embedded Swift but fail at link time
+/// (the embedded stdlib ships no case-mapping/normalization tables).
+/// Caught live 2026-11-18: `PureJsonKeys` used `isUppercase`/`lowercased`
+/// and the macosHost smoke link died on `__swift_stdlib_get*` with zero
+/// `Core.*` frames. The fix pattern is an ASCII fallback behind
+/// `#if hasFeature(Embedded)`; this gate keeps new uses honest.
+///
+/// Exemptions: code inside `#if !Embedded` (never compiled for embedded),
+/// and the non-embedded branch of `#if hasFeature(Embedded)` (the fallback
+/// pattern's hosted side). Everything else is flagged — including uses in
+/// dead code, deliberately: the smoke linker's dead-stripping is what saves
+/// dead uses today, and the gate must not depend on it.
+func verifyNoUnicodeTableAPIs(sources: [String]) {
+    // Evidence-driven set: exactly the APIs proven to break the smoke link,
+    // plus their closest family. Grows only on smoke-link evidence — notably
+    // NOT included: `isWhitespace`/`isLetter`/`isNumber` (unproven; the
+    // smoke link is their arbiter).
+    let bannedTokens = [
+        ".lowercased()", ".uppercased()", "capitalized",
+        ".isUppercase", ".isLowercase",
+        ".folding(", "localizedCompare", "localizedCaseInsensitiveCompare",
+        "localizedStandardCompare", "diacriticInsensitive",
+    ]
+    struct CondFrame {
+        var embeddedOnly = false
+        var hostOnly = false
+        var inElse = false
+    }
+    func frame(for directive: String) -> CondFrame {
+        if directive.contains("hasFeature(Embedded)") {
+            return CondFrame(embeddedOnly: !directive.contains("!hasFeature"), hostOnly: false, inElse: false)
+        }
+        if directive.contains("!Embedded") {
+            return CondFrame(embeddedOnly: false, hostOnly: true, inElse: false)
+        }
+        return CondFrame()
+    }
 
+    for relPath in sources {
+        guard let content = try? String(contentsOfFile: relPath, encoding: .utf8) else { continue }
+        var inBlockComment = false
+        var ifStack: [CondFrame] = []
+        for (lineIndex, rawLine) in content.components(separatedBy: .newlines).enumerated() {
+            var line = rawLine
+            if inBlockComment {
+                if let end = line.range(of: "*/") {
+                    line = String(line[end.upperBound...])
+                    inBlockComment = false
+                } else {
+                    continue
+                }
+            }
+            while let start = line.range(of: "/*") {
+                if let end = line.range(of: "*/", range: start.upperBound..<line.endIndex) {
+                    line.removeSubrange(start.lowerBound..<end.upperBound)
+                } else {
+                    line = String(line[..<start.lowerBound])
+                    inBlockComment = true
+                    break
+                }
+            }
+            if inBlockComment { continue }
+            if let comment = line.range(of: "//") {
+                line = String(line[..<comment.lowerBound])
+            }
+            let stripped = line.trimmingCharacters(in: .whitespaces)
+            if stripped.hasPrefix("#elseif") {
+                if !ifStack.isEmpty { ifStack.removeLast() }
+                ifStack.append(frame(for: String(stripped.dropFirst("#elseif".count))))
+                continue
+            }
+            if stripped.hasPrefix("#else") {
+                if !ifStack.isEmpty { ifStack[ifStack.count - 1].inElse = true }
+                continue
+            }
+            if stripped.hasPrefix("#endif") {
+                if !ifStack.isEmpty { ifStack.removeLast() }
+                continue
+            }
+            if stripped.hasPrefix("#if ") {
+                ifStack.append(frame(for: String(stripped.dropFirst("#if".count))))
+                continue
+            }
+            let exempt = ifStack.contains { ($0.embeddedOnly && $0.inElse) || ($0.hostOnly && !$0.inElse) }
+            if exempt { continue }
+            for token in bannedTokens {
+                if line.contains(token) {
+                    reportFailure(
+                        title: "Unicode Table API '\(token)' outside Embedded fallback",
+                        unit: "\(relPath):\(lineIndex + 1)",
+                        category: "Embedded Link Contract Violation",
+                        details: [
+                            "Source file: \(relPath), line \(lineIndex + 1)",
+                            "Matched token: '\(token)'",
+                            "The API compiles for Embedded Swift but the embedded stdlib ships no Unicode tables: the smoke link fails.",
+                        ],
+                        suggestions: [
+                            "Branch the primitive behind `#if hasFeature(Embedded)` with an ASCII fallback (see PureJsonKeys keyIsUpper/keyLowerWord).",
+                            "Or move the code inside `#if !Embedded` if it is host-only by nature.",
+                            "Verify with a forced fallback (`#if true`) on hosted: the ASCII corpus must pass unchanged.",
+                        ],
+                        rawOutput: line.trimmingCharacters(in: .whitespaces)
+                    )
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Swift Toolchain & Resolution
 func swiftVersion(of swiftc: String) -> (major: Int, minor: Int)? {
     let res = runCommand(swiftc, ["--version"], echoOnError: false)
     guard res.exitCode == 0,
@@ -629,6 +737,10 @@ for h in headerFiles {
 // 2. Static Code Contract Check (No runtime traps in C++)
 let cxxSourcePaths = cppFiles.map { "\(cxxSourceDir)/\($0)" }
 verifyNoRuntimeTrapPrimitives(sources: cxxSourcePaths + headerFiles)
+
+// 2b. Static Code Contract Check (No Unicode-table APIs outside an
+// Embedded fallback in Swift). Compiles fine, fails at smoke link.
+verifyNoUnicodeTableAPIs(sources: coreSwiftSources())
 
 // 3. Freestanding C++ Compilation (Parallel via TaskGroup)
 let clangxx = which("clang++")

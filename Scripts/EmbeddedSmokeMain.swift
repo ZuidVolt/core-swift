@@ -96,6 +96,34 @@ struct EmbeddedSmokeMain {
             _ = backend.close(pipeFds[1])
         }
 
+        // 5. FS namespace roundtrip through the host backend
+        // (mkdir/listdir/rmdir/getcwd are embedded-safe: byte spans only).
+        // Comparisons stay at the UTF-8 byte level: `String.==` routes
+        // through normalization-aware machinery whose tables the embedded
+        // stdlib does not ship. String-twin FS helpers are hosted-only
+        // (`#if !Embedded`), so embedded code goes through `PathSpan`.
+        "/tmp/core_embedded_smoke_dir".withStringSpan { rawDir in
+            let dir = PathSpan(rawDir)
+            _ = try? FS.removeDirectory(at: dir)
+            try? FS.makeDirectory(at: dir)
+            check(FS.exists(at: dir), "mkdir visible via exists")
+            let names = (try? FS.listDirectory(at: dir)) ?? ["<err>"]
+            check(names.isEmpty, "empty dir lists empty")
+            let cwdBytes = Array(((try? FS.currentDirectory()) ?? "").utf8)
+            check(cwdBytes.first == .some(0x2F), "getcwd absolute")
+            try? FS.removeDirectory(at: dir)
+            check(!FS.exists(at: dir), "rmdir removes")
+        }
+
+        // 6. Key mapping on ASCII (identical on both configurations; the
+        // embedded ASCII fallback is what runs here).
+        func utf8Eq(_ s: String, _ t: String) -> Bool { Array(s.utf8) == Array(t.utf8) }
+        check(utf8Eq(PureJson.convertToSnakeCase("myURLProperty"), "my_url_property"), "snakeCase ASCII")
+        check(utf8Eq(PureJson.convertFromSnakeCase("user_name"), "userName"), "camelCase ASCII")
+        check(
+            utf8Eq(PureJson.convertToSnakeCase("École"), "École"),
+            "snakeCase non-ASCII passthrough (embedded divergence)")
+
         if failures == 0 {
             print("SMOKE RESULT: PASS")
         } else {
