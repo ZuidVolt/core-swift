@@ -1,9 +1,9 @@
 // Remote.swift — one-box Linux verification CLI.
 //
-// Hardcoded for THIS machine + network (cachyos @ <redacted-ip>). Not
-// portable and not trying to be: edit BOX_* below for a new box. Wraps the
-// rsync + ssh steps used to verify Linux-only paths (pidfd, spawn flags,
-// errno tables) behind verbs with safe defaults:
+// Box identity lives in Scripts/.env (see Scripts/.env.example), never here:
+// this file carries no addresses or credentials. Wraps the rsync + ssh steps
+// used to verify Linux-only paths (pidfd, spawn flags, errno tables) behind
+// verbs with safe defaults:
 //
 //   Remote check                         box health: os, swift, load, disk
 //   Remote sync [--no-delete] [--dry-run] push-only mirror local -> box
@@ -31,13 +31,68 @@ import Foundation
     import Glibc
 #endif
 
-// MARK: - This box only
+// MARK: - Box config (Scripts/.env, never in the script)
 
-let BOX_USER = "<redacted-user>"
-let BOX_HOST = "<redacted-ip>"
+/// Candidate .env locations: repo-relative first (the script assumes a repo
+/// working directory everywhere else too), then next to argv[0] for direct
+/// or installed invocations.
+func dotenvCandidates() -> [String] {
+    var out = ["Scripts/.env"]
+    let arg0 = CommandLine.arguments[0]
+    if arg0.contains("/") {
+        let p = ((arg0 as NSString).deletingLastPathComponent as NSString)
+            .appendingPathComponent(".env")
+        if p != "Scripts/.env" { out.append(p) }
+    }
+    return out
+}
+
+/// Parses `KEY=value` lines: `#` comments and blank lines skipped, optional
+/// matching single/double quotes stripped, split on the first `=` only.
+func parseDotEnv(at path: String) -> [String: String]? {
+    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+    var env: [String: String] = [:]
+    for raw in text.components(separatedBy: "\n") {
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        if line.isEmpty || line.hasPrefix("#") { continue }
+        guard let eq = line.firstIndex(of: "=") else { continue }
+        let key = String(line[..<eq]).trimmingCharacters(in: .whitespaces)
+        var value = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+        if value.count >= 2, let q = value.first, (q == "\"" || q == "'"), value.last == q {
+            value = String(value.dropFirst().dropLast())
+        }
+        if !key.isEmpty { env[key] = value }
+    }
+    return env
+}
+
+func failMissingEnv(_ tried: [String]) -> Never {
+    fputs(
+        "Missing Scripts/.env (looked at: \(tried.joined(separator: ", "))).\n"
+            + "Copy Scripts/.env.example to Scripts/.env and fill in BOX_USER and BOX_HOST.\n",
+        stderr)
+    exit(2)
+}
+
+let DOTENV_TRIED = dotenvCandidates()
+guard let DOTENV_PATH = DOTENV_TRIED.first(where: { FileManager.default.fileExists(atPath: $0) }),
+    let DOTENV = parseDotEnv(at: DOTENV_PATH)
+else { failMissingEnv(DOTENV_TRIED) }
+
+func dotenv(_ key: String, default value: String? = nil) -> String {
+    if let v = DOTENV[key] { return v }
+    if let value { return value }
+    fputs("Scripts/.env is missing required key \(key) (see Scripts/.env.example).\n", stderr)
+    exit(2)
+}
+
+let BOX_USER = dotenv("BOX_USER")
+let BOX_HOST = dotenv("BOX_HOST")
 let BOX_TARGET = "\(BOX_USER)@\(BOX_HOST)"
-let BOX_DIR = "~/core-verify"
-let BOX_RUN_DIR = "~/.cache/remote-run"
+let BOX_DIR = dotenv("BOX_DIR", default: "~/core-verify")
+let BOX_RUN_DIR = dotenv("BOX_RUN_DIR", default: "~/.cache/remote-run")
+let BOX_SSH_PORT = DOTENV["BOX_SSH_PORT"]  // optional: empty/absent = ssh default
+let BOX_SSH_KEY = DOTENV["BOX_SSH_KEY"].map { ($0 as NSString).expandingTildeInPath }  // optional
 
 // MARK: - Self-Recompilation
 
@@ -290,16 +345,18 @@ func hasFlag(_ inv: Invocation, _ names: String...) -> Bool {
 func remote(_ cmd: String, timeoutSecs: Int) -> CommandResult {
     let timeout = which("timeout")
     let ssh = which("ssh")
+    var sshArgs = ["-o", "ConnectTimeout=15"]
+    if let port = BOX_SSH_PORT, !port.isEmpty { sshArgs += ["-p", port] }
+    if let key = BOX_SSH_KEY, !key.isEmpty { sshArgs += ["-i", key] }
+    sshArgs += [BOX_TARGET, "/bin/sh", "-s"]
     if timeout.hasSuffix("/timeout") || timeout == "timeout" {
         let r = runCommand(
-            timeout, ["\(timeoutSecs)", ssh, "-o", "ConnectTimeout=15", BOX_TARGET, "/bin/sh", "-s"],
+            timeout, ["\(timeoutSecs)", ssh] + sshArgs,
             stdin: Data(cmd.utf8))
         // timeout(1) reports 124 on expiry; surface it plainly.
         return r
     }
-    return runCommand(
-        ssh, ["-o", "ConnectTimeout=15", BOX_TARGET, "/bin/sh", "-s"],
-        stdin: Data(cmd.utf8))
+    return runCommand(ssh, sshArgs, stdin: Data(cmd.utf8))
 }
 
 func shQuote(_ s: String) -> String {
@@ -308,6 +365,26 @@ func shQuote(_ s: String) -> String {
 }
 
 // MARK: - Verbs
+
+func cmdEnv(_ inv: Invocation) -> Int32 {
+    print("ENV\tsource\tpath=\(DOTENV_PATH)")
+    let rows: [(key: String, value: String, origin: String)] = [
+        ("BOX_USER", BOX_USER, "file"),
+        ("BOX_HOST", BOX_HOST, "file"),
+        ("BOX_TARGET", BOX_TARGET, "derived"),
+        ("BOX_DIR", BOX_DIR, DOTENV["BOX_DIR"] == nil ? "default" : "file"),
+        ("BOX_RUN_DIR", BOX_RUN_DIR, DOTENV["BOX_RUN_DIR"] == nil ? "default" : "file"),
+        ("BOX_SSH_PORT", BOX_SSH_PORT ?? "(unset)", DOTENV["BOX_SSH_PORT"] == nil ? "default" : "file"),
+        ("BOX_SSH_KEY", BOX_SSH_KEY ?? "(unset)", DOTENV["BOX_SSH_KEY"] == nil ? "default" : "file"),
+    ]
+    let width = rows.map { $0.key.count }.max() ?? 0
+    for row in rows {
+        print(
+            "ENV\t" + row.key.padding(toLength: width, withPad: " ", startingAt: 0)
+                + " = \(row.value)  (\(row.origin))")
+    }
+    return 0
+}
 
 func cmdCheck(_ inv: Invocation) -> Int32 {
     let timeout = Int(flag(inv, "timeout", "t") ?? "60") ?? 60
@@ -442,6 +519,7 @@ func usage() {
         Remote — one-box Linux verification CLI (this box + this network only).
         Usage: Remote <verb> [options]
           check                        box health: os, swift, cpus, load, disk
+          env                          pretty-print the loaded .env (verify config)
           sync [--no-delete] [--dry-run]  push-only mirror local -> box (--delete
                                            is the default: exactness beats caution;
                                            stale box files break remote builds)
@@ -451,6 +529,8 @@ func usage() {
           shell <cmd...>               escape hatch: raw remote command
           fetch <remote> <local>       single-file download (explicit paths only)
           wipe --force                 delete the remote mirror (refuses otherwise)
+        Config: Scripts/.env (see Scripts/.env.example). Required: BOX_USER,
+          BOX_HOST. Optional: BOX_DIR, BOX_RUN_DIR, BOX_SSH_PORT, BOX_SSH_KEY.
         Global: --timeout=N / -t N per-verb remote timeout (check 60, sync 300,
           build/test 600, run/shell 300, fetch 120).
         Notes: remote commands travel via ssh stdin to /bin/sh -s, so no
@@ -483,6 +563,7 @@ if let log = currentLog {
 let code: Int32
 switch inv.verb {
 case "check": code = cmdCheck(inv)
+case "env": code = cmdEnv(inv)
 case "sync": code = cmdSync(inv)
 case "build": code = cmdBuild(inv)
 case "test": code = cmdTest(inv)

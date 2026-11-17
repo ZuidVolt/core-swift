@@ -16,3 +16,6 @@ DerivedData/
 *.xcodeproj
 .cache/
 Scripts/.cache/
+
+# Box credentials live in .env, never in the script
+Scripts/.env

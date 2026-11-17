@@ -2,3 +2,4 @@
 !.gitignore
 !*.swift
 !*.py
+!.env.example

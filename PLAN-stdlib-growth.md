@@ -141,10 +141,14 @@ video metrics, SIGINT policy).
   wrappers; validated: 1M-sample host monotonicity with zero violations,
   virtual clock exact to the tick, 34ns/now() release overhead).
   Monotonicity under virtual clocks already covered by existing tests.
-- [ ] Sync spawn-and-capture (`runProcess`/`CollectedOutput` shape) as a thin
-  Core API over `runSync` (today it lives in two app repos). Validate: reuse
-  the existing 700+ subprocess tests as the oracle; add exit-code mapping
-  (`128 + signal`) contract tests on both platforms.
+- [x] Sync spawn-and-capture (`Subprocess.capture`/`CollectedOutput` shape) as a thin
+  Core API over `runSync` (promoted from Dugite's CoreExtension, 2026-11-17:
+  `Sources/Core/OS/Process/RunProcess.swift` + `Tests/Core/OS/Process/
+  RunProcessTests.swift`, 6 tests). Signal mapping follows the shell
+  convention (`128 + signal`, verified: 137/143 on macOS and Linux); empty command
+  yields nil exit code; truncation is exact at the cap. Linux verified 2026-11-17
+  (full suite 853 green on x86_64 box, wiped after). Follow-up owed:
+  yt-local/Dugite migration off their copies.
 
 **Tier 2 — judgment calls (exactly one reference stdlib agrees).**
 - [ ] JSON decode cursor with accumulated faults → see Part B (PureJSON
@@ -420,6 +424,15 @@ introduced three hazards Core must not adopt:
   (+ its tests) deleted; `BatchState` encode/decode and the canon sidecar now
   run on Core PureJson (builder + combinators), byte-identical output pinned
   by golden tests, verified by yt-local's own suites (14 + 6 + 39 + 3 green).
+- [x] `str`-adjacent UTF-8 basics done 2026-11-18 (Core `Sources/Core/DataStructures/Strings.swift`
+  + `Tests/Core/DataStructures/StringsTests.swift`, 14 tests): `trimmingCharacters(where:)`
+  (+ Substring twin), `trimmedWhitespace`, `replacingOccurrences(of:with:)` (bytes-once body,
+  single-pass, + `maxBytes` fail-closed twin), `splitLines` + scoped `forEachLine`,
+  `strContains`, `rangeOfString`, `asciiLower`, `decodeUTF8` x2, `truncateTail`,
+  `UInt8.isASCIIDigit/isASCIILetter`. No Foundation ambiguity (exact-arity overloads win;
+  test file imports Foundation as a tripwire). Benchmarks/main.swift §8 pins medians.
+  Linux verified 2026-11-17 (full suite 853 green on x86_64 box, wiped after).
+  Follow-up owed: yt-local/Dugite migration off the twins.
 
 **PureJSON**
 - [x] Value ADT (done in draft, green macOS + Linux: `JsonValue` indirect enum, `JsonField` nominal type, `Tests/Core/Parsers/PureJson.swift`; combinators, builder DSL, escape corpus, manifest roundtrip all in-file).
