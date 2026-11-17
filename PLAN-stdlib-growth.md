@@ -381,6 +381,10 @@ introduced three hazards Core must not adopt:
 - [ ] `isJSONObject` `{...}`-only gate: relax or document (currently stricter
   than JSON itself, no justification found).
 - [ ] Delete the tern-local copies as items land (replace with Core API).
+- [x] First deletion done 2026-11-17 (yt-local): `CoreExtension/JSONWrite.swift`
+  (+ its tests) deleted; `BatchState` encode/decode and the canon sidecar now
+  run on Core PureJson (builder + combinators), byte-identical output pinned
+  by golden tests, verified by yt-local's own suites (14 + 6 + 39 + 3 green).
 
 **PureJSON**
 - [x] Value ADT (done in draft, green macOS + Linux: `JsonValue` indirect enum, `JsonField` nominal type, `Tests/Core/Parsers/PureJson.swift`; combinators, builder DSL, escape corpus, manifest roundtrip all in-file).
