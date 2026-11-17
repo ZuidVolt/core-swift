@@ -137,6 +137,84 @@ public enum FS {
         }
     }
 
+    /// Creates the directory at `path` (no parents: like `mkdir(2)`, a
+    /// missing parent fails with `notFound` instead of being created —
+    /// compose `makeDirs` semantics at the call site if you need them).
+    public static func makeDirectory(at path: PathSpan, permissions: Permissions = .defaultDirectory) throws(IO.Error) {
+        let res = path.withCString { cPath in
+            File.backend.mkdir(cPath, permissions.rawValue)
+        }
+        if res != 0 {
+            throw File.backend.lastError()
+        }
+    }
+
+    /// Removes the empty directory at `path` (like `rmdir(2)`; non-empty
+    /// fails instead of recursing — compose removal at the call site).
+    public static func removeDirectory(at path: PathSpan) throws(IO.Error) {
+        let res = path.withCString { cPath in
+            File.backend.rmdir(cPath)
+        }
+        if res != 0 {
+            throw File.backend.lastError()
+        }
+    }
+
+    /// Child names of the directory at `path`, unsorted, without `.`/`..`.
+    /// Backend-routed host `readdir` and virtual prefix scan agree on shape
+    /// (names only — types come from per-entry `stat`, which keeps
+    /// DT_UNKNOWN filesystems correct by construction).
+    public static func listDirectory(at path: PathSpan) throws(IO.Error) -> [String] {
+        let box = _ListDirBox()
+        let rc: Int32 = withExtendedLifetime(box) {
+            path.withCString { cPath in
+                File.backend.listdir(cPath, Unmanaged.passUnretained(box).toOpaque(), _collectListDirEntry)
+            }
+        }
+        if rc != 0 {
+            throw File.backend.lastError()
+        }
+        return box.names
+    }
+
+    /// The process working directory as an absolute path. Backend-routed
+    /// (a virtual leg reports its `currentDirectory`, default `/`).
+    /// 4 KiB stack buffer; absurd lengths surface `ERANGE` as `other(34)`
+    /// instead of truncating.
+    public static func currentDirectory() throws(IO.Error) -> String {
+        var rc: Int32 = -1
+        var result = ""
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4096) { buf in
+            guard let base = buf.baseAddress else { return }
+            rc = File.backend.getcwd(UnsafeMutableRawPointer(base), buf.count)
+            if rc == 0 {
+                result = String(cString: base)
+            }
+        }
+        guard rc == 0 else { throw File.backend.lastError() }
+        return result
+    }
+
+    /// Canonical absolute path: symlinks resolved, `.`/`..` collapsed.
+    /// Backend-routed (virtual legs normalize lexically and require the
+    /// target to exist, like host). 4 KiB stack buffer, same contract as
+    /// `currentDirectory`.
+    public static func realpath(_ path: PathSpan) throws(IO.Error) -> String {
+        var rc: Int32 = -1
+        var result = ""
+        path.withCString { cPath in
+            withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4096) { buf in
+                guard let base = buf.baseAddress else { return }
+                rc = File.backend.realpath(cPath, UnsafeMutableRawPointer(base), buf.count)
+                if rc == 0 {
+                    result = String(cString: base)
+                }
+            }
+        }
+        guard rc == 0 else { throw File.backend.lastError() }
+        return result
+    }
+
     /// Atomically renames or moves a file from `oldPath` to `newPath`.
     public static func rename(
         from oldPath: PathSpan,
@@ -300,5 +378,70 @@ public enum FS {
                 throw File.backend.lastError()
             }
         }
+
+        /// Creates the directory at `path` (see the `PathSpan` spelling).
+        public static func makeDirectory(at path: String, permissions: Permissions = .defaultDirectory) throws(IO.Error)
+        {
+            let res = path.withCString { cPath in
+                File.backend.mkdir(cPath, permissions.rawValue)
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+        }
+
+        /// Removes the empty directory at `path` (see the `PathSpan` spelling).
+        public static func removeDirectory(at path: String) throws(IO.Error) {
+            let res = path.withCString { cPath in
+                File.backend.rmdir(cPath)
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+        }
+
+        /// Child names of the directory at `path`, unsorted, without `.`/`..`
+        /// (see the `PathSpan` spelling for shape and backend behavior).
+        public static func listDirectory(at path: String) throws(IO.Error) -> [String] {
+            let box = _ListDirBox()
+            var rc: Int32 = -1
+            withExtendedLifetime(box) {
+                path.withCString { cPath in
+                    rc = File.backend.listdir(cPath, Unmanaged.passUnretained(box).toOpaque(), _collectListDirEntry)
+                }
+            }
+            guard rc == 0 else { throw File.backend.lastError() }
+            return box.names
+        }
+
+        /// Canonical absolute path for `path` (see the `PathSpan` spelling).
+        public static func realpath(_ path: String) throws(IO.Error) -> String {
+            var rc: Int32 = -1
+            var result = ""
+            path.withCString { cPath in
+                withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4096) { buf in
+                    guard let base = buf.baseAddress else { return }
+                    rc = File.backend.realpath(cPath, UnsafeMutableRawPointer(base), buf.count)
+                    if rc == 0 {
+                        result = String(cString: base)
+                    }
+                }
+            }
+            guard rc == 0 else { throw File.backend.lastError() }
+            return result
+        }
     #endif
+}
+
+/// Visitor-box for the `listDir` C callback: the hook boundary cannot vend
+/// Swift values, so names cross it as C strings into caller-owned storage.
+private final class _ListDirBox {
+    var names: [String] = []
+}
+
+/// C-convention entry visitor. Non-capturing by construction; the caller's
+/// box crosses as an opaque context pointer.
+private func _collectListDirEntry(_ ctx: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?) {
+    guard let ctx, let name else { return }
+    Unmanaged<_ListDirBox>.fromOpaque(ctx).takeUnretainedValue().names.append(String(cString: name))
 }

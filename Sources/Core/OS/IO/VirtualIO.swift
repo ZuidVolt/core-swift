@@ -212,6 +212,17 @@
             set { errnoStorage.store(newValue, ordering: .relaxed) }
         }
         public var files: [String: VirtualFile] = [:]
+        /// Explicitly created directories (mkdir). The file table is flat and
+        /// implicit — a file at `a/b/c` does not require `a` or `a/b` here —
+        /// but `rmdir` emptiness checks and `EEXIST` on re-mkdir consult both.
+        /// Open-with-create stays lenient (no parent check): pre-existing test
+        /// ergonomics depend on it. The asymmetry (strict mkdir, lenient
+        /// create) is deliberate and documented, not an oversight.
+        public var directories: Set<String> = []
+        /// Virtual working directory for `getcwd` and relative-`realpath`
+        /// anchoring. No `chdir` hook exists yet; tests set this directly.
+        /// Defaults to `/`, matching the flat table's implicit root.
+        public var currentDirectory: String = "/"
         public var descriptors: [Int32: VirtualDescriptor] = [:]
 
         public var sockets: [Int32: VirtualSocket] {
@@ -1097,6 +1108,179 @@
             }
         }
 
+        /// Explicit directory creation over the flat table. Trailing slashes
+        /// are stripped (except root, which always exists → EEXIST). The
+        /// parent must exist explicitly, be implied by existing entries, or
+        /// be `/` — mirroring host `mkdir` ENOENT instead of the table's
+        /// otherwise permissive implicit directories.
+        public func mkdir(path: String, permissions: UInt32 = 0o755) -> Int32 {
+            stateLock.withLock { _ in
+                var p = path
+                while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+                if p.isEmpty || p == "/" || files[p] != nil || directories.contains(p) {
+                    lastErrno = 17  // EEXIST
+                    return -1
+                }
+                let parent: String = {
+                    guard let slash = p.lastIndex(of: "/") else { return "" }
+                    return slash == p.startIndex ? "/" : String(p[..<slash])
+                }()
+                let parentOK: Bool = {
+                    if parent.isEmpty || parent == "/" { return true }
+                    if directories.contains(parent) { return true }
+                    let prefix = parent + "/"
+                    return files.keys.contains { $0.hasPrefix(prefix) }
+                        || directories.contains { $0.hasPrefix(prefix) }
+                }()
+                guard parentOK else {
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+                directories.insert(p)
+                if files[p] == nil {
+                    files[p] = VirtualFile(permissions: FS.Permissions(rawValue: permissions))
+                }
+                return 0
+            }
+        }
+
+        /// Remove an empty explicitly-created directory. Files at the path
+        /// report ENOTDIR; non-empty directories report ENOTEMPTY (66 on
+        /// Darwin, 39 on Linux — platform tables, never a shared constant).
+        public func rmdir(path: String) -> Int32 {
+            stateLock.withLock { _ in
+                var p = path
+                while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+                if files[p] != nil, !directories.contains(p) {
+                    lastErrno = 20  // ENOTDIR
+                    return -1
+                }
+                guard directories.contains(p) else {
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+                let prefix = p == "/" ? "/" : p + "/"
+                let hasChildren =
+                    files.keys.contains { $0 != p && $0.hasPrefix(prefix) }
+                    || directories.contains { $0 != p && $0.hasPrefix(prefix) }
+                if hasChildren {
+                    lastErrno = platform == .darwin ? 66 : 39  // ENOTEMPTY
+                    return -1
+                }
+                directories.remove(p)
+                if let f = files[p], f.data.isEmpty {
+                    files.removeValue(forKey: p)
+                }
+                return 0
+            }
+        }
+
+        /// Child names via prefix scan over the flat table (explicit dirs
+        /// plus implied parents). Unsorted, without `.`/`..` (there are none
+        /// in the table). Missing paths (no entry, no children, not root)
+        /// report ENOENT; files report ENOTDIR.
+        public func listdir(
+            path: String,
+            visitCtx: UnsafeMutableRawPointer?,
+            visit: ListDirVisit?
+        ) -> Int32 {
+            guard let visit else {
+                stateLock.withLock { _ in lastErrno = 22 }  // EINVAL
+                return -1
+            }
+            return stateLock.withLock { _ in
+                var p = path
+                while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+                if p.isEmpty {
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+                if files[p] != nil, !directories.contains(p) {
+                    lastErrno = 20  // ENOTDIR
+                    return -1
+                }
+                let prefix = p == "/" ? "/" : p + "/"
+                var seen = Set<String>()
+                var found = p == "/" || directories.contains(p)
+                func emit(_ key: String) {
+                    guard key.hasPrefix(prefix) else { return }
+                    var rest = key.dropFirst(prefix.count)
+                    if let slash = rest.firstIndex(of: "/") { rest = rest[..<slash] }
+                    guard !rest.isEmpty else { return }
+                    let name = String(rest)
+                    if seen.insert(name).inserted {
+                        found = true
+                        name.withCString { visit(visitCtx, $0) }
+                    }
+                }
+                for key in files.keys { emit(key) }
+                for dir in directories { emit(dir) }
+                guard found else {
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+                return 0
+            }
+        }
+
+        /// Report the virtual working directory. Always succeeds when the
+        /// buffer fits (ERANGE otherwise); see `currentDirectory`.
+        public func getcwd(buf: UnsafeMutableRawPointer?, count: Int) -> Int32 {
+            guard let buf else { return -1 }
+            return stateLock.withLock { _ in
+                let bytes = Array(currentDirectory.utf8)
+                guard bytes.count + 1 <= count else {
+                    lastErrno = 34  // ERANGE
+                    return -1
+                }
+                let dst = buf.assumingMemoryBound(to: UInt8.self)
+                for (i, b) in bytes.enumerated() { dst[i] = b }
+                dst[bytes.count] = 0
+                return 0
+            }
+        }
+
+        /// Lexical realpath: normalize (`.`/`..` resolved textually, relative
+        /// paths anchored at `currentDirectory`), requiring the target to
+        /// exist (exact entry, implied parent chain, or root) like host
+        /// `realpath`. No symlinks exist in the table, so there is nothing
+        /// to resolve — documented divergence, not a gap.
+        public func realpath(path: String, buf: UnsafeMutableRawPointer?, count: Int) -> Int32 {
+            guard let buf else { return -1 }
+            return stateLock.withLock { _ in
+                var p = path
+                if !p.hasPrefix("/") {
+                    p = currentDirectory == "/" ? "/" + p : currentDirectory + "/" + p
+                }
+                guard let norm = (p.withStringSpan { span -> String? in
+                    var out = PathBuffer<4096>()
+                    guard case .success = PathSpan(span).normalize(into: &out) else { return nil }
+                    return out.toPathSpan().toString()
+                }), !norm.isEmpty
+                else {
+                    lastErrno = 34  // ERANGE (normalization overflow)
+                    return -1
+                }
+                let exists =
+                    norm == "/" || files[norm] != nil || directories.contains(norm)
+                    || files.keys.contains { $0.hasPrefix(norm == "/" ? "/" : norm + "/") }
+                    || directories.contains { $0.hasPrefix(norm == "/" ? "/" : norm + "/") }
+                guard exists else {
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+                let bytes = Array(norm.utf8)
+                guard bytes.count + 1 <= count else {
+                    lastErrno = 34  // ERANGE
+                    return -1
+                }
+                let dst = buf.assumingMemoryBound(to: UInt8.self)
+                for (i, b) in bytes.enumerated() { dst[i] = b }
+                dst[bytes.count] = 0
+                return 0
+            }
+        }
+
         // MARK: - Socket Operations
 
         private func _socketLocked(
@@ -1857,6 +2041,11 @@
                 readv: vReadv,
                 openat: vOpenAt,
                 unlink: vUnlink,
+                mkdir: vMkdir,
+                rmdir: vRmdir,
+                listDir: vListDir,
+                getcwd: vGetcwd,
+                realpath: vRealpath,
                 rename: vRename,
                 getErrno: vGetErrno,
                 socket: vSocket,
@@ -1989,6 +2178,40 @@
         -> Int32 {
         guard let oldPath, let newPath else { return -1 }
         return vSelf(ctx).rename(oldPath: String(cString: oldPath), newPath: String(cString: newPath))
+    }
+
+    private func vMkdir(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, mode: UInt32) -> Int32 {
+        guard let path else { return -1 }
+        return vSelf(ctx).mkdir(path: String(cString: path), permissions: mode)
+    }
+
+    private func vRmdir(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> Int32 {
+        guard let path else { return -1 }
+        return vSelf(ctx).rmdir(path: String(cString: path))
+    }
+
+    private func vListDir(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        visitCtx: UnsafeMutableRawPointer?,
+        visit: ListDirVisit?
+    ) -> Int32 {
+        guard let path, let visit else { return -1 }
+        return vSelf(ctx).listdir(path: String(cString: path), visitCtx: visitCtx, visit: visit)
+    }
+
+    private func vGetcwd(ctx: UnsafeMutableRawPointer?, buf: UnsafeMutableRawPointer?, count: Int) -> Int32 {
+        vSelf(ctx).getcwd(buf: buf, count: count)
+    }
+
+    private func vRealpath(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        buf: UnsafeMutableRawPointer?,
+        count: Int
+    ) -> Int32 {
+        guard let path else { return -1 }
+        return vSelf(ctx).realpath(path: String(cString: path), buf: buf, count: count)
     }
 
     private func vSocket(
@@ -2159,6 +2382,11 @@
         public var onWritev: ((Int32, UnsafeRawPointer?, Int32) -> Int)?
         public var onReadv: ((Int32, UnsafeMutableRawPointer?, Int32) -> Int)?
         public var onUnlink: ((String) -> Int32)?
+        public var onMkdir: ((String, UInt32) -> Int32)?
+        public var onRmdir: ((String) -> Int32)?
+        public var onListDir: ((String) -> [String]?)?
+        public var onGetcwd: (() -> String?)?
+        public var onRealpath: ((String) -> String?)?
         public var onRename: ((String, String) -> Int32)?
         public var onSocket: ((Int32, Int32, Int32, Int32, Int32) -> Int32)?
         public var onSocketpair: ((Int32, Int32, Int32, Int32, Int32, UnsafeMutablePointer<Int32>?) -> Int32)?
@@ -2224,6 +2452,11 @@
                 readv: mbReadv,
                 openat: mbOpenat,
                 unlink: mbUnlink,
+                mkdir: mbMkdir,
+                rmdir: mbRmdir,
+                listDir: mbListDir,
+                getcwd: mbGetcwd,
+                realpath: mbRealpath,
                 rename: mbRename,
                 getErrno: mbGetErrno,
                 socket: mbSocket,
@@ -2484,6 +2717,86 @@
             panic("MockBackend: invoked unsupported I/O hook 'unlink' in strict mode")
         }
         return mb.base.unlink(path)
+    }
+
+    private func mbMkdir(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, mode: UInt32) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onMkdir = mb.onMkdir {
+            guard let path else { return -1 }
+            return onMkdir(String(cString: path), mode)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'mkdir' in strict mode")
+        }
+        return mb.base.mkdir(path, mode)
+    }
+
+    private func mbRmdir(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onRmdir = mb.onRmdir {
+            guard let path else { return -1 }
+            return onRmdir(String(cString: path))
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'rmdir' in strict mode")
+        }
+        return mb.base.rmdir(path)
+    }
+
+    private func mbListDir(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        visitCtx: UnsafeMutableRawPointer?,
+        visit: ListDirVisit?
+    ) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onListDir = mb.onListDir {
+            guard let path, let visit, let names = onListDir(String(cString: path)) else { return -1 }
+            for name in names {
+                name.withCString { visit(visitCtx, $0) }
+            }
+            return 0
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'listdir' in strict mode")
+        }
+        return mb.base.listdir(path, visitCtx, visit)
+    }
+
+    private func mbGetcwd(ctx: UnsafeMutableRawPointer?, buf: UnsafeMutableRawPointer?, count: Int) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onGetcwd = mb.onGetcwd {
+            guard let buf, let dir = onGetcwd(), dir.utf8.count + 1 <= count else { return -1 }
+            dir.withCString { src in
+                buf.assumingMemoryBound(to: CChar.self).update(from: src, count: dir.utf8.count + 1)
+            }
+            return 0
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'getcwd' in strict mode")
+        }
+        return mb.base.getcwd(buf, count)
+    }
+
+    private func mbRealpath(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        buf: UnsafeMutableRawPointer?,
+        count: Int
+    ) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onRealpath = mb.onRealpath {
+            guard let path, let buf, let resolved = onRealpath(String(cString: path)) else { return -1 }
+            guard resolved.utf8.count + 1 <= count else { return -1 }
+            resolved.withCString { src in
+                buf.assumingMemoryBound(to: CChar.self).update(from: src, count: resolved.utf8.count + 1)
+            }
+            return 0
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'realpath' in strict mode")
+        }
+        return mb.base.realpath(path, buf, count)
     }
 
     private func mbRename(

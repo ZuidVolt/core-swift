@@ -15,6 +15,7 @@ extension IO {
         case alreadyExists
         case notADirectory
         case isDirectory
+        case directoryNotEmpty
         case invalidArgument
         case tooManyOpenFiles
         case noSpace
@@ -45,6 +46,8 @@ extension IO {
                 return .timedOut
             case (57, .darwin), (107, .linux):
                 return .notConnected
+            case (66, .darwin), (39, .linux):
+                return .directoryNotEmpty  // ENOTEMPTY
             default:
                 switch code {
                 case 2: return .notFound  // ENOENT

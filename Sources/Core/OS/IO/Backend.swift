@@ -55,6 +55,16 @@ public typealias SetNonBlockingHook = @convention(c) (UnsafeMutableRawPointer?, 
 public typealias WritevHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int32) -> Int
 public typealias ReadvHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int32) -> Int
 public typealias UnlinkHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Int32
+public typealias MkdirHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UInt32) -> Int32
+public typealias RmdirHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Int32
+public typealias ListDirVisit = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void
+public typealias ListDirHook = @convention(c) (
+    UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, ListDirVisit?
+) -> Int32
+public typealias GetcwdHook = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int) -> Int32
+public typealias RealpathHook = @convention(c) (
+    UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, Int
+) -> Int32
 public typealias RenameHook =
     @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
 public typealias GetErrnoHook = @convention(c) (UnsafeMutableRawPointer?) -> Int32
@@ -159,6 +169,11 @@ extension IO {
         public var writevHook: WritevHook
         public var readvHook: ReadvHook
         public var unlinkHook: UnlinkHook
+        public var mkdirHook: MkdirHook
+        public var rmdirHook: RmdirHook
+        public var listDirHook: ListDirHook
+        public var getcwdHook: GetcwdHook
+        public var realpathHook: RealpathHook
         public var renameHook: RenameHook
         public var getErrnoHook: GetErrnoHook
         public var socketHook: SocketHook
@@ -214,6 +229,11 @@ extension IO {
             readv: ReadvHook,
             openat: OpenAtHook? = nil,
             unlink: UnlinkHook? = nil,
+            mkdir: MkdirHook? = nil,
+            rmdir: RmdirHook? = nil,
+            listDir: ListDirHook? = nil,
+            getcwd: GetcwdHook? = nil,
+            realpath: RealpathHook? = nil,
             rename: RenameHook? = nil,
             getErrno: GetErrnoHook? = nil,
             socket: SocketHook? = nil,
@@ -257,6 +277,11 @@ extension IO {
             #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
                 self.openatHook = openat ?? hostOpenAt
                 self.unlinkHook = unlink ?? hostUnlink
+                self.mkdirHook = mkdir ?? hostMkdir
+                self.rmdirHook = rmdir ?? hostRmdir
+                self.listDirHook = listDir ?? hostListDir
+                self.getcwdHook = getcwd ?? hostGetcwd
+                self.realpathHook = realpath ?? hostRealpath
                 self.renameHook = rename ?? hostRename
                 self.getErrnoHook = getErrno ?? hostGetErrno
                 self.socketHook = socket ?? hostSocket
@@ -280,6 +305,11 @@ extension IO {
             #else
                 self.openatHook = openat ?? unconfiguredOpenAt
                 self.unlinkHook = unlink ?? unconfiguredUnlink
+                self.mkdirHook = mkdir ?? unconfiguredMkdir
+                self.rmdirHook = rmdir ?? unconfiguredRmdir
+                self.listDirHook = listDir ?? unconfiguredListDir
+                self.getcwdHook = getcwd ?? unconfiguredGetcwd
+                self.realpathHook = realpath ?? unconfiguredRealpath
                 self.renameHook = rename ?? unconfiguredRename
                 self.getErrnoHook = getErrno ?? unconfiguredGetErrno
                 self.socketHook = socket ?? unconfiguredSocket
@@ -326,6 +356,11 @@ extension IO {
             readv: ReadvHook? = nil,
             openat: OpenAtHook? = nil,
             unlink: UnlinkHook? = nil,
+            mkdir: MkdirHook? = nil,
+            rmdir: RmdirHook? = nil,
+            listDir: ListDirHook? = nil,
+            getcwd: GetcwdHook? = nil,
+            realpath: RealpathHook? = nil,
             rename: RenameHook? = nil,
             getErrno: GetErrnoHook? = nil,
             socket: SocketHook? = nil,
@@ -369,6 +404,11 @@ extension IO {
             if let readv { copy.readvHook = readv }
             if let openat { copy.openatHook = openat }
             if let unlink { copy.unlinkHook = unlink }
+            if let mkdir { copy.mkdirHook = mkdir }
+            if let rmdir { copy.rmdirHook = rmdir }
+            if let listDir { copy.listDirHook = listDir }
+            if let getcwd { copy.getcwdHook = getcwd }
+            if let realpath { copy.realpathHook = realpath }
             if let rename { copy.renameHook = rename }
             if let getErrno { copy.getErrnoHook = getErrno }
             if let socket { copy.socketHook = socket }
@@ -512,6 +552,35 @@ extension IO {
         @inlinable
         public func unlink(_ path: UnsafePointer<CChar>?) -> Int32 {
             unlinkHook(context, path)
+        }
+
+        @inlinable
+        public func mkdir(_ path: UnsafePointer<CChar>?, _ mode: UInt32) -> Int32 {
+            mkdirHook(context, path, mode)
+        }
+
+        @inlinable
+        public func rmdir(_ path: UnsafePointer<CChar>?) -> Int32 {
+            rmdirHook(context, path)
+        }
+
+        @inlinable
+        public func listdir(
+            _ path: UnsafePointer<CChar>?,
+            _ visitCtx: UnsafeMutableRawPointer?,
+            _ visit: ListDirVisit?
+        ) -> Int32 {
+            listDirHook(context, path, visitCtx, visit)
+        }
+
+        @inlinable
+        public func getcwd(_ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32 {
+            getcwdHook(context, buf, count)
+        }
+
+        @inlinable
+        public func realpath(_ path: UnsafePointer<CChar>?, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32 {
+            realpathHook(context, path, buf, count)
         }
 
         @inlinable
@@ -870,6 +939,98 @@ extension IO {
     }
 
     @usableFromInline
+    internal func hostMkdir(_ context: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, mode: UInt32) -> Int32 {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.mkdir(path, mode_t(mode))
+        #elseif canImport(Glibc)
+            return Glibc.mkdir(path, mode)
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostRmdir(_ context: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> Int32 {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.rmdir(path)
+        #elseif canImport(Glibc)
+            return Glibc.rmdir(path)
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostGetcwd(_: UnsafeMutableRawPointer?, buf: UnsafeMutableRawPointer?, count: Int) -> Int32 {
+        guard let buf else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.getcwd(buf.assumingMemoryBound(to: CChar.self), count) == nil ? -1 : 0
+        #elseif canImport(Glibc)
+            return Glibc.getcwd(buf.assumingMemoryBound(to: CChar.self), count) == nil ? -1 : 0
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostRealpath(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        buf: UnsafeMutableRawPointer?,
+        count: Int
+    ) -> Int32 {
+        guard let path, let buf else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.realpath(path, buf.assumingMemoryBound(to: CChar.self)) == nil ? -1 : 0
+        #elseif canImport(Glibc)
+            return Glibc.realpath(path, buf.assumingMemoryBound(to: CChar.self)) == nil ? -1 : 0
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostListDir(
+        _ context: UnsafeMutableRawPointer?,
+        _ cPath: UnsafePointer<CChar>?,
+        _ visitCtx: UnsafeMutableRawPointer?,
+        _ visit: ListDirVisit?
+    ) -> Int32 {
+        guard let cPath, let visit else { return -1 }
+        #if canImport(Darwin)
+            guard let dir = Darwin.opendir(cPath) else { return -1 }
+            defer { Darwin.closedir(dir) }
+            Darwin.errno = 0
+            while let ent = Darwin.readdir(dir) {
+                let name: UnsafePointer<CChar> = withUnsafeBytes(of: ent.pointee.d_name) { raw in
+                    raw.baseAddress!.assumingMemoryBound(to: CChar.self)
+                }
+                if name[0] == 0x2E, name[1] == 0 { continue }  // "."
+                if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { continue }  // ".."
+                visit(visitCtx, name)
+            }
+            return Darwin.errno == 0 ? 0 : -1
+        #elseif canImport(Glibc)
+            guard let dir = Glibc.opendir(cPath) else { return -1 }
+            defer { Glibc.closedir(dir) }
+            Glibc.errno = 0
+            while let ent = Glibc.readdir(dir) {
+                let name: UnsafePointer<CChar> = withUnsafeBytes(of: ent.pointee.d_name) { raw in
+                    raw.baseAddress!.assumingMemoryBound(to: CChar.self)
+                }
+                if name[0] == 0x2E, name[1] == 0 { continue }  // "."
+                if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { continue }  // ".."
+                visit(visitCtx, name)
+            }
+            return Glibc.errno == 0 ? 0 : -1
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
     internal func hostRename(
         _ context: UnsafeMutableRawPointer?,
         oldPath: UnsafePointer<CChar>?,
@@ -1096,6 +1257,41 @@ extension IO {
     }
     @usableFromInline
     internal func unconfiguredUnlink(_: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredMkdir(_: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?, _: UInt32) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredRmdir(_: UnsafeMutableRawPointer?, _: UnsafePointer<CChar>?) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredListDir(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafeMutableRawPointer?,
+        _: ListDirVisit?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredGetcwd(_: UnsafeMutableRawPointer?, _: UnsafeMutableRawPointer?, _: Int) -> Int32 {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredRealpath(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafeMutableRawPointer?,
+        _: Int
+    ) -> Int32 {
         panic("IO.Backend unconfigured")
     }
     @usableFromInline

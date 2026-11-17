@@ -119,9 +119,15 @@ video metrics, SIGINT policy).
   `writeAtomically` composed from already-routed primitives — zero new
   backend hooks, hermetic both legs; yt-local migrated: 6 helpers deleted,
   bodies swapped, suites green).
-- [ ] File read/write/copy/mkdir/list/stat/exists/current-dir/realpath set.
-  Validate: hermetic VirtualIO legs + host legs, both platforms, error-identity
-  matrix (errno → typed error on each OS).
+- [x] Namespace ops (done 2026-11-18: `FS.makeDirectory`/`removeDirectory`/
+  `listDirectory`/`currentDirectory`/`realpath` with 5 new backend hooks;
+  virtual legs via flat-table prefix scans + explicit dirs; `ENOTEMPTY`
+  gap closed in the errno table (66/39); verified macOS + Linux, host +
+  virtual legs).
+- [x] File read/write/copy/mkdir/list/stat/exists/current-dir/realpath set
+  (done 2026-11-18 via composition layer + namespace batch above; validated
+  hermetic VirtualIO legs + host legs, macOS + Linux, errno matrix incl.
+  the ENOTEMPTY hole found and closed during probing).
 - [x] `getenvValue` (+ env table read) (done 2026-11-18: Core
   `getenvValue`/`environmentTable` + `ProcessEnvironment.withTable` scoped
   override; copied from swift-subprocess: snapshot-under-`environ_lock_np`
