@@ -247,29 +247,59 @@ struct PureJSONTests {
         let viaSpan = doc.withStringSpan { PureJson.read($0) }
         #expect(viaString.faults.isEmpty)
         #expect(viaString.value == viaSpan.value)
-        // Malformed input reports through the public entry too. NOTE: one bad
-        // scalar currently yields TWO faults at the same path (the precise
-        // "expected bool" plus the field-level "unparseable") — noisy but
-        // consistent; single-fault-per-site is a future cleanup, pinned here
-        // so it changes deliberately.
+        // Malformed input reports through the public entry too: one fault at
+        // the failing site, no container-level duplicate (single-fault rule).
         let bad = PureJson.read(#"{"a": tru}"#)
         #expect(bad.value == .object([]))
-        #expect(bad.faults == [
-            JsonFault(path: ["a"], expected: "bool", found: "tru"),
-            JsonFault(path: ["a"], expected: "value", found: "unparseable"),
-        ])
+        #expect(bad.faults == [JsonFault(path: ["a"], expected: "bool", found: "tru")])
         #expect(PureJson.read("{}").faults.isEmpty)
     }
 
-    @Test("KNOWN leniency: truncated object parses as empty with no fault")
-    func truncatedObjectLeniency() throws {
-        // `nextField` yields nothing for `{"a": }`, so the object loop has
-        // nothing to fault on and returns an empty object. Strict JSON would
-        // reject this; PureJSON currently does not. Pinned here so a future
-        // conformance pass changes it deliberately, not accidentally.
-        let back = PureJson.read(#"{"a": }"#)
-        #expect(back.value == .object([]))
+    @Test("truncated object fails closed; empty and trailing-comma stay lenient")
+    func truncatedObjectFailsClosed() throws {
+        // `{"a": }` and `{,}` hold content the scanner yields nothing for:
+        // fail closed instead of returning a silent `{}`.
+        for doc in [#"{"a": }"#, #"{,}"#] {
+            let back = PureJson.read(doc)
+            #expect(back.value == nil, "value for \(doc)")
+            #expect(back.faults == [JsonFault(path: [], expected: "object", found: "malformed")], "faults for \(doc)")
+        }
+        #expect(PureJson.read("{}") == (.object([]), []))
+        #expect(PureJson.read("{ }").faults.isEmpty)
+        // Trailing comma after a good field stays lenient (fields non-empty,
+        // so no silence to fail on). Pinned, not endorsed.
+        let trailing = PureJson.read(#"{"a": 1,}"#)
+        #expect(trailing.faults.isEmpty)
+        #expect(trailing.value == .object([JsonField("a", .integer(1))]))
+    }
+
+    @Test("KNOWN leniency: top-level trailing garbage is ignored")
+    func topLevelTrailingGarbage() throws {
+        // The parser consumes the first value and never looks back; tracking
+        // consumption would take parser support. Pinned so a conformance
+        // pass changes it deliberately, not accidentally.
+        let back = PureJson.read(#"{"a": 1} xyz"#)
+        #expect(back.value == .object([JsonField("a", .integer(1))]))
         #expect(back.faults.isEmpty)
+    }
+
+    @Test("depth cap fails closed and fast (default 128, custom honored)")
+    func depthCap() throws {
+        func nest(_ n: Int) -> String { String(repeating: "[", count: n) + String(repeating: "]", count: n) }
+        let shallow = PureJson.read(nest(3))
+        #expect(shallow.faults.isEmpty)
+        // 130 levels exceed the default 128: exactly one fault, fail fast.
+        let deep = PureJson.read(nest(130))
+        #expect(deep.faults.count == 1)
+        #expect(deep.faults[0].found == "too deep")
+        #expect(deep.faults[0].path.count == 129)
+        // Custom cap plumbs through: 3 levels clean at 2... no — depths are
+        // 0-based, so 3 levels reach depth 2 and pass a cap of 2.
+        #expect(PureJson.read(nest(3), maxDepth: 2).faults.isEmpty)
+        #expect(!PureJson.read(nest(4), maxDepth: 2).faults.isEmpty)
+        // Hostile depth faults at the limit instead of overflowing the stack.
+        let hostile = PureJson.read(nest(5_000))
+        #expect(!hostile.faults.isEmpty)
     }
 
     @Test("duplicate keys: first wins, matching find semantics")

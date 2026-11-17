@@ -209,7 +209,7 @@ Findings (all read-verified, none executed — no BEAM on this box):
 
 ### B.3 Swift-specific constraints (probed, compiler-verified 2026-11-16/17)
 
-A draft implementation now lives at `Tests/Core/Parsers/PureJson.swift`
+The implementation lives at `Sources/Core/Parsers/PureJson.swift` (+`PureJsonKeys.swift` for key-case mapping), suite at `Tests/Core/Parsers/PureJson.swift`
 (kept as the probing home; promotion to Sources is a separate, approved
 step — the file header says so). These were established as compiler facts,
 not style opinions, with the draft's green tests as witnesses:
@@ -268,15 +268,29 @@ for configuration-shaped payloads, tests, and tooling.
 | Encode ADT + rope output | Partial: `jsonQuote`/`jsonNumber`/builder; no value ADT. |
 
 ### B.5 Validation backlog for PureJSON
+- [x] Depth cap (done 2026-11-17: `read(_:maxDepth:)` default 128, cf. Odin's
+  `JSON_MAX_DEPTH`; 5000-deep input faults exactly once at depth 129 — no
+  stack overflow; custom cap honored).
+- [x] Duplicate-key policy (done 2026-11-17: first-wins, pinned by test,
+  matches `find` semantics).
+- [x] Truncated-object leniency closed (done 2026-11-17: `{"a": }` and `{,}`
+  fault `object/malformed`; `{}`/`{ }` clean; trailing comma stays lenient).
+- [x] Single-fault-per-site (done 2026-11-17: container reports only when
+  the child faulted silently; `{"a": tru}` yields exactly one fault).
+- [x] Number strictness (decided 2026-11-17: parse stays shape-strict;
+  `int()` keeps accepting integral floats — documented config ergonomics,
+  ecosystem-consistent; Gleam would reject, noted as divergence).
 - [ ] Conformance corpus: JSONTestSuite-style round-trips (valid + invalid
   documents) for the value parser, including `\u` surrogates, lone
-  surrogates → U+FFD, deep nesting, duplicate keys (decide: first-wins and
-  document it — my default, matches `find` semantics).
-- [ ] Depth limit: recursive descent on hostile input must fail closed, not
-  stack-overflow. Probe the deepest nesting the test runner tolerates, then
-  set the cap with margin (cf. the `DeepStack` lesson in reverse).
-- [ ] Number strictness decision: keep lenient unquoting or adopt Gleam
-  strictness? Needs your call — it changes existing Dugite behaviour.
+  surrogates → U+FFD (both covered by escape-corpus test; full suite TBD).
+- [ ] Top-level trailing garbage (`{"a":1} xyz` silently ignored): pinned as
+  KNOWN leniency; fixing needs consumption tracking in the parser.
+- [ ] Fault-order determinism: field order vs sorted order in multi-fault
+  output (snapshot it either way).
+- [ ] Fuzz differential: random valid documents through cursor-vs-value
+  decoders must agree on all accepted shapes (metamorphic suite).
+- [ ] Benchmark vs cursor on a representative manifest (quantify the
+  "trade performance" clause with numbers, don't leave it as vibes).
 - [ ] Fault-order determinism: field order vs sorted order in multi-fault
   output (snapshot it either way).
 - [ ] Fuzz differential: random valid documents through cursor-vs-value
@@ -373,7 +387,7 @@ introduced three hazards Core must not adopt:
 - [x] `field` / nested `at` with path-prefixed faults + `one_of` (draft, green).
 - [x] Write side: `JsonValue` -> text with escaping, non-finite -> null (draft, green incl. surrogate pairs).
 - [x] Benchmark vs cursor: ~6x for full materialization on 90KB doc (release).
-- [ ] Conformance corpus + depth cap + number-strictness call (currently: strict ints, strict floats, lenient unknown-escape passthrough).
+- [x] Depth cap + number-strictness call + truncated-object/dupe-key/single-fault policies (done 2026-11-17, all pinned by tests; open: full conformance corpus, top-level trailing garbage).
 - [ ] Differential fuzz cursor-vs-value.
 - [ ] Decide decode-error `found` vocabulary for missing keys (draft uses Dugite's "nothing"; Gleam-side exact wording unverified).
 
@@ -443,7 +457,7 @@ introduced three hazards Core must not adopt:
   `SubprocessDrainPropertyTests.swift` — house bar for "core-grade"
   tests (deterministic doubles, neg controls, no wall-clock) referenced
   in A.1.
-- Draft implementation lives at `Tests/Core/Parsers/PureJson.swift` (6 green
+- Implementation lives at `Sources/Core/Parsers/PureJson.swift` (+`PureJsonKeys.swift`; 22 green
   tests: roundtrip with escapes/unicode, surrogate pairs + lone-surrogate
   FFFD, nested fault accumulation, one_of, write escapes, throwing-closure
   wall pinned). Deleted scratch probes (all findings preserved here):

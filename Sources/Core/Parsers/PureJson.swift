@@ -116,12 +116,16 @@ public enum PureJson {
     /// Parses `span` into an owned value. Returns the value (nil when the
     /// top level itself is unusable) plus every fault encountered, including
     /// nested ones with their full paths.
+    ///
+    /// `maxDepth` bounds nesting (default 128, cf. Odin's `JSON_MAX_DEPTH`):
+    /// deeper input faults closed instead of recursing unbounded. Hostile
+    /// depth fails fast at the limit — no stack overflow, ever.
     // NOTE: internal while StringSpan stays internal to Core: a promoted
     // entry point takes String (one copy up front; the tree copies anyway)
     // or StringSpan goes public. Decided at promotion time, not here.
-    static func read(_ span: StringSpan) -> (value: JsonValue?, faults: [JsonFault]) {
+    static func read(_ span: StringSpan, maxDepth: Int = 128) -> (value: JsonValue?, faults: [JsonFault]) {
         var faults: [JsonFault] = []
-        guard let value = parseValue(span, path: [], faults: &faults) else {
+        guard let value = parseValue(span, path: [], faults: &faults, depth: 0, maxDepth: maxDepth) else {
             return (nil, faults)
         }
         return (value, faults)
@@ -130,8 +134,8 @@ public enum PureJson {
     /// Parses owned text. One copy up front; the tree copies anyway, so this
     /// is the public entry point — the span overload stays internal while
     /// `StringSpan` stays internal to Core.
-    public static func read(_ text: String) -> (value: JsonValue?, faults: [JsonFault]) {
-        text.withStringSpan { read($0) }
+    public static func read(_ text: String, maxDepth: Int = 128) -> (value: JsonValue?, faults: [JsonFault]) {
+        text.withStringSpan { read($0, maxDepth: maxDepth) }
     }
 
     /// Renders a value tree to JSON text. Integers stay exact; non-finite
@@ -196,6 +200,13 @@ public enum PureJson {
     /// Typed extraction with the usual contract: present-but-wrong still
     /// faults (mirrors Gleam's `optional_field` without a default: absence
     /// and garbage are different facts).
+    ///
+    /// Deliberate leniency, documented: an integral float (`4.0`) extracts
+    /// as its int. Config files round-trip through floats freely, and
+    /// rejecting `4.0` for an int field would punish honest documents.
+    /// Gleam would reject it; the ecosystem here is lenient (cf. Dugite's
+    /// `fieldInt`), and ergonomics wins. Fractions, bools, strings, null,
+    /// and containers still fault.
     public static func int(_ value: JsonValue, path: [String]) -> (Int?, [JsonFault]) {
         switch value {
         case .integer(let n): return (Int(exactly: n), [])
@@ -233,6 +244,21 @@ public enum PureJson {
         case .null: return "null"
         }
     }
+    /// True when a trimmed object slice holds anything besides its braces
+    /// and whitespace (`{"a": }` and `{,}` do; `{}` and `{ }` don't).
+    /// Lets the object branch fail closed on scanner-silence instead of
+    /// returning an empty object for visibly non-empty input.
+    private static func hasObjectContent(_ s: StringSpan) -> Bool {
+        guard s.count >= 2 else { return false }
+        var i = 1
+        while i < s.count - 1 {
+            let c = s[i]
+            if c != 32, c != 9, c != 10, c != 13 { return true }
+            i += 1
+        }
+        return false
+    }
+
     private static func spanRange(_ s: StringSpan) -> Range<Int> {
         var a = 0
         var b = s.count
@@ -392,7 +418,13 @@ public enum PureJson {
         return nil
     }
 
-    private static func parseValue(_ raw: StringSpan, path: [String], faults: inout [JsonFault]) -> JsonValue? {
+    private static func parseValue(
+        _ raw: StringSpan, path: [String], faults: inout [JsonFault], depth: Int, maxDepth: Int
+    ) -> JsonValue? {
+        guard depth <= maxDepth else {
+            faults.append(JsonFault(path: path, expected: "depth", found: "too deep"))
+            return nil
+        }
         let r = spanRange(raw)
         guard !r.isEmpty else {
             faults.append(JsonFault(path: path, expected: "value", found: "empty"))
@@ -403,16 +435,27 @@ public enum PureJson {
         case .string:
             return .string(unescape(s.jsonUnquote()))
         case .object:
+            let entered = faults.count
             var fields: [JsonField] = []
             var reader = MicroJSONReader(s)
             while let (k, v) = reader.nextField() {
                 let name = k.jsonUnquote().toString()
                 let here = path + [name]
-                if let pv = parseValue(v, path: here, faults: &faults) {
+                let before = faults.count
+                if let pv = parseValue(v, path: here, faults: &faults, depth: depth + 1, maxDepth: maxDepth) {
                     fields.append(JsonField(key: name, value: pv))
-                } else {
+                } else if faults.count == before {
+                    // The child failed silently (no fault of its own): the
+                    // container reports it. When the child already faulted at
+                    // this path, one fault is enough — no duplicates.
                     faults.append(JsonFault(path: here, expected: "value", found: "unparseable"))
                 }
+            }
+            if fields.isEmpty, faults.count == entered, hasObjectContent(s) {
+                // The scanner yielded nothing but the braces are not empty
+                // (`{"a": }`, `{,}`): fail closed instead of returning `{}`.
+                faults.append(JsonFault(path: path, expected: "object", found: "malformed"))
+                return nil
             }
             return .object(fields)
         case .array:
@@ -422,8 +465,12 @@ public enum PureJson {
             }
             var out: [JsonValue] = []
             for (idx, part) in parts.enumerated() {
-                if let v = parseValue(s[part], path: path + ["[\(idx)]"], faults: &faults) {
+                let here = path + ["[\(idx)]"]
+                let before = faults.count
+                if let v = parseValue(s[part], path: here, faults: &faults, depth: depth + 1, maxDepth: maxDepth) {
                     out.append(v)
+                } else if faults.count == before {
+                    faults.append(JsonFault(path: here, expected: "value", found: "unparseable"))
                 }
             }
             return .array(out)
