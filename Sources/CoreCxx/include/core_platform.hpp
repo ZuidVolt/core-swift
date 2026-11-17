@@ -194,6 +194,12 @@ CR_NODISCARD i32 core_process_peek_exited(i32 pid) noexcept;
 /// Returns the host process environment variable list (environ or _NSGetEnviron()).
 CR_NODISCARD const char* _Nullable const* _Nullable core_get_environ(void) noexcept;
 
+/// Locks/unlocks the host process environment table for snapshotting.
+/// Apple-only real locking via <libc_private.h> (same approach as
+/// swift-subprocess); no-op everywhere else.
+void core_lock_environ(void) noexcept;
+void core_unlock_environ(void) noexcept;
+
 // ============================================================================
 // Platform Atomic Primitives (Freestanding & Embedded Safe)
 // ============================================================================

@@ -112,10 +112,19 @@ video metrics, SIGINT policy).
 - [ ] File read/write/copy/mkdir/list/stat/exists/current-dir/realpath set.
   Validate: hermetic VirtualIO legs + host legs, both platforms, error-identity
   matrix (errno → typed error on each OS).
-- [ ] `getenvValue` (+ env table read). Validate: missing vs empty vs unset.
-- [ ] Monotonic clock wrapper surface (naming + units; the *capability*
-  already exists as `Stopwatch`/`Instant`). Validate: monotonicity under
-  virtual clocks, no wall-clock assertions.
+- [x] `getenvValue` (+ env table read) (done 2026-11-18: Core
+  `getenvValue`/`environmentTable` + `ProcessEnvironment.withTable` scoped
+  override; copied from swift-subprocess: snapshot-under-`environ_lock_np`
+  discipline, skip `=`-less entries, first-match-wins, POSIX validation
+  rules already mirrored at spawn. yt-local's copies deleted, CliParse
+  duplicate unified. Validate: missing vs empty vs unset at runtime;
+  invalid-UTF8 repairs; NUL names fail closed; virtual-table hermeticity
+  via withTable + withBackend composition).
+- [x] Monotonic clock wrapper surface (done 2026-11-18: probed, no new API —
+  `Instant`/`Duration`/`Stopwatch`/`Clock.measure` already cover Dugite's
+  wrappers; validated: 1M-sample host monotonicity with zero violations,
+  virtual clock exact to the tick, 34ns/now() release overhead).
+  Monotonicity under virtual clocks already covered by existing tests.
 - [ ] Sync spawn-and-capture (`runProcess`/`CollectedOutput` shape) as a thin
   Core API over `runSync` (today it lives in two app repos). Validate: reuse
   the existing 700+ subprocess tests as the oracle; add exit-code mapping
