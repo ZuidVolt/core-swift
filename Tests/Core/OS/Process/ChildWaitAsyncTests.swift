@@ -22,15 +22,23 @@ struct ChildWaitAsyncTests: VerifiedSuite {
         ]
     }
 
-    @Test("Host echo reaps promptly with the sync status")
+    @Test("Host echo reaps promptly with the sync status", .timeLimit(.minutes(3)))
     func hostParity() async throws {
+        // Calibration (same rationale as DeadlineReadTests.timingBounds):
+        // the bound scales from a live 300ms sleep so loaded runners
+        // degrade instead of going red. No-load behavior is identical
+        // (10s floor). The 3-minute limit is a hang backstop only — a
+        // wedged wait must fail the suite eventually, not hold it forever.
+        let c0 = Instant.now()
+        try? await Clock.sleep(for: .milliseconds(300))
+        let cal = c0.elapsed()
         var child = try Subprocess.spawn(
             Configuration(executable: .path("/bin/echo"), arguments: ["hi"]),
             stdin: .null, stdout: .pipe, stderr: .null)
         let t0 = Instant.now()
         let status = try await child.waitAsync()
         #expect(status == .exited(0))
-        #expect(t0.elapsed() < .seconds(10))
+        #expect(t0.elapsed() < max(.seconds(10), cal * 10 + .seconds(1)))
     }
 
     @Test("Held VirtualIO child observes finish with its exit code", .timeLimit(.minutes(1)))

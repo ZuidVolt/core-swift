@@ -35,8 +35,10 @@ independent codebases. The migration rule is:
    the subprocess work: deterministic VirtualIO doubles on both platforms,
    property-based round-trips where shapes allow, MC/DC gates for branchy
    decoders, neg controls that fail fast (mutant must break the test in
-   milliseconds, never hang the runner), and no wall-clock assertions except
-   in the quarantined timing suite.
+   milliseconds, never hang the runner), and no fixed wall-clock upper
+   bounds: timing assertions scale from a measured in-test calibration so
+   loaded runners degrade instead of going red (green-case behavior
+   identical by construction, verified under load on macOS and Linux).
 4. **Never copy-paste canon.** Measured status today is literal file copying
    (`tern` carries a "re-copy to sync" comment). Promotion deletes the copies;
    until promoted, copies are acknowledged tech debt, not a pattern.

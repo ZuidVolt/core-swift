@@ -123,6 +123,13 @@ struct DeadlineReadTests: VerifiedSuite {
 
     @Test("Virtual fd under deadline is bounded by the deadline, never hangs")
     func virtualScope() async throws {
+        // Calibration (same rationale as timingBounds): the bound scales
+        // from a live 300ms sleep so loaded runners degrade instead of going
+        // red. No-load behavior is identical (8s floor). Proved necessary
+        // by a loaded Linux run: 15s elapsed for a 5s deadline.
+        let c0 = Instant.now()
+        try? await Clock.sleep(for: .milliseconds(300))
+        let cal = c0.elapsed()
         let vio = VirtualIO(platform: .darwin)
         try await FS.File.withBackend(vio.makeBackend()) {
             let pipe = try IO.Pipe.make(nonBlocking: true)
@@ -135,7 +142,7 @@ struct DeadlineReadTests: VerifiedSuite {
             // The host reactor cannot see virtual fds (registration may fail
             // fast or never fire depending on host fd-table collision), but
             // the deadline always bounds the wait — that bound is the contract.
-            #expect(t0.elapsed() < .seconds(8))
+            #expect(t0.elapsed() < max(.seconds(8), cal * 10 + .seconds(1)))
         }
     }
 

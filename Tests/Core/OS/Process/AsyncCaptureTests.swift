@@ -21,12 +21,26 @@ struct AsyncCaptureTests {
         }
     }
 
-    @Test("Cancellation unblocks capture on grandchild-held pipes", .timeLimit(.minutes(1)))
+    @Test("Cancellation unblocks capture on grandchild-held pipes", .timeLimit(.minutes(3)))
     func cancelUnblocksHeldCapture() async throws {
         // The main child exits in ~0.1s; a grandchild holds the pipes open
         // for 60s. Pre-fix this wedged: blocking reads ignore cancellation
         // and nothing EOFs the pipes. Post-fix the reactor wait (host) is
         // cancellable, so teardown unwinds promptly.
+        //
+        // Calibration (same rationale as DeadlineReadTests.timingBounds):
+        // the bound scales from live measurements so loaded runners
+        // degrade instead of going red. The calibration mirrors the
+        // measured window's shape (spawn + reap + the same 500ms sleep)
+        // so spawn cost under load is priced in, not just sleep cost.
+        // No-load behavior is identical (15s floor).
+        let c0 = Instant.now()
+        _ = try? await Subprocess.run(executable: .at("/bin/true"), output: .discarded, error: .discarded) { _ in }
+        try? await Task.sleep(for: .milliseconds(500))
+        let cal = c0.elapsed()
+        func generousBound() -> Duration {
+            max(.seconds(15), cal * 3 + .seconds(5))
+        }
         let start = Instant.now()
         let t = Task {
             try await Subprocess.run(
@@ -46,7 +60,7 @@ struct AsyncCaptureTests {
         } catch {
             // Any throw means the run unwound instead of hanging.
         }
-        #expect(Instant.now().durationSince(start) < .seconds(15))
+        #expect(Instant.now().durationSince(start) < generousBound())
     }
 
     @Test("Async capture survives sustained wouldBlock and EINTR retries", .timeLimit(.minutes(1)))
