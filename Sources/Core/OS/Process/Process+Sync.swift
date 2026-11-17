@@ -137,7 +137,7 @@
             into chunk: UnsafeMutableRawBufferPointer,
             backend: IO.Backend
         ) -> DrainStep {
-            guard let base = chunk.baseAddress, chunk.count > 0 else { return .wait }
+            guard let base = chunk.baseAddress, !chunk.isEmpty else { return .wait }
             let r = backend.read(rawFd, base, chunk.count)
             if r > 0 { return .bytes(r) }
             if r == 0 { return .eof }
@@ -347,7 +347,7 @@
             try Self.drainInterleaved(
                 outFd: outFd,
                 errFd: errFd,
-                chunkCapacity: 4096,
+                chunkCapacity: 4_096,
                 backend: backend,
                 deadline: deadline,
                 isCancelled: isCancelled,
@@ -399,7 +399,7 @@
             try Self.drainInterleaved(
                 outFd: outFd,
                 errFd: errFd,
-                chunkCapacity: 4096,
+                chunkCapacity: 4_096,
                 backend: backend,
                 deadline: deadline,
                 isCancelled: isCancelled,

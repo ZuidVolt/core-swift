@@ -15,7 +15,7 @@ extension FS {
         /// temporaries on every thread that reads. Probed 2026-11; do not
         /// shrink without re-running the read benchmarks.
         @usableFromInline
-        static let readChunkBytes = 64 * 1024
+        static let readChunkBytes = 64 * 1_024
 
         /// Borrows the file descriptor from an owning `File`.
         @inlinable
@@ -818,7 +818,8 @@ extension FS {
 
         /// Vectored read into three mutable byte spans using atomic kernel `readv(2)` via `IO.Backend`.
         public func readv(into b1: inout MutableByteSpan, _ b2: inout MutableByteSpan, _ b3: inout MutableByteSpan)
-            throws(IO.Error) -> Int {
+            throws(IO.Error) -> Int
+        {
             var res = 0
             var err: IO.Error?
             b1.withUnsafeMutableBufferPointer { p1 in
