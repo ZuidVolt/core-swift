@@ -224,7 +224,7 @@ public enum PureJson {
     /// (Gleam's `one_of` semantics — keeps the error local, not a union).
     public static func oneOf<T>(_ value: JsonValue, _ options: [(JsonValue) -> (T?, [JsonFault])]) -> (T?, [JsonFault])
     {
-        var first: [JsonFault]? = nil
+        var first: [JsonFault]?
         for opt in options {
             let (v, errs) = opt(value)
             if errs.isEmpty, let v { return (v, []) }
@@ -390,7 +390,7 @@ public enum PureJson {
         var depth = 0
         var inStr = false
         var esc = false
-        var start: Int? = nil
+        var start: Int?
         while i < s.count {
             let c = s[i]
             if inStr {
