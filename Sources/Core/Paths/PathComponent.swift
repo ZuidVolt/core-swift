@@ -224,6 +224,10 @@ public enum PathComponent: ~Escapable, Copyable, Sendable, Equatable {
 public enum PathError: Error, Sendable, Equatable {
     /// `stripPrefix` base is not a component-prefix of the path.
     case prefixMismatch
+    /// `relative(to:)` cannot relate the two paths: absolute/relative mix,
+    /// or a base remainder containing `..` (endpoints unanchorable —
+    /// see `relative(to:)`).
+    case cannotRelate
     /// Operation needs a non-empty path (or a file name) and found none.
     case emptyPath
     /// A fixed-capacity buffer (`PathBuffer`, `InlineString`) ran out of room.

@@ -497,6 +497,92 @@ struct PathBufferTests {
         }
     }
 
+    @Test("Relative paths follow Odin rel with fail-closed frames")
+    func testRelative() {
+        // (base, target, want); nil want = .cannotRelate.
+        let rows: [(String, String, String?)] = [
+            ("/a/b", "/a/b", ""),
+            ("/a/b", "/a/c", "../c"),
+            ("/a/b/c", "/a", "../.."),
+            ("/a", "/a/b/c", "b/c"),
+            ("/", "/a", "a"),
+            ("/a", "/", ".."),
+            ("a/b", "a/b", ""),
+            ("a/b", "a/c", "../c"),
+            ("a", "a/b", "b"),
+            ("a/b", "a", ".."),
+            ("a", "b", "../b"),
+            ("../a", "../b", "../b"),
+            ("../../a", "../../b", "../b"),
+            ("a", "../b", "../../b"),
+            (".", "a", "a"),
+            ("a", ".", ".."),
+            (".", ".", ""),
+            // Trailing-slash hints are identity-neutral: rel() never emits
+            // them (see the round-trip test's stripped comparison).
+            ("a/b", "a/b/", ""),
+            ("/a/b/", "/a/b", ""),
+            ("/a/./b", "/a/c", "../c"),
+            ("a/./b", "a/c", "../c"),
+            ("/a", "a", nil),
+            ("a", "/a", nil),
+            ("../a", "b", nil),
+            ("../../a", "../b", nil),
+            ("a/../b", "a/c", nil),
+        ]
+        for (base, target, want) in rows {
+            withPaths(base, target) { b, t in
+                var buf = PathBuffer<256>()
+                let r = t.relative(to: b, into: &buf)
+                if let want {
+                    expectSuccess(r, "rel(\(base), \(target))")
+                    expectPathEqual(buf.toPathSpan(), want)
+                } else if case .failure(let e) = r {
+                    #expect(e == .cannotRelate)
+                } else {
+                    Issue.record("rel(\(base), \(target)) should fail closed")
+                }
+            }
+        }
+    }
+
+    @Test("Relative round-trips through join+normalize, or fails closed")
+    func testRelativeRoundTrip() {
+        // Metamorphic: no oracle needed. Every pair either fails with the
+        // single documented error or satisfies Odin's contract —
+        // normalize(join(base, rel)) == normalize(target).
+        let corpus = [
+            "", "/", "a", "/a", "a/b", "/a/b", "a/b/c", "/x/y", "..", "../a", "../../a", ".", "a/./b", "/a/./b",
+            "a/../b", "/a/../b", "foo.txt", ".config", "a b/c", "a/b/", "/a/b/",
+        ]
+        for base in corpus {
+            for target in corpus {
+                withPaths(base, target) { b, t in
+                    var buf = PathBuffer<256>()
+                    let r = t.relative(to: b, into: &buf)
+                    switch r {
+                    case .success:
+                        var joined = PathBuffer<256>(b)
+                        joined.appendPath(buf.toPathSpan())
+                        let got: PathBuffer<256> = joined.toPathSpan().normalized()
+                        let want: PathBuffer<256> = t.normalized()
+                        // Identity, not hints: a trailing slash marks a
+                        // directory but names the same entry, and rel()
+                        // deliberately never emits one.
+                        let gs = got.withPathSpan { $0.toString() }
+                        let ws = want.withPathSpan { $0.toString() }
+                        func stripHint(_ s: String) -> String {
+                            (s.hasSuffix("/") && s.count > 1) ? String(s.dropLast()) : s
+                        }
+                        #expect(stripHint(gs) == stripHint(ws), "rel(\(base), \(target)) round-trip")
+                    case .failure(let e):
+                        #expect(e == .cannotRelate, "rel(\(base), \(target)) error kind")
+                    }
+                }
+            }
+        }
+    }
+
     @Test("joined(with:) infers capacity from context")
     func testJoined() {
         withPaths("a", "b/c") { a, b in

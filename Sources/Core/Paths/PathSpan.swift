@@ -296,6 +296,93 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
         }
     }
 
+    // MARK: - Relative paths
+
+    /// Lexical relative path from `base` to `self` (Odin `filepath.rel`
+    /// shape): `normalize(join(base, rel)) == normalize(self)`.
+    ///
+    /// Dot segments are transparent on both sides (`.` names the directory
+    /// it stands in, so it contributes no depth); `..` matches literally in
+    /// the shared prefix but fails closed in the base remainder — frames
+    /// whose depths differ (`"../a"` vs `"b"`, `"../../a"` vs `"../b"`) are
+    /// unanchorable without knowing the working directory's name, so they
+    /// report `.cannotRelate` instead of a plausible wrong answer. Absolute
+    /// and relative inputs mix the same way. Unnormalized inputs are
+    /// accepted where sound (`.` noise) and refused where not (interior
+    /// `..` in the base remainder): normalize first for full generality.
+    /// Empty result means identical directories.
+    @inlinable
+    public func relative<let C: Int>(to base: Self, into buffer: inout PathBuffer<C>) -> Result<Void, PathError> {
+        if isAbsolute != base.isAbsolute { return .failure(.cannotRelate) }
+        let s = asStringSpan()
+        let b = base.asStringSpan()
+        // Phase 1: common literal prefix over significant segments.
+        var si = isAbsolute ? 1 : 0
+        var bi = base.isAbsolute ? 1 : 0
+        var sSeg: Range<Int>? = nil
+        var bSeg: Range<Int>? = nil
+        while true {
+            sSeg = Self.nextSignificantSegment(s, &si)
+            bSeg = Self.nextSignificantSegment(b, &bi)
+            guard let ss = sSeg, let bs = bSeg else { break }
+            if s[ss] != b[bs] { break }
+        }
+        // Phase 2: count the base remainder; any `..` unanchors the frame.
+        var ups = 0
+        var rest = bSeg
+        var ri = bi
+        while let r = rest ?? Self.nextSignificantSegment(b, &ri) {
+            rest = nil
+            if r.count == 2 && b[r.lowerBound] == 0x2E && b[r.lowerBound + 1] == 0x2E {
+                return .failure(.cannotRelate)
+            }
+            ups += 1
+        }
+        // Phase 3: emit `..` per base segment, then the target remainder span.
+        var staged = PathBuffer<C>()
+        var first = true
+        for _ in 0..<ups {
+            if !first {
+                guard staged.tryAppendByte(pathSeparatorByte) else { return .failure(.capacityExceeded) }
+            }
+            guard staged.tryAppendDotDot() else { return .failure(.capacityExceeded) }
+            first = false
+        }
+        if let seg = sSeg {
+            let start = seg.lowerBound
+            var end = s.count
+            while end > start && s[end - 1] == 0x2F { end -= 1 }
+            if end > start {
+                if !first {
+                    guard staged.tryAppendByte(pathSeparatorByte) else { return .failure(.capacityExceeded) }
+                }
+                guard staged.tryAppendSpan(s[start..<end]) else { return .failure(.capacityExceeded) }
+            }
+        }
+        buffer = staged
+        return .success(())
+    }
+
+    /// Next significant segment range at or after `i` (advances past it), or
+    /// `nil`. Separator runs and lone `.` segments are transparent — `..`
+    /// and anything longer are real segments, including `.foo` and `...`.
+    @usableFromInline
+    internal static func nextSignificantSegment(_ s: StringSpan, _ i: inout Int) -> Range<Int>? {
+        while true {
+            var a = i
+            while a < s.count, s[a] == 0x2F { a += 1 }
+            if a >= s.count {
+                i = a
+                return nil
+            }
+            var b = a
+            while b < s.count, s[b] != 0x2F { b += 1 }
+            i = b
+            if b - a == 1 && s[a] == 0x2E { continue }
+            return a..<b
+        }
+    }
+
     // MARK: - Normalization + folding
 
     /// Whether the path is already in `normalize` output form: no `//`

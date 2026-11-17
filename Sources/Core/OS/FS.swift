@@ -94,6 +94,49 @@ public enum FS {
         }
     }
 
+    /// Whether anything exists at `path` (file, directory, or otherwise).
+    /// Backend-routed open probe: sees VirtualIO files inside `withBackend`
+    /// legs, where raw `stat` sees nothing. False on ANY failure
+    /// (fail-closed toward redoing the work); use `metadata(at:)` when the
+    /// reason matters.
+    public static func exists(at path: PathSpan) -> Bool {
+        (try? File.open(path: path, flags: .readOnly)) != nil
+    }
+
+    /// Metadata for the file at `path`, via open + fstat. Backend-routed and
+    /// hermetic (same visibility as `exists`).
+    public static func metadata(at path: PathSpan) throws(IO.Error) -> Metadata {
+        try File.open(path: path, flags: .readOnly).metadata()
+    }
+
+    /// Copies `src` to `dst`, truncating or creating the destination.
+    /// Chunked 64 KiB streaming loop (same chunk discipline as reads):
+    /// constant memory regardless of file size, correct on pipes and growing
+    /// files where fstat-sized bulk reads lie. No permission or ownership
+    /// preservation; same-file detection is lexical only (aliases via
+    /// hardlinks/symlinks still truncate — resolve first when the inputs
+    /// are untrusted).
+    public static func copy(from src: PathSpan, to dst: PathSpan) throws(IO.Error) {
+        guard src != dst else { throw IO.Error.invalidArgument }
+        let reader = try File.open(path: src, flags: .readOnly)
+        let writer = try File.create(path: dst)
+        do {
+            try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: BorrowedFile.readChunkBytes) { buf in
+                guard let base = buf.baseAddress else { return }
+                let raw = UnsafeMutableRawBufferPointer(start: base, count: buf.count)
+                while true {
+                    let n = try reader.read(into: raw)
+                    if n == 0 { break }
+                    try writer.writeAll(from: UnsafeRawBufferPointer(start: base, count: n))
+                }
+            }
+        } catch let err as IO.Error {
+            throw err
+        } catch {
+            throw IO.Error.invalidArgument
+        }
+    }
+
     /// Atomically renames or moves a file from `oldPath` to `newPath`.
     public static func rename(
         from oldPath: PathSpan,
@@ -199,6 +242,51 @@ public enum FS {
             if res != 0 {
                 throw File.backend.lastError()
             }
+        }
+
+        /// Whether anything exists at `path`. Backend-routed open probe
+        /// (see the `PathSpan` spelling); false on any failure.
+        @inlinable
+        public static func exists(at path: String) -> Bool {
+            (try? File.open(path: path, flags: .readOnly)) != nil
+        }
+
+        /// Metadata for the file at `path`, via open + fstat.
+        @inlinable
+        public static func metadata(at path: String) throws(IO.Error) -> Metadata {
+            try File.open(path: path, flags: .readOnly).metadata()
+        }
+
+        /// Copies `src` to `dst` (see the `PathSpan` spelling for semantics).
+        @inlinable
+        public static func copy(from src: String, to dst: String) throws(IO.Error) {
+            do {
+                try src.withStringSpan { s in
+                    try dst.withStringSpan { d in
+                        try copy(from: PathSpan(s), to: PathSpan(d))
+                    }
+                }
+            } catch let err as IO.Error {
+                throw err
+            } catch {
+                throw IO.Error.invalidArgument
+            }
+        }
+
+        /// Atomically replaces the file at `path` with `contents`: writes to
+        /// a `.tmp` sibling, syncs, renames over the destination (readers
+        /// never see a torn file). A stale temp from a killed run is removed
+        /// first. Sync covers file-content crashes; directory-entry
+        /// durability (dir fsync after rename) is explicitly out of scope.
+        /// Owned paths only: the temp name needs heap storage, and atomic
+        /// writes are cold-path state persistence.
+        public static func writeAtomically(to path: String, contents: String) throws(IO.Error) {
+            let tmp = path + ".tmp"
+            if exists(at: tmp) { try remove(at: tmp) }
+            let f = try File.create(path: tmp)
+            try f.writeAll(from: contents)
+            try f.sync()
+            try rename(from: tmp, to: path)
         }
 
         /// Atomically renames or moves a file from `oldPath` to `newPath`.

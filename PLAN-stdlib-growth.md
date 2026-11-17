@@ -109,6 +109,14 @@ video metrics, SIGINT policy).
   `PathSpan` directly) — not tech debt, no deletion.
 - [x] `with_file_name` equivalent (done 2026-11-17: `PathBuffer.trySetFileName`
   + `settingFileName`, 16-row rustc oracle test).
+- [x] `rel` (done 2026-11-18: `PathSpan.relative(to:into:)`, Odin-only
+  judgment call documented; fail-closed on mixed absoluteness and
+  unanchorable `..` frames; 24-row explicit table + 441-pair join-roundtrip
+  metamorphic property test).
+- [x] File composition layer (done 2026-11-18: `FS.exists`/`metadata`/`copy`/
+  `writeAtomically` composed from already-routed primitives — zero new
+  backend hooks, hermetic both legs; yt-local migrated: 6 helpers deleted,
+  bodies swapped, suites green).
 - [ ] File read/write/copy/mkdir/list/stat/exists/current-dir/realpath set.
   Validate: hermetic VirtualIO legs + host legs, both platforms, error-identity
   matrix (errno → typed error on each OS).
