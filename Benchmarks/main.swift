@@ -747,6 +747,28 @@ let memBefore = getResidentMemoryKiB()
     print(String(format: "        split 1MB/59k-line: materialize %.2f ms, scoped %.2f ms", splitUs / 1000.0, scopedUs / 1000.0))
     print(String(format: "        trim 1MB: %.2f ms; section RSS delta: %d KiB (approx)", trimUs / 1000.0, memAfter - memBefore))
 
+// 9. Terminal progress + width (medians, release). The bar composer runs
+// per redraw (gated by shouldRender, default 10 Hz); cellWidth runs per
+// measured string. Both are byte walks with no allocation past the sink.
+print("      9. Terminal bar composer + cell width (median of runs):")
+do {
+    let t0 = Instant.now()
+    var barState = Terminal.ProgressState(total: 100_000, completed: 50_000, startedAt: t0)
+    let barUs = measureMedian(runs: 5, iterations: 100) {
+        blackHole(Terminal.barLine(barState, at: t0 + .seconds(5), width: 40).utf8.count)
+    }
+    var sinkBytes = 0
+    let emitUs = measureMedian(runs: 5, iterations: 100) {
+        Terminal.emitBar(&barState, at: t0 + .seconds(5), width: 40, ansi: true) { _ in sinkBytes += 1 }
+    }
+    blackHole(sinkBytes)
+    let mixed = "50%|\u{1B}[31m日本語 mixed content 0123\u{1B}[0m tail"
+    let widthUs = measureMedian(runs: 5, iterations: 1000) {
+        blackHole(Terminal.cellWidth(mixed))
+    }
+    print(String(format: "        barLine 40-col: %.2f µs; emitBar: %.2f µs; cellWidth mixed: %.2f µs", barUs, emitUs, widthUs))
+}
+
 print("\n================================================================")
 print("✔ All benchmark suites and safety invariants completed cleanly!")
 print("================================================================")

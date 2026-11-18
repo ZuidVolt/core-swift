@@ -223,6 +223,13 @@
         /// anchoring. No `chdir` hook exists yet; tests set this directly.
         /// Defaults to `/`, matching the flat table's implicit root.
         public var currentDirectory: String = "/"
+        /// Virtual terminal width in columns for `terminalWidth`. No ioctl
+        /// exists virtually; tests set this directly. Defaults to 80.
+        public var terminalColumns: Int = 80
+        /// Fds that count as terminals for `isTerminal`. Defaults to the
+        /// standard trio, matching an interactive session; tests remove
+        /// entries to simulate pipes and files.
+        public var terminalFds: Set<Int32> = [0, 1, 2]
         public var descriptors: [Int32: VirtualDescriptor] = [:]
 
         public var sockets: [Int32: VirtualSocket] {
@@ -2046,6 +2053,8 @@
                 listDir: vListDir,
                 getcwd: vGetcwd,
                 realpath: vRealpath,
+                terminalWidth: vTerminalWidth,
+                isTerminal: vIsTerminal,
                 rename: vRename,
                 getErrno: vGetErrno,
                 socket: vSocket,
@@ -2198,6 +2207,14 @@
     ) -> Int32 {
         guard let path, let visit else { return -1 }
         return vSelf(ctx).listdir(path: String(cString: path), visitCtx: visitCtx, visit: visit)
+    }
+
+    private func vTerminalWidth(ctx: UnsafeMutableRawPointer?) -> Int32 {
+        Int32(clamping: vSelf(ctx).terminalColumns)
+    }
+
+    private func vIsTerminal(ctx: UnsafeMutableRawPointer?, fd: Int32) -> Int32 {
+        vSelf(ctx).terminalFds.contains(fd) ? 1 : 0
     }
 
     private func vGetcwd(ctx: UnsafeMutableRawPointer?, buf: UnsafeMutableRawPointer?, count: Int) -> Int32 {
@@ -2387,6 +2404,8 @@
         public var onListDir: ((String) -> [String]?)?
         public var onGetcwd: (() -> String?)?
         public var onRealpath: ((String) -> String?)?
+        public var onTerminalWidth: (() -> Int)?
+        public var onIsTerminal: ((Int32) -> Bool)?
         public var onRename: ((String, String) -> Int32)?
         public var onSocket: ((Int32, Int32, Int32, Int32, Int32) -> Int32)?
         public var onSocketpair: ((Int32, Int32, Int32, Int32, Int32, UnsafeMutablePointer<Int32>?) -> Int32)?
@@ -2457,6 +2476,8 @@
                 listDir: mbListDir,
                 getcwd: mbGetcwd,
                 realpath: mbRealpath,
+                terminalWidth: mbTerminalWidth,
+                isTerminal: mbIsTerminal,
                 rename: mbRename,
                 getErrno: mbGetErrno,
                 socket: mbSocket,
@@ -2761,6 +2782,24 @@
             panic("MockBackend: invoked unsupported I/O hook 'listdir' in strict mode")
         }
         return mb.base.listdir(path, visitCtx, visit)
+    }
+
+    private func mbTerminalWidth(ctx: UnsafeMutableRawPointer?) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onTerminalWidth = mb.onTerminalWidth { return Int32(clamping: onTerminalWidth()) }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'terminalWidth' in strict mode")
+        }
+        return mb.base.terminalWidth()
+    }
+
+    private func mbIsTerminal(ctx: UnsafeMutableRawPointer?, fd: Int32) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onIsTerminal = mb.onIsTerminal { return onIsTerminal(fd) ? 1 : 0 }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'isTerminal' in strict mode")
+        }
+        return mb.base.isTerminal(fd)
     }
 
     private func mbGetcwd(ctx: UnsafeMutableRawPointer?, buf: UnsafeMutableRawPointer?, count: Int) -> Int32 {

@@ -124,6 +124,16 @@ struct EmbeddedSmokeMain {
             utf8Eq(PureJson.convertToSnakeCase("École"), "École"),
             "snakeCase non-ASCII passthrough (embedded divergence)")
 
+        // 7. Terminal measuring (byte-walked, no Unicode tables: the same
+        // code that runs on freestanding targets). Byte comparisons only.
+        check(Terminal.cellWidth("hi") == 2, "cellWidth ascii")
+        check(Terminal.cellWidth("\u{1B}[31mhi\u{1B}[0m") == 2, "cellWidth skips SGR")
+        check(Terminal.cellWidth("日本") == 4, "cellWidth wide")
+        check(Terminal.cellWidth("a\u{1B}[2Xb") == 3, "cellWidth terminator kept")
+        check(utf8Eq(Terminal.stripANSI("\u{1B}[31mhi"), "hi"), "stripANSI")
+        check(utf8Eq(Terminal.truncateToWidth("hello", width: 2), "he"), "truncate ascii")
+        check(Terminal.terminalWidth() >= 1, "terminalWidth positive")
+
         if failures == 0 {
             print("SMOKE RESULT: PASS")
         } else {

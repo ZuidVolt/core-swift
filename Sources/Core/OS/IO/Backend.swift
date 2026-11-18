@@ -67,6 +67,8 @@ public typealias RealpathHook =
     @convention(c) (
         UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, Int
     ) -> Int32
+public typealias TerminalWidthHook = @convention(c) (UnsafeMutableRawPointer?) -> Int32
+public typealias IsTerminalHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
 public typealias RenameHook =
     @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
 public typealias GetErrnoHook = @convention(c) (UnsafeMutableRawPointer?) -> Int32
@@ -176,6 +178,8 @@ extension IO {
         public var listDirHook: ListDirHook
         public var getcwdHook: GetcwdHook
         public var realpathHook: RealpathHook
+        public var terminalWidthHook: TerminalWidthHook
+        public var isTerminalHook: IsTerminalHook
         public var renameHook: RenameHook
         public var getErrnoHook: GetErrnoHook
         public var socketHook: SocketHook
@@ -236,6 +240,8 @@ extension IO {
             listDir: ListDirHook? = nil,
             getcwd: GetcwdHook? = nil,
             realpath: RealpathHook? = nil,
+            terminalWidth: TerminalWidthHook? = nil,
+            isTerminal: IsTerminalHook? = nil,
             rename: RenameHook? = nil,
             getErrno: GetErrnoHook? = nil,
             socket: SocketHook? = nil,
@@ -284,6 +290,8 @@ extension IO {
                 self.listDirHook = listDir ?? hostListDir
                 self.getcwdHook = getcwd ?? hostGetcwd
                 self.realpathHook = realpath ?? hostRealpath
+                self.terminalWidthHook = terminalWidth ?? hostTerminalWidth
+                self.isTerminalHook = isTerminal ?? hostIsTerminal
                 self.renameHook = rename ?? hostRename
                 self.getErrnoHook = getErrno ?? hostGetErrno
                 self.socketHook = socket ?? hostSocket
@@ -312,6 +320,8 @@ extension IO {
                 self.listDirHook = listDir ?? unconfiguredListDir
                 self.getcwdHook = getcwd ?? unconfiguredGetcwd
                 self.realpathHook = realpath ?? unconfiguredRealpath
+                self.terminalWidthHook = terminalWidth ?? unconfiguredTerminalWidth
+                self.isTerminalHook = isTerminal ?? unconfiguredIsTerminal
                 self.renameHook = rename ?? unconfiguredRename
                 self.getErrnoHook = getErrno ?? unconfiguredGetErrno
                 self.socketHook = socket ?? unconfiguredSocket
@@ -363,6 +373,8 @@ extension IO {
             listDir: ListDirHook? = nil,
             getcwd: GetcwdHook? = nil,
             realpath: RealpathHook? = nil,
+            terminalWidth: TerminalWidthHook? = nil,
+            isTerminal: IsTerminalHook? = nil,
             rename: RenameHook? = nil,
             getErrno: GetErrnoHook? = nil,
             socket: SocketHook? = nil,
@@ -411,6 +423,8 @@ extension IO {
             if let listDir { copy.listDirHook = listDir }
             if let getcwd { copy.getcwdHook = getcwd }
             if let realpath { copy.realpathHook = realpath }
+            if let terminalWidth { copy.terminalWidthHook = terminalWidth }
+            if let isTerminal { copy.isTerminalHook = isTerminal }
             if let rename { copy.renameHook = rename }
             if let getErrno { copy.getErrnoHook = getErrno }
             if let socket { copy.socketHook = socket }
@@ -578,6 +592,16 @@ extension IO {
         @inlinable
         public func getcwd(_ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32 {
             getcwdHook(context, buf, count)
+        }
+
+        @inlinable
+        public func terminalWidth() -> Int32 {
+            terminalWidthHook(context)
+        }
+
+        @inlinable
+        public func isTerminal(_ fd: Int32) -> Int32 {
+            isTerminalHook(context, fd)
         }
 
         @inlinable
@@ -921,6 +945,42 @@ extension IO {
         -> Int
     {
         Int(core_readv(fd, iovs, count))
+    }
+
+    @usableFromInline
+    internal func hostTerminalWidth(_: UnsafeMutableRawPointer?) -> Int32 {
+        // No ioctl under Embedded (variadic C is unimportable, and the
+        // TIOCGWINSZ macro is absent from the embedded overlays): report
+        // unknown and let the caller fall back (COLUMNS, then default).
+        // Same shape as hostGetErrno above.
+        #if hasFeature(Embedded)
+            return 0
+        #elseif canImport(Darwin)
+            var ws = winsize()
+            // Explicit UInt: Glibc's ioctl takes an unsigned request while
+            // TIOCGWINSZ imports as Int32 there (Darwin accepts either).
+            guard ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &ws) == 0, ws.ws_col > 0 else { return 0 }
+            return Int32(ws.ws_col)
+        #elseif canImport(Glibc)
+            var ws = winsize()
+            // Explicit UInt: Glibc's ioctl takes an unsigned request while
+            // TIOCGWINSZ imports as Int32 there (Darwin accepts either).
+            guard ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &ws) == 0, ws.ws_col > 0 else { return 0 }
+            return Int32(ws.ws_col)
+        #else
+            return 0
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostIsTerminal(_: UnsafeMutableRawPointer?, _ fd: Int32) -> Int32 {
+        #if canImport(Darwin)
+            return Darwin.isatty(fd)
+        #elseif canImport(Glibc)
+            return Glibc.isatty(fd)
+        #else
+            return 0
+        #endif
     }
 
     @usableFromInline
@@ -1328,6 +1388,16 @@ extension IO {
 
     @usableFromInline
     internal func unconfiguredGetcwd(_: UnsafeMutableRawPointer?, _: UnsafeMutableRawPointer?, _: Int) -> Int32 {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredTerminalWidth(_: UnsafeMutableRawPointer?) -> Int32 {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredIsTerminal(_: UnsafeMutableRawPointer?, _: Int32) -> Int32 {
         panic("IO.Backend unconfigured")
     }
 

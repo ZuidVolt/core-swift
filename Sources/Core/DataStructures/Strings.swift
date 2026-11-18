@@ -23,7 +23,10 @@ extension String {
     /// over `Character`, but boundary search short-circuits).
     public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
         // Bounds first, single slice: removeFirst in a loop is O(n^2).
-        let start = firstIndex(where: { !isTrim($0) }) ?? endIndex
+        // Spelled with guard-let: `}?? endIndex` (no space before `??`)
+        // lexes as postfix `?` + prefix `?`, not `??`, on every toolchain —
+        // always space `??` after a closure brace. Guard-let sidesteps it.
+        guard let start = firstIndex(where: { !isTrim($0) }) else { return "" }
         let end = lastIndex(where: { !isTrim($0) }).map { index(after: $0) } ?? start
         guard start < end else { return "" }
         return String(self[start..<end])
