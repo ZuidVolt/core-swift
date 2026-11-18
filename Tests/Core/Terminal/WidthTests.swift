@@ -116,6 +116,30 @@ struct WidthTests {
         #expect(Terminal.cellWidth(Terminal.truncateToWidth("a\u{1B}[2Xb", width: 2)) <= 2)
     }
 
+    @Test("escape removal can realign invalid multibyte heads: boundary pinned")
+    func invalidRealignmentBoundary() throws {
+        // `E2 82` is a truncated head; the ESC breaks it in the direct
+        // pass (2 cells), but stripping removes the ESC so the head merges
+        // with the following continuation (1 cell). The equality invariant
+        // `width(s) == width(strip(s))` holds for valid UTF-8 (ASCII removals
+        // cannot split a valid sequence); invalid bytes are only guaranteed
+        // termination and boundedness. Minimized from a 468-byte fuzzer find.
+        let bytes: [UInt8] = [0xE2, 0x82, 0x1B, 0x80]
+        let w = bytes.withUnsafeBufferPointer { buf in
+            Terminal.cellWidth(StringSpan(Span(_unsafeElements: buf)))
+        }
+        var stripped = [UInt8]()
+        bytes.withUnsafeBufferPointer { buf in
+            Terminal.stripANSI(StringSpan(Span(_unsafeElements: buf)), into: &stripped)
+        }
+        #expect(w == 3)
+        #expect(stripped == [0xE2, 0x82, 0x80])
+        let sw = stripped.withUnsafeBufferPointer { buf in
+            Terminal.cellWidth(StringSpan(Span(_unsafeElements: buf)))
+        }
+        #expect(sw == 1)
+    }
+
     @Test("foreign bytes fail soft: counted, never trapped, always advancing")
     func invalidUTF8() throws {
         // Lone continuation, truncated multi-byte heads, overlongs, 0xFF.

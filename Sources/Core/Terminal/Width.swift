@@ -20,8 +20,13 @@
 // * `ESC [ ... m` sequences contribute 0. Handling mirrors `stripANSI`
 //   exactly: the introducer, `[` and parameter bytes are dropped, the
 //   terminator counts as a normal unit, and an unterminated tail is
-//   dropped. This keeps `cellWidth(s) == cellWidth(stripANSI(s))` by
-//   construction (every kept byte is counted by the same unit code).
+//   dropped. A second `ESC` abandons the current sequence and restarts
+//   parsing AT it (never emitted, keeping stripping idempotent).
+// `cellWidth(s) == cellWidth(stripANSI(s))` holds for valid UTF-8: every
+// removal is ASCII-only and cannot split a valid sequence. On invalid
+// bytes an escape removal can realign a truncated multibyte head across
+// the gap (pinned in WidthTests); both walks still fail soft — they
+// always terminate with bounded counts.
 
 extension Terminal {
     /// Visible cell width of a span, without allocating. Zero for empty.
@@ -34,12 +39,15 @@ extension Terminal {
             if b == 0x1B {
                 // Mirrors stripANSI: introducer, `[` and parameters are
                 // dropped; the terminator is counted as a normal unit below;
-                // an unterminated tail is dropped (never swallowed past end).
+                // an unterminated tail is dropped (never swallowed past end);
+                // a second ESC restarts parsing AT it (never counted, so the
+                // invariant with stripANSI holds by construction).
                 i += 1
                 if i < count, span[i] == 0x5B { i += 1 }
                 var kept = false
                 while i < count {
                     let c = span[i]
+                    if c == 0x1B { break }  // restart: reprocess as fresh introducer
                     if c == 0x6D { i += 1; break }  // 'm': dropped
                     if c == 0x5B || c == 0x3B || (c >= 0x30 && c <= 0x39) { i += 1; continue }
                     kept = true
@@ -89,12 +97,14 @@ extension Terminal {
                 // Same machine as cellWidth (and stripANSI): dropped bytes
                 // ride along free inside the slice; a kept terminator is
                 // budget-checked as a normal unit below; an unterminated
-                // tail ends the walk at end-of-input (never past it).
+                // tail ends the walk at end-of-input (never past it); a
+                // second ESC restarts parsing AT it.
                 i += 1
                 if i < count, span[i] == 0x5B { i += 1 }
                 var kept = false
                 while i < count {
                     let c = span[i]
+                    if c == 0x1B { break }  // restart: reprocess as fresh introducer
                     if c == 0x6D { i += 1; break }  // 'm': dropped
                     if c == 0x5B || c == 0x3B || (c >= 0x30 && c <= 0x39) { i += 1; continue }
                     kept = true
@@ -130,8 +140,11 @@ extension Terminal {
 
     /// Strip `ESC [ ... m` (SGR) sequences, keeping everything else bytewise.
     /// A non-`m` terminator keeps its char but drops the introducer; an
-    /// unterminated sequence is dropped. Multibyte content passes through
-    /// untouched (only ASCII `ESC`/`[`/`m`/digits/`;` steer the scan).
+    /// unterminated sequence is dropped. A second `ESC` abandons the current
+    /// sequence and restarts parsing AT it (never emitted, so stripped
+    /// output contains no introducers and stripping is idempotent).
+    /// Multibyte content passes through untouched (only ASCII `ESC`/`[`/`m`/
+    /// digits/`;` steer the scan).
     public static func stripANSI(_ span: StringSpan, into out: inout [UInt8]) {
         var i = 0
         let count = span.count
@@ -147,6 +160,7 @@ extension Terminal {
             var closed = false
             while i < count {
                 let c = span[i]
+                if c == 0x1B { break }  // restart: reprocess as fresh introducer
                 if c == 0x6D {  // 'm'
                     closed = true
                     i += 1
