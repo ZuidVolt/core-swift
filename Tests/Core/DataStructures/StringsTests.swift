@@ -158,6 +158,29 @@ struct StringConveniencesTests {
         #expect(rangeOfString("a", in: "", from: nil) == nil)
     }
 
+    @Test("rangeOfString matches Foundation on literal search")
+    func rangeDifferential() throws {
+        let corpus = ["", "abc", "aaa", "ababab", "日本語テスト日本", "a\nb\na\n", "banana", "  "]
+        for s in corpus {
+            for needle in ["a", "日本", " ", "zzz", "an", "\n"] {
+                let want = (s as NSString).range(of: needle)
+                if want.location == NSNotFound {
+                    #expect(rangeOfString(needle, in: s) == nil)
+                } else {
+                    let lo = String.Index(utf16Offset: want.location, in: s)
+                    let hi = String.Index(utf16Offset: want.location + want.length, in: s)
+                    #expect(rangeOfString(needle, in: s) == lo..<hi)
+                }
+            }
+        }
+        // Empty needle: ours is always found at `start` (and agrees with our
+        // `strContains`); Foundation's `range(of: "")` reports not-found
+        // while its own `contains("")` is true. Deliberate divergence.
+        #expect(rangeOfString("", in: "abc") == "abc".startIndex..<"abc".startIndex)
+        #expect(rangeOfString("", in: "") == "".startIndex..<"".startIndex)
+        #expect(strContains("abc", needle: ""))
+    }
+
     @Test("asciiLower passes non-ASCII through")
     func asciiLowerTable() throws {
         #expect(asciiLower("AbC xYz 09") == "abc xyz 09")

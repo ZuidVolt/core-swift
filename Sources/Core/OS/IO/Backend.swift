@@ -947,6 +947,24 @@ extension IO {
         #endif
     }
 
+    /// Host errno read, symmetric with `hostZeroErrno`. Deliberately NOT the
+    /// `getErrno` hook: these run in host implementations where the errno
+    /// was set by host syscalls, so the value must come from the same world
+    /// that produced it — routing through the (possibly virtual) hook could
+    /// mix worlds (zero host, read virtual).
+    @usableFromInline
+    internal func hostErrno() -> Int32 {
+        #if hasFeature(Embedded)
+            return core_host_errno()
+        #elseif canImport(Darwin)
+            return Darwin.errno
+        #elseif canImport(Glibc)
+            return Glibc.errno
+        #else
+            return 0
+        #endif
+    }
+
     @usableFromInline
     internal func hostUnlink(_ context: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?) -> Int32 {
         guard let path else { return -1 }
@@ -1037,7 +1055,7 @@ extension IO {
                     visit(visitCtx, name)
                 }
             }
-            return hostGetErrno(context) == 0 ? 0 : -1
+            return hostErrno() == 0 ? 0 : -1
         #elseif canImport(Glibc)
             guard let dir = Glibc.opendir(cPath) else { return -1 }
             defer { Glibc.closedir(dir) }
@@ -1052,7 +1070,7 @@ extension IO {
                     visit(visitCtx, name)
                 }
             }
-            return hostGetErrno(context) == 0 ? 0 : -1
+            return hostErrno() == 0 ? 0 : -1
         #else
             return -1
         #endif

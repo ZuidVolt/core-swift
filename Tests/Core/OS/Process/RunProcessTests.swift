@@ -3,6 +3,10 @@
 // Covers the Core `runProcess`/`CollectedOutput` promotion (Dugite shape,
 // 128+signal mapping): exact-output roundtrip, present-vs-missing
 // distinction, truncation contract, signal mapping, env/workdir plumbing.
+//
+// POSIX-only: exercises real child processes via /bin/sh, /usr/bin/true,
+// and /dev/zero. Mirrors the 700+ existing subprocess tests, which assume
+// the same.
 import Core
 import Foundation
 import Testing

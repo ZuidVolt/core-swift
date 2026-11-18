@@ -55,32 +55,19 @@ extension String {
     /// appends (measured ~2x over the naive `+=` loop on 1MB/500k-match
     /// input; see Benchmarks).
     public func replacingOccurrences(of needle: String, with replacement: String) -> String {
-        guard !needle.isEmpty else { return self }
-        let replBytes = Array(replacement.utf8)
-        return withStringSpan { h in
-            needle.withStringSpan { n in
-                var out = [UInt8]()
-                out.reserveCapacity(h.count)
-                var base = 0
-                while base < h.count {
-                    let window = h.dropFirst(base)
-                    guard let at = window.firstIndex(of: n) else {
-                        window.withUnsafeBufferPointer { out.append(contentsOf: $0) }
-                        break
-                    }
-                    window.prefix(at).withUnsafeBufferPointer { out.append(contentsOf: $0) }
-                    out.append(contentsOf: replBytes)
-                    base += at + n.count
-                }
-                return String(decoding: out, as: UTF8.self)
-            }
-        }
+        // Non-nil by construction: the only nil path in the shared body is
+        // exceeding the cap, and the cap here is `.max` — outputs are
+        // address-space bounded, and the guards are written in subtraction
+        // form (`need <= maxBytes - out.count`, with `out.count <= maxBytes`
+        // invariant) so they cannot overflow into a false negative.
+        replacingOccurrences(of: needle, with: replacement, maxBytes: .max)!
     }
 
     /// Bounded twin: fails closed with `nil` when the result would exceed
     /// `maxBytes` (embedded shape). Retention is capped at exactly
     /// `maxBytes`; transient peak stays ~= 2x from geometric growth. A cap
-    /// that exactly fits still succeeds.
+    /// that exactly fits still succeeds. This is the single implementation;
+    /// the unbounded twin above delegates with `maxBytes: .max`.
     public func replacingOccurrences(
         of needle: String, with replacement: String, maxBytes: Int
     ) -> String? {
@@ -95,13 +82,13 @@ extension String {
                     let window = h.dropFirst(base)
                     guard let at = window.firstIndex(of: n) else {
                         let rest = window.count
-                        guard out.count + rest <= maxBytes else { return nil }
+                        guard rest <= maxBytes - out.count else { return nil }
                         window.withUnsafeBufferPointer { out.append(contentsOf: $0) }
                         break
                     }
                     let piece = window.prefix(at)
                     let need = piece.count + replBytes.count
-                    guard out.count + need <= maxBytes else { return nil }
+                    guard need <= maxBytes - out.count else { return nil }
                     piece.withUnsafeBufferPointer { out.append(contentsOf: $0) }
                     out.append(contentsOf: replBytes)
                     base += at + n.count
@@ -171,7 +158,10 @@ public func strContains(_ haystack: String, needle: String) -> Bool {
 /// First range of a literal needle without Foundation (`String.range(of:)`
 /// needs it). Character-wise walk (Unicode-correct; byte offsets cannot index
 /// `String` with multibyte content before the match). Empty needle matches at
-/// `start` (or `startIndex`).
+/// `start` (or `startIndex`) — always found. This deliberately differs from
+/// Foundation, whose `range(of: "")` reports not-found while its own
+/// `contains("")` is true; ours agrees with our `strContains` instead
+/// (same-module coherence beats cross-framework mimicry). Pinned by test.
 public func rangeOfString(
     _ needle: String, in haystack: String, from start: String.Index? = nil
 ) -> Range<String.Index>? {
@@ -204,12 +194,8 @@ public func asciiLower(_ s: String) -> String {
 /// Decode bytes known to be valid UTF-8 (e.g. slices of a `String`'s own utf8
 /// view — always valid by construction). Lossy `decoding:as:` is stdlib, not
 /// Foundation; use only where validity is established, never on foreign input.
-public func decodeUTF8(_ bytes: [UInt8]) -> String {
-    String(decoding: bytes, as: UTF8.self)
-}
-
-/// Slice twin (avoids copying valid ranges before decoding).
-public func decodeUTF8(_ bytes: ArraySlice<UInt8>) -> String {
+/// Single generic: covers `Array`, `ArraySlice`, and any byte sequence.
+public func decodeUTF8<S: Collection>(_ bytes: S) -> String where S.Element == UInt8 {
     String(decoding: bytes, as: UTF8.self)
 }
 

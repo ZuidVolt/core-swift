@@ -27,12 +27,17 @@ struct PureJsonASCIIDifferential {
 
     @Test("documented divergence: non-ASCII case differs")
     func documentedDivergence() throws {
-        // Embedded passes non-ASCII bytes through caseless; hosted lowercases
-        // per Unicode default casing. Both directions pinned here so the
-        // divergence can only change deliberately.
+        // Embedded passes non-ASCII bytes through caseless; hosted applies
+        // Unicode case properties. The divergence is about more than case
+        // mapping: an uppercase non-ASCII letter (É) opens a word boundary
+        // hosted but not embedded (`aÉb_Cd` → `a_éb__cd` vs `aÉb__cd`).
+        // Both directions pinned here so the divergence can only change
+        // deliberately.
         #expect(PureJson.convertToSnakeCaseASCII("École") == "École")
         #expect(PureJson.convertToSnakeCase("École") == "école")
         #expect(PureJson.convertFromSnakeCaseASCII("ÉCOLE_TEST") == "ÉcoleTest")
         #expect(PureJson.convertFromSnakeCase("ÉCOLE_TEST") == "écoleTest")
+        #expect(PureJson.convertToSnakeCaseASCII("aÉb_Cd") == "aÉb__cd")
+        #expect(PureJson.convertToSnakeCase("aÉb_Cd") == "a_éb__cd")
     }
 }
