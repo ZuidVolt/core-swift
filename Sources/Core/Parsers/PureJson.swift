@@ -134,6 +134,13 @@ public enum PureJson {
     /// Parses owned text. One copy up front; the tree copies anyway, so this
     /// is the public entry point — the span overload stays internal while
     /// `StringSpan` stays internal to Core.
+    ///
+    /// Known asymmetry (pinned by tests on both sides): a top-level object
+    /// ignores trailing content (the field scanner stops at the close
+    /// brace; tracking consumption would take parser support), while a
+    /// top-level array validates exactly and faults on it (`splitJSONArray`
+    /// is strict — see its contract). Nested values are always exact
+    /// slices, so the asymmetry only shows past the top level.
     public static func read(_ text: String, maxDepth: Int = 128) -> (value: JsonValue?, faults: [JsonFault]) {
         text.withStringSpan { read($0, maxDepth: maxDepth) }
     }
@@ -195,6 +202,70 @@ public enum PureJson {
             cur = next
         }
         return (cur, [])
+    }
+
+    /// Element-wise decoding with indexed fault paths. Every element
+    /// decodes even after failures (siblings still report); any element
+    /// fault nils the whole array — same contract as `field`, lifted to
+    /// sequences. Non-arrays fault `expected array` without invoking `decode`.
+    /// Fault paths are prefixed with the element index (`["[2]"]`), composed
+    /// with whatever paths the element decoder reports.
+    public static func array<T>(
+        _ value: JsonValue, path: [String] = [],
+        of decode: (JsonValue) -> (T?, [JsonFault])
+    ) -> ([T]?, [JsonFault]) {
+        guard case .array(let elems) = value else {
+            return (nil, [JsonFault(path: path, expected: "array", found: describe(value))])
+        }
+        var out: [T] = []
+        out.reserveCapacity(elems.count)
+        var faults: [JsonFault] = []
+        for (idx, elem) in elems.enumerated() {
+            let here = path + ["[\(idx)]"]
+            let (v, errs) = decode(elem)
+            for e in errs {
+                faults.append(JsonFault(path: here + e.path, expected: e.expected, found: e.found))
+            }
+            // Siblings still decode for their faults; the array as a whole
+            // is already lost once anything faulted.
+            if faults.isEmpty, let v {
+                out.append(v)
+            }
+        }
+        return faults.isEmpty ? (out, []) : (nil, faults)
+    }
+
+    /// Optional field with a default (Gleam's `optional_field` shape):
+    /// missing keys yield the fallback silently; present values decode and
+    /// faults propagate. Total: always returns a `T` — check `faults` to
+    /// distinguish clean from degraded. Null is decoded, not defaulted
+    /// (pass an explicit null-tolerant decoder to accept it).
+    public static func field<T>(
+        _ value: JsonValue, _ key: String, path: [String] = [],
+        default fallback: T,
+        of decode: (JsonValue) -> (T?, [JsonFault])
+    ) -> (T, [JsonFault]) {
+        let here = path + [key]
+        guard case .object(let fields) = value else {
+            return (fallback, [JsonFault(path: here, expected: "object", found: describe(value))])
+        }
+        guard let found = fields.first(where: { $0.key == key }) else {
+            return (fallback, [])
+        }
+        let (v, errs) = decode(found.value)
+        guard let v else {
+            return (fallback, errs)
+        }
+        return (v, errs)
+    }
+
+    /// Key presence without decoding. Compose with `field` for the
+    /// missing/null/present tri-state the `optional_field` debate is about:
+    /// absent (`!contains`), null (field decodes `.null`), present (decode).
+    /// No faults are ever recorded here; presence is a fact, not a judgment.
+    public static func contains(_ value: JsonValue, _ key: String) -> Bool {
+        guard case .object(let fields) = value else { return false }
+        return fields.contains { $0.key == key }
     }
 
     /// Typed extraction with the usual contract: present-but-wrong still
@@ -313,10 +384,13 @@ public enum PureJson {
     }
 
     /// Unescapes the inner content of a JSON string slice (quotes already
-    /// removed): \" \\ \/ \b \f \n \r \t \uXXXX incl. surrogate pairs;
-    /// lone surrogates become U+FFFD, unknown escapes pass through verbatim.
-    /// Byte-staged with one final UTF-8 decode (see appendUTF8).
-    private static func unescape(_ span: StringSpan) -> String {
+    /// removed): \" \\ \/ \b \f \n \r \t \uXXXX incl. surrogate pairs.
+    /// Lone surrogates become a single U+FFFD (never the multi-byte encoding
+    /// of the surrogate scalar itself, which is ill-formed UTF-8); malformed
+    /// `\u` sequences pass through verbatim (no bytes invented, none lost);
+    /// unknown escapes keep their char and drop the backslash. Byte-staged
+    /// with one final UTF-8 decode (see appendUTF8).
+    public static func jsonUnescape(_ span: StringSpan) -> String {
         var out: [UInt8] = []
         out.reserveCapacity(span.count)
         var i = 0
@@ -365,6 +439,13 @@ public enum PureJson {
                         j += 6
                     } else if hi >= 0xDC00, hi <= 0xDFFF {
                         out.append(contentsOf: [0xEF, 0xBF, 0xBD])
+                    } else if hi >= 0xD800, hi <= 0xDBFF {
+                        // Lone high surrogate (no valid low followed): single
+                        // U+FFFD. Must not fall through to appendUTF8, which
+                        // would stage the 3-byte encoding of the surrogate
+                        // scalar — ill-formed UTF-8 that decodes as three
+                        // replacements instead of one.
+                        out.append(contentsOf: [0xEF, 0xBF, 0xBD])
                     } else {
                         appendUTF8(hi, to: &out)
                     }
@@ -381,41 +462,10 @@ public enum PureJson {
         return String(decoding: out, as: UTF8.self)
     }
 
-    private static func splitArray(_ s: StringSpan) -> [Range<Int>]? {
-        var out: [Range<Int>] = []
-        var i = 0
-        while i < s.count, s[i] == 32 || s[i] == 9 || s[i] == 10 || s[i] == 13 { i += 1 }
-        guard i < s.count, s[i] == 91 else { return nil }
-        i += 1
-        var depth = 0
-        var inStr = false
-        var esc = false
-        var start: Int?
-        while i < s.count {
-            let c = s[i]
-            if inStr {
-                if esc { esc = false } else if c == 92 { esc = true } else if c == 34 { inStr = false }
-            } else if c == 34 {
-                if start == nil { start = i }
-                inStr = true
-            } else if c == 91 || c == 123 {
-                if depth == 0, start == nil { start = i }
-                depth += 1
-            } else if c == 93 || c == 125 {
-                if depth == 0 {
-                    if let st = start { out.append(st..<i) }
-                    return out
-                }
-                depth -= 1
-            } else if c == 44, depth == 0 {
-                if let st = start { out.append(st..<i) }
-                start = nil
-            } else if depth == 0, start == nil, c != 32, c != 9, c != 10, c != 13 {
-                start = i
-            }
-            i += 1
-        }
-        return nil
+    /// Owned-string twin: unescape the inner content of a (possibly quoted)
+    /// JSON string. Prefer the span form in hot paths.
+    public static func jsonUnescape(_ text: String) -> String {
+        text.withStringSpan { jsonUnescape($0) }
     }
 
     private static func parseValue(
@@ -433,7 +483,7 @@ public enum PureJson {
         let s = raw[r]
         switch s.jsonType {
         case .string:
-            return .string(unescape(s.jsonUnquote()))
+            return .string(jsonUnescape(s.jsonUnquote()))
         case .object:
             let entered = faults.count
             var fields: [JsonField] = []
@@ -459,7 +509,7 @@ public enum PureJson {
             }
             return .object(fields)
         case .array:
-            guard let parts = splitArray(s) else {
+            guard let parts = splitJSONArray(s) else {
                 faults.append(JsonFault(path: path, expected: "array", found: "malformed"))
                 return nil
             }

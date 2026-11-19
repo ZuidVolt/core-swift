@@ -2,6 +2,7 @@
 // Sources/Core/Parsers/PureJson.swift).
 
 @testable import Core
+import PropertyBased
 import Testing
 
 @Suite("PureJSON")
@@ -446,5 +447,97 @@ struct PureJSONTests {
         // Encode direction round-trips simple camelCase names exactly.
         let back = PureJson.snakeCaseKeys(camel)
         #expect(back == doc)
+    }
+
+    @Test("jsonUnescape: escapes decode, surrogates pair, lone become one FFFFD")
+    func unescapeGoldens() throws {
+        func un(_ s: String) -> String { s.withStringSpan { PureJson.jsonUnescape($0) } }
+        #expect(un(#"a\nb"#) == "a\nb")
+        #expect(un(#"q\"r"#) == "q\"r")
+        #expect(un(#"s\\t"#) == "s\\t")
+        #expect(un(#"\/b"#) == "/b")
+        #expect(un(#"\u00e9"#) == "é")
+        #expect(un(#"\ud83d\ude00"#) == "😀")
+        // Lone surrogates: exactly one replacement char, never the
+        // multi-byte encoding of the surrogate scalar itself.
+        #expect(un(#"\ud800"#) == "�")
+        #expect(un(#"\udc00"#) == "�")
+        #expect(Array(un(#"\ud800"#).utf8) == [0xEF, 0xBF, 0xBD])
+        // Malformed \u passes through verbatim: no bytes invented, none lost.
+        #expect(un(#"\uxyz"#) == #"\uxyz"#)
+        #expect(un(#"\u12"#) == #"\u12"#)
+        #expect(un("ab\\" ) == "ab")  // trailing lone backslash is dropped
+        // Unknown escapes keep the char, drop the backslash.
+        #expect(un(#"\x"#) == "x")
+        // String twin agrees with the span form.
+        #expect(PureJson.jsonUnescape(#"\u00e9"#) == "é")
+    }
+
+    @Test("jsonUnescape: no backslash means identity; fuzz terminates")
+    func unescapeProperties() async {
+        await propertyCheck(input: Gen<[UInt8]>.terminalBytes(length: 0...64)) { bytes in
+            let s = String(decoding: bytes, as: UTF8.self)
+            let out = s.withStringSpan { PureJson.jsonUnescape($0) }
+            if !s.contains("\\") {
+                #expect(out == s)
+            }
+            // Termination on hostile bytes is the property: any trap or
+            // hang fails the run. Output validity holds by construction.
+        }
+    }
+
+    @Test("array(of:): element decoders compose, faults carry indices")
+    func arrayDecoder() throws {
+        let doc = PureJson.read(#"{"xs": [1, "two", 3]}"#).value!
+        let (nums, f1) = PureJson.array(PureJson.field(doc, "xs").0!, of: { PureJson.int($0, path: []) })
+        #expect(nums == nil)
+        #expect(f1 == [JsonFault(path: ["[1]"], expected: "int", found: "string(two)")])
+        let ok = PureJson.read(#"[1, 2, 3]"#).value!
+        let (vals, f2) = PureJson.array(ok, of: { PureJson.int($0, path: []) })
+        #expect(vals == [1, 2, 3])
+        #expect(f2.isEmpty)
+        let (empty, f3) = PureJson.array(PureJson.read("[]").value!, of: { PureJson.int($0, path: []) })
+        #expect(empty == [])
+        #expect(f3.isEmpty)
+        let (nonArr, f4) = PureJson.array(.integer(1), of: { PureJson.int($0, path: []) })
+        #expect(nonArr == nil)
+        #expect(f4 == [JsonFault(path: [], expected: "array", found: "int")])
+        // Sibling faults all report even though the array is lost.
+        let multi = PureJson.read(#"["a", "b"]"#).value!
+        let (_, f5) = PureJson.array(multi, of: { PureJson.int($0, path: []) })
+        #expect(f5.count == 2)
+    }
+
+    @Test("field with default: missing is silent, garbage degrades to fallback")
+    func fieldDefault() throws {
+        let doc = PureJson.read(#"{"a": 1, "b": "x"}"#).value!
+        let (a, fa) = PureJson.field(doc, "a", default: 0, of: { PureJson.int($0, path: []) })
+        #expect(a == 1 && fa.isEmpty)
+        let (missing, fm) = PureJson.field(doc, "nope", default: 42, of: { PureJson.int($0, path: []) })
+        #expect(missing == 42 && fm.isEmpty)
+        let (garbage, fg) = PureJson.field(doc, "b", default: 7, of: { PureJson.int($0, path: []) })
+        #expect(garbage == 7)
+        #expect(fg == [JsonFault(path: [], expected: "int", found: "string(x)")])
+        let (nonObj, fo) = PureJson.field(.integer(1), "a", default: 9, of: { PureJson.int($0, path: []) })
+        #expect(nonObj == 9 && fo.count == 1)
+    }
+
+    @Test("contains separates absence from null from present")
+    func containsTriState() throws {
+        let doc = PureJson.read(#"{"n": null, "v": 1}"#).value!
+        #expect(!PureJson.contains(doc, "missing"))
+        #expect(PureJson.contains(doc, "n"))
+        #expect(PureJson.contains(doc, "v"))
+        #expect(!PureJson.contains(.integer(1), "n"))
+        // The recipe: absent vs null vs present, no new types needed.
+        func tri(_ key: String) -> String {
+            guard PureJson.contains(doc, key) else { return "absent" }
+            let (v, _) = PureJson.field(doc, key)
+            if case .null = v { return "null" }
+            return "present"
+        }
+        #expect(tri("missing") == "absent")
+        #expect(tri("n") == "null")
+        #expect(tri("v") == "present")
     }
 }

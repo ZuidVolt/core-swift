@@ -8,6 +8,7 @@
 // to compile on overload resolution, the name ships wrong).
 import Core
 import Foundation
+import PropertyBased
 import Testing
 
 @Suite("String Conveniences")
@@ -219,4 +220,61 @@ struct StringConveniencesTests {
 
 extension String {
     fileprivate func index(at n: Int) -> Index { index(startIndex, offsetBy: n) }
+}
+
+@Suite("Cell padding and small statistics")
+struct PadAndStatsTests {
+    @Test("padded pads by cells, never truncates")
+    func padded() throws {
+        #expect("ab".padded(toCellWidth: 5, left: false) == "   ab")
+        #expect("ab".padded(toCellWidth: 5, left: true) == "ab   ")
+        #expect("日本".padded(toCellWidth: 5, left: false) == " 日本")
+        #expect("日本語".padded(toCellWidth: 5, left: false) == "日本語")
+        #expect("toolong".padded(toCellWidth: 3, left: false) == "toolong")
+    }
+
+    @Test("padded result measures exactly the budget")
+    func paddedProperty() async {
+        await propertyCheck(input: Gen<[UInt8]>.terminalBytes(length: 0...24)) { bytes in
+            let s = String(decoding: bytes, as: UTF8.self)
+            for w in [0, 1, 5, 40] {
+                let out = s.padded(toCellWidth: w, left: false)
+                #expect(Terminal.cellWidth(out) == max(Terminal.cellWidth(s), w))
+            }
+        }
+    }
+
+    @Test("quantile pins order statistics incl empty")
+    func quantile() throws {
+        let s = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
+        #expect(quantileSorted(s, q: 0.01) == 1.0)
+        #expect(quantileSorted(s, q: 0.50) == 6.0)
+        #expect(quantileSorted([], q: 0.5) == 0.0)
+        #expect(quantileSorted(s, q: 0.0) == 1.0)
+        #expect(quantileSorted(s, q: 1.0) == 10.0)
+    }
+
+    @Test("quantile is monotone in q and total on members")
+    func quantileProperty() async {
+        let sorted = Gen.int(in: 1...20).map { n in (0..<n).map { Double($0) } }
+        await propertyCheck(input: sorted) { s in
+            var prev = -Double.infinity
+            for q in stride(from: 0.0, through: 1.0, by: 0.05) {
+                let v = quantileSorted(s, q: q)
+                #expect(v >= prev)
+                #expect(s.contains(v))
+                prev = v
+            }
+        }
+    }
+
+    @Test("positiveFinite passes sane values, falls back otherwise")
+    func finite() throws {
+        #expect(positiveFinite(3.0, fallback: 30.0) == 3.0)
+        #expect(positiveFinite(-1.0, fallback: 30.0) == 30.0)
+        #expect(positiveFinite(0.0, fallback: 30.0) == 30.0)
+        #expect(positiveFinite(.nan, fallback: 30.0) == 30.0)
+        #expect(positiveFinite(.infinity, fallback: 30.0) == 30.0)
+        #expect(positiveFinite(Double("1e999") ?? 0, fallback: 30.0) == 30.0)
+    }
 }

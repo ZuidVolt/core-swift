@@ -1,4 +1,4 @@
-// Tests/Core/OS/Process/RunProcessTests.swift — thin spawn-and-capture API tests.
+// Tests/Core/OS/Process/CaptureTests.swift — thin spawn-and-capture API tests.
 //
 // Covers the Core `runProcess`/`CollectedOutput` promotion (Dugite shape,
 // 128+signal mapping): exact-output roundtrip, present-vs-missing
@@ -12,7 +12,7 @@ import Foundation
 import Testing
 
 @Suite("RunProcess Tests")
-struct RunProcessTests {
+struct CaptureTests {
     @Test("echo round-trips with exit zero")
     func echo() throws {
         let r = try Subprocess.capture(["/bin/echo", "hi"])
@@ -118,5 +118,17 @@ struct RunProcessTests {
         let r = try Subprocess.capture(["/bin/sh", "-c", "echo hi > marker.txt"], workdir: dir)
         #expect(r.exitCode == Int32(0))
         #expect(FileManager.default.fileExists(atPath: dir + "marker.txt"))
+    }
+
+    @Test("summarizeCommand fits short commands, truncates long ones by cells")
+    func summarize() throws {
+        #expect(Subprocess.summarizeCommand(["ls", "-la"]) == "ls -la")
+        #expect(Subprocess.summarizeCommand([]) == "")
+        let long = Subprocess.summarizeCommand(["run", String(repeating: "x", count: 300)])
+        #expect(Terminal.cellWidth(long) <= 240)
+        #expect(long.hasSuffix("…"))
+        let cjk = Subprocess.summarizeCommand(["run", String(repeating: "日", count: 200)], maxLength: 10)
+        #expect(Terminal.cellWidth(cjk) <= 10)
+        #expect(Subprocess.summarizeCommand(["a"], maxLength: 0) == "")
     }
 }

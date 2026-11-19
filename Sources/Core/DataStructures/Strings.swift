@@ -37,6 +37,17 @@ extension String {
     public func trimmedWhitespace() -> String {
         withStringSpan { $0.trimWhitespace().toString() }
     }
+
+    /// Pad to a cell width with spaces. Width is in CELLS, not characters:
+    /// padding CJK/emoji text by `.count` under-pads. `left: true` pads on
+    /// the right (left-aligned text); `left: false` pads on the left.
+    /// Returns `self` when already wide enough (never truncates).
+    public func padded(toCellWidth width: Int, left: Bool) -> String {
+        let w = Terminal.cellWidth(self)
+        if w >= width { return self }
+        let pad = String(repeating: " ", count: width - w)
+        return left ? self + pad : pad + self
+    }
 }
 
 extension Substring {
