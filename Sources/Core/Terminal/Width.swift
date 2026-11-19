@@ -213,7 +213,7 @@ extension Terminal {
     /// Mechanical UTF-8 scalar decode. Invalid sequences fail soft: the
     /// offending byte counts as width 1 and scanning resumes after it, so
     /// foreign bytes can never trap or stall the walk.
-    private static func decodeScalar(_ span: StringSpan, _ i: Int) -> (UInt32, Int) {
+    internal static func decodeScalar(_ span: StringSpan, _ i: Int) -> (UInt32, Int) {
         let count = span.count
         let b0 = UInt32(span[i])
         if b0 < 0x80 { return (b0, i + 1) }
