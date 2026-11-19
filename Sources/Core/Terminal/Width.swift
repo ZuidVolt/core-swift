@@ -87,7 +87,7 @@ extension Terminal {
     /// re-close or strip it. Empty when the first unit does not fit; exact
     /// fit returns the whole span.
     public static func truncateToWidth(_ span: StringSpan, width: Int) -> StringSpan {
-        if width <= 0 || span.isEmpty { return span[0..<0] }
+        if span.isEmpty { return span[0..<0] }
         var w = 0
         var i = 0
         let count = span.count

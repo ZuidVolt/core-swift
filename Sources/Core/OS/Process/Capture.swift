@@ -31,54 +31,54 @@ public struct CollectedOutput: Sendable {
 }
 
 #if !Embedded
-extension Subprocess {
-    /// Display length cap for echoed commands. Long pipelines stay readable
-    /// in logs; the cap counts CELLS so CJK arguments don't overflow it.
-    public static func summarizeCommand(_ cmd: [String], maxLength: Int = 240) -> String {
-        let joined = cmd.joined(separator: " ")
-        guard maxLength > 0, Terminal.cellWidth(joined) > maxLength else {
-            return maxLength <= 0 ? "" : joined
+    extension Subprocess {
+        /// Display length cap for echoed commands. Long pipelines stay readable
+        /// in logs; the cap counts CELLS so CJK arguments don't overflow it.
+        public static func summarizeCommand(_ cmd: [String], maxLength: Int = 240) -> String {
+            let joined = cmd.joined(separator: " ")
+            guard maxLength > 0, Terminal.cellWidth(joined) > maxLength else {
+                return maxLength <= 0 ? "" : joined
+            }
+            // Reserve one cell for the ellipsis; truncateToWidth never splits a
+            // scalar, so the result is always valid text.
+            return Terminal.truncateToWidth(joined, width: maxLength - 1) + "…"
         }
-        // Reserve one cell for the ellipsis; truncateToWidth never splits a
-        // scalar, so the result is always valid text.
-        return Terminal.truncateToWidth(joined, width: maxLength - 1) + "…"
-    }
 
-    /// Build a `Configuration` for `exe` (bare name resolves via PATH, or an
-    /// explicit path) with arguments. Single spawn choke point.
-    public static func processConfiguration(
-        _ cmd: [String], workdir: String? = nil, env: [String: String]? = nil
-    ) -> Configuration? {
-        guard let first = cmd.first else { return nil }
-        let exe: Executable = first.contains("/") ? .path(first) : .name(first)
-        return Configuration(
-            executable: exe,
-            arguments: Arguments(Array(cmd.dropFirst())),
-            environment: env.map { Environment.inherit($0) } ?? .inherit,
-            workingDirectory: workdir
-        )
-    }
+        /// Build a `Configuration` for `exe` (bare name resolves via PATH, or an
+        /// explicit path) with arguments. Single spawn choke point.
+        public static func processConfiguration(
+            _ cmd: [String], workdir: String? = nil, env: [String: String]? = nil
+        ) -> Configuration? {
+            guard let first = cmd.first else { return nil }
+            let exe: Executable = first.contains("/") ? .path(first) : .name(first)
+            return Configuration(
+                executable: exe,
+                arguments: Arguments(Array(cmd.dropFirst())),
+                environment: env.map { Environment.inherit($0) } ?? .inherit,
+                workingDirectory: workdir
+            )
+        }
 
-    /// Run to completion, capturing piped stdout/stderr. Truncates each stream
-    /// at `maxOutputBytes` (Core default 128 KiB, same as `runSync`).
-    public static func capture(
-        _ cmd: [String],
-        workdir: String? = nil,
-        env: [String: String]? = nil,
-        maxOutputBytes: Int = 128 * 1024
-    ) throws(IO.Error) -> CollectedOutput {
-        guard let config = processConfiguration(cmd, workdir: workdir, env: env) else {
-            return CollectedOutput(exitCode: nil, stdout: [], stderr: [])
+        /// Run to completion, capturing piped stdout/stderr. Truncates each stream
+        /// at `maxOutputBytes` (Core default 128 KiB, same as `runSync`).
+        public static func capture(
+            _ cmd: [String],
+            workdir: String? = nil,
+            env: [String: String]? = nil,
+            maxOutputBytes: Int = 128 * 1_024
+        ) throws(IO.Error) -> CollectedOutput {
+            guard let config = processConfiguration(cmd, workdir: workdir, env: env) else {
+                return CollectedOutput(exitCode: nil, stdout: [], stderr: [])
+            }
+            let result = try runSync(config, maxOutputBytes: maxOutputBytes)
+            let code: Int32
+            switch result.terminationStatus {
+            case .exited(let c):
+                code = c
+            case .signaled(let s):
+                code = 128 + s
+            }
+            return CollectedOutput(exitCode: code, stdout: result.standardOutput, stderr: result.standardError)
         }
-        let result = try runSync(config, maxOutputBytes: maxOutputBytes)
-        let code: Int32
-        switch result.terminationStatus {
-        case .exited(let c):
-            code = c
-        case .signaled(let s):
-            code = 128 + s
-        }
-        return CollectedOutput(exitCode: code, stdout: result.standardOutput, stderr: result.standardError)
     }
-}
 #endif

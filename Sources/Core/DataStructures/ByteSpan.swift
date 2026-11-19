@@ -241,18 +241,8 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
     }
 
     @inlinable
-    public func readFloat32LE(at offset: Int = 0) -> Float32 {
-        readFloatLE(at: offset)
-    }
-
-    @inlinable
     public func readFloatBE(at offset: Int = 0) -> Float {
         Float(bitPattern: readUInt32BE(at: offset))
-    }
-
-    @inlinable
-    public func readFloat32BE(at offset: Int = 0) -> Float32 {
-        readFloatBE(at: offset)
     }
 
     @inlinable
@@ -261,18 +251,8 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
     }
 
     @inlinable
-    public func readFloat64LE(at offset: Int = 0) -> Float64 {
-        readDoubleLE(at: offset)
-    }
-
-    @inlinable
     public func readDoubleBE(at offset: Int = 0) -> Double {
         Double(bitPattern: readUInt64BE(at: offset))
-    }
-
-    @inlinable
-    public func readFloat64BE(at offset: Int = 0) -> Float64 {
-        readDoubleBE(at: offset)
     }
 
     // MARK: - Fallible Non-Trapping Readers
@@ -492,8 +472,8 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
             precondition(target.count + needed <= N, "FixedString capacity exceeded during toHex")
             for i in 0..<buf.count {
                 let b = base[i]
-                target.append(hexChar((b >> 4) & 0x0F))
-                target.append(hexChar(b & 0x0F))
+                target.append(hexNibble((b >> 4) & 0x0F, uppercase: false))
+                target.append(hexNibble(b & 0x0F, uppercase: false))
             }
         }
     }
@@ -538,16 +518,6 @@ extension ByteSpan: Hashable {
     }
 }
 
-// MARK: - Internal Hex Helper
-
-@usableFromInline
-internal func hexChar(_ nibble: UInt8) -> UInt8 {
-    if nibble < 10 {
-        return 0x30 + nibble  // '0'...'9'
-    }
-    return 0x61 + (nibble - 10)
-}
-
 // MARK: - Hosted Foundation Interoperability
 
 #if !Embedded
@@ -564,8 +534,8 @@ internal func hexChar(_ nibble: UInt8) -> UInt8 {
                 guard let base = buf.baseAddress else { return }
                 for i in 0..<buf.count {
                     let b = base[i]
-                    s.append(Character(UnicodeScalar(hexChar((b >> 4) & 0x0F))))
-                    s.append(Character(UnicodeScalar(hexChar(b & 0x0F))))
+                    s.append(Character(UnicodeScalar(hexNibble((b >> 4) & 0x0F, uppercase: false))))
+                    s.append(Character(UnicodeScalar(hexNibble(b & 0x0F, uppercase: false))))
                 }
             }
             return s

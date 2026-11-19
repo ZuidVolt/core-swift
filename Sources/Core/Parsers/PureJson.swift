@@ -40,7 +40,7 @@ public struct JsonField: Sendable, Equatable {
 /// (`MicroJSONReader` / Dugite's `JSONReader`), which never materializes.
 public indirect enum JsonValue: Sendable, Equatable {
     case object([JsonField])
-    case array([JsonValue])
+    case array([Self])
     case string(String)
     case integer(Int64)
     case float(Double)
@@ -350,14 +350,8 @@ public enum PureJson {
         guard i >= 0, i + 4 <= s.count else { return nil }
         var v: UInt32 = 0
         for k in 0..<4 {
-            let d: UInt32
-            switch s[i + k] {
-            case 48...57: d = UInt32(s[i + k] - 48)
-            case 65...70: d = UInt32(s[i + k] - 55)
-            case 97...102: d = UInt32(s[i + k] - 87)
-            default: return nil
-            }
-            v = v * 16 + d
+            guard let d = hexValue(s[i + k]) else { return nil }
+            v = v * 16 + UInt32(d)
         }
         return v
     }
@@ -566,10 +560,10 @@ public enum PureJson {
             case 0..<32:
                 out += "\\u00"
                 let v = scalar.value
-                let hi = UInt8(v >> 4)
-                let lo = UInt8(v & 15)
-                out.append(Character(UnicodeScalar(hi < 10 ? 48 + hi : 87 + hi)))
-                out.append(Character(UnicodeScalar(lo < 10 ? 48 + lo : 87 + lo)))
+                let hi = hexNibble(UInt8(v >> 4), uppercase: false)
+                let lo = hexNibble(UInt8(v & 15), uppercase: false)
+                out.append(Character(UnicodeScalar(hi)))
+                out.append(Character(UnicodeScalar(lo)))
             default: out.append(Character(scalar))
             }
         }

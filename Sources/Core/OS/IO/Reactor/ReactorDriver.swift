@@ -283,7 +283,7 @@
                                 }
                                 cont.resume(throwing: backend.lastError())
                             case .some:
-                                break // Parked; the loop or cancel will resume.
+                                break  // Parked; the loop or cancel will resume.
                             }
                         }
                     } onCancel: {
@@ -358,7 +358,7 @@
                                 }
                                 cont.resume(throwing: backend.lastError())
                             case .some:
-                                break // Parked; the loop or cancel will resume.
+                                break  // Parked; the loop or cancel will resume.
                             }
                         }
                     } onCancel: {

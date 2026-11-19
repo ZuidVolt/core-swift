@@ -185,10 +185,10 @@ struct ByteSpanUnitTests {
 
         raw.withSpan { span in
             let bSpan = ByteSpan(span)
-            let rF32 = bSpan.readFloat32LE(at: 0)
+            let rF32 = bSpan.readFloatLE(at: 0)
             #expect(abs(rF32 - f32Val) < 0.0001)
 
-            let rF64 = bSpan.readFloat64LE(at: 4)
+            let rF64 = bSpan.readDoubleLE(at: 4)
             #expect(abs(rF64 - f64Val) < 0.0000001)
 
             let genU32 = bSpan.read(UInt32.self, at: 0, endianness: .little)

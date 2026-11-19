@@ -39,35 +39,35 @@ extension PureJson {
         #if hasFeature(Embedded)
             return convertFromSnakeCaseASCII(key)
         #else
-        guard !key.isEmpty else { return key }
-        let chars = Array(key)
-        guard let first = chars.firstIndex(where: { $0 != "_" }) else { return key }
-        var last = chars.count - 1
-        while last > first, chars[last] == "_" { last -= 1 }
-        var words: [String] = []
-        var cur = ""
-        var i = first
-        while i <= last {
-            if chars[i] == "_" {
-                if !cur.isEmpty {
-                    words.append(cur)
-                    cur = ""
+            guard !key.isEmpty else { return key }
+            let chars = Array(key)
+            guard let first = chars.firstIndex(where: { $0 != "_" }) else { return key }
+            var last = chars.count - 1
+            while last > first, chars[last] == "_" { last -= 1 }
+            var words: [String] = []
+            var cur = ""
+            var i = first
+            while i <= last {
+                if chars[i] == "_" {
+                    if !cur.isEmpty {
+                        words.append(cur)
+                        cur = ""
+                    }
+                } else {
+                    cur.append(chars[i])
                 }
-            } else {
-                cur.append(chars[i])
+                i += 1
             }
-            i += 1
-        }
-        if !cur.isEmpty { words.append(cur) }
-        var out = String(chars[..<first])
-        if words.count == 1 {
-            out += words[0]
-        } else {
-            out += words[0].lowercased()
-            for w in words[1...] { out += capitalizeWord(w) }
-        }
-        out += String(chars[(last + 1)...])
-        return out
+            if !cur.isEmpty { words.append(cur) }
+            var out = String(chars[..<first])
+            if words.count == 1 {
+                out += words[0]
+            } else {
+                out += words[0].lowercased()
+                for w in words[1...] { out += capitalizeWord(w) }
+            }
+            out += String(chars[(last + 1)...])
+            return out
         #endif
     }
 
@@ -78,38 +78,38 @@ extension PureJson {
         #if hasFeature(Embedded)
             return convertToSnakeCaseASCII(key)
         #else
-        guard !key.isEmpty else { return key }
-        let chars = Array(key)
-        // Foundation starts searching after the first Character.
-        var words: [Range<Int>] = []
-        var wordStart = 0
-        var s = 1
-        while s < chars.count {
-            var u = s
-            while u < chars.count, !chars[u].isUppercase { u += 1 }
-            guard u < chars.count else { break }
-            words.append(wordStart..<u)
-            var l = u
-            while l < chars.count, !chars[l].isLowercase { l += 1 }
-            guard l < chars.count else {
-                wordStart = u
-                break
+            guard !key.isEmpty else { return key }
+            let chars = Array(key)
+            // Foundation starts searching after the first Character.
+            var words: [Range<Int>] = []
+            var wordStart = 0
+            var s = 1
+            while s < chars.count {
+                var u = s
+                while u < chars.count, !chars[u].isUppercase { u += 1 }
+                guard u < chars.count else { break }
+                words.append(wordStart..<u)
+                var l = u
+                while l < chars.count, !chars[l].isLowercase { l += 1 }
+                guard l < chars.count else {
+                    wordStart = u
+                    break
+                }
+                if l == u + 1 {
+                    wordStart = u
+                } else {
+                    words.append(u..<(l - 1))
+                    wordStart = l - 1
+                }
+                s = l + 1
             }
-            if l == u + 1 {
-                wordStart = u
-            } else {
-                words.append(u..<(l - 1))
-                wordStart = l - 1
+            words.append(wordStart..<chars.count)
+            var out = ""
+            for (n, r) in words.enumerated() {
+                if n > 0 { out.append("_") }
+                out += String(chars[r]).lowercased()
             }
-            s = l + 1
-        }
-        words.append(wordStart..<chars.count)
-        var out = ""
-        for (n, r) in words.enumerated() {
-            if n > 0 { out.append("_") }
-            out += String(chars[r]).lowercased()
-        }
-        return out
+            return out
         #endif
     }
 
@@ -162,90 +162,90 @@ extension PureJson {
     private static func asciiIsUpperByte(_ b: UInt8) -> Bool { b >= 0x41 && b <= 0x5A }
     private static func asciiIsLowerByte(_ b: UInt8) -> Bool { b >= 0x61 && b <= 0x7A }
 
-        private static func asciiLowerWordBytes(_ bytes: [UInt8], _ r: Range<Int>) -> [UInt8] {
-            r.map { i in
-                let b = bytes[i]
-                return b >= 0x41 && b <= 0x5A ? b + 32 : b
-            }
+    private static func asciiLowerWordBytes(_ bytes: [UInt8], _ r: Range<Int>) -> [UInt8] {
+        r.map { i in
+            let b = bytes[i]
+            return b >= 0x41 && b <= 0x5A ? b + 32 : b
         }
+    }
 
-        private static func asciiCapitalizeWordBytes(_ bytes: [UInt8], _ r: Range<Int>) -> [UInt8] {
-            var out: [UInt8] = []
-            out.reserveCapacity(r.count)
-            for (k, i) in r.enumerated() {
-                let b = bytes[i]
-                if k == 0 {
-                    out.append(b >= 0x61 && b <= 0x7A ? b - 32 : b)
-                } else {
-                    out.append(b >= 0x41 && b <= 0x5A ? b + 32 : b)
-                }
-            }
-            return out
-        }
-
-        static func convertToSnakeCaseASCII(_ key: String) -> String {
-            let b = Array(key.utf8)
-            var words: [Range<Int>] = []
-            var wordStart = 0
-            var s = 1
-            while s < b.count {
-                var u = s
-                while u < b.count, !asciiIsUpperByte(b[u]) { u += 1 }
-                guard u < b.count else { break }
-                words.append(wordStart..<u)
-                var l = u
-                while l < b.count, !asciiIsLowerByte(b[l]) { l += 1 }
-                guard l < b.count else {
-                    wordStart = u
-                    break
-                }
-                if l == u + 1 {
-                    wordStart = u
-                } else {
-                    words.append(u..<(l - 1))
-                    wordStart = l - 1
-                }
-                s = l + 1
-            }
-            words.append(wordStart..<b.count)
-            var out: [UInt8] = []
-            for (n, r) in words.enumerated() {
-                if n > 0 { out.append(0x5F) }
-                out.append(contentsOf: asciiLowerWordBytes(b, r))
-            }
-            return String(decoding: out, as: UTF8.self)
-        }
-
-        static func convertFromSnakeCaseASCII(_ key: String) -> String {
-            let b = Array(key.utf8)
-            guard let first = b.firstIndex(where: { $0 != 0x5F }) else { return key }
-            var last = b.count - 1
-            while last > first, b[last] == 0x5F { last -= 1 }
-            var words: [Range<Int>] = []
-            var cur: Range<Int>?
-            var i = first
-            while i <= last {
-                if b[i] == 0x5F {
-                    if let c = cur {
-                        words.append(c)
-                        cur = nil
-                    }
-                } else if let c = cur {
-                    cur = c.lowerBound..<i + 1
-                } else {
-                    cur = i..<i + 1
-                }
-                i += 1
-            }
-            if let c = cur { words.append(c) }
-            var out = Array(b[..<first])
-            if words.count == 1 {
-                out.append(contentsOf: b[words[0]])
+    private static func asciiCapitalizeWordBytes(_ bytes: [UInt8], _ r: Range<Int>) -> [UInt8] {
+        var out: [UInt8] = []
+        out.reserveCapacity(r.count)
+        for (k, i) in r.enumerated() {
+            let b = bytes[i]
+            if k == 0 {
+                out.append(b >= 0x61 && b <= 0x7A ? b - 32 : b)
             } else {
-                out.append(contentsOf: asciiLowerWordBytes(b, words[0]))
-                for w in words[1...] { out.append(contentsOf: asciiCapitalizeWordBytes(b, w)) }
+                out.append(b >= 0x41 && b <= 0x5A ? b + 32 : b)
             }
-            out.append(contentsOf: b[(last + 1)...])
-            return String(decoding: out, as: UTF8.self)
         }
+        return out
+    }
+
+    static func convertToSnakeCaseASCII(_ key: String) -> String {
+        let b = Array(key.utf8)
+        var words: [Range<Int>] = []
+        var wordStart = 0
+        var s = 1
+        while s < b.count {
+            var u = s
+            while u < b.count, !asciiIsUpperByte(b[u]) { u += 1 }
+            guard u < b.count else { break }
+            words.append(wordStart..<u)
+            var l = u
+            while l < b.count, !asciiIsLowerByte(b[l]) { l += 1 }
+            guard l < b.count else {
+                wordStart = u
+                break
+            }
+            if l == u + 1 {
+                wordStart = u
+            } else {
+                words.append(u..<(l - 1))
+                wordStart = l - 1
+            }
+            s = l + 1
+        }
+        words.append(wordStart..<b.count)
+        var out: [UInt8] = []
+        for (n, r) in words.enumerated() {
+            if n > 0 { out.append(0x5F) }
+            out.append(contentsOf: asciiLowerWordBytes(b, r))
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    static func convertFromSnakeCaseASCII(_ key: String) -> String {
+        let b = Array(key.utf8)
+        guard let first = b.firstIndex(where: { $0 != 0x5F }) else { return key }
+        var last = b.count - 1
+        while last > first, b[last] == 0x5F { last -= 1 }
+        var words: [Range<Int>] = []
+        var cur: Range<Int>?
+        var i = first
+        while i <= last {
+            if b[i] == 0x5F {
+                if let c = cur {
+                    words.append(c)
+                    cur = nil
+                }
+            } else if let c = cur {
+                cur = c.lowerBound..<i + 1
+            } else {
+                cur = i..<i + 1
+            }
+            i += 1
+        }
+        if let c = cur { words.append(c) }
+        var out = Array(b[..<first])
+        if words.count == 1 {
+            out.append(contentsOf: b[words[0]])
+        } else {
+            out.append(contentsOf: asciiLowerWordBytes(b, words[0]))
+            for w in words[1...] { out.append(contentsOf: asciiCapitalizeWordBytes(b, w)) }
+        }
+        out.append(contentsOf: b[(last + 1)...])
+        return String(decoding: out, as: UTF8.self)
+    }
 }

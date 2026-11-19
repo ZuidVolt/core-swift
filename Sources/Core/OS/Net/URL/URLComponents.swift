@@ -241,8 +241,8 @@ extension Net {
                     colonIdx = i
                     break
                 }
-                let isAlpha = (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A)
-                let isDigit = (b >= 0x30 && b <= 0x39)
+                let isAlpha = b.isASCIILetter
+                let isDigit = b.isASCIIDigit
                 let isSubDelim = (b == 0x2B /* '+' */ || b == 0x2D /* '-' */ || b == 0x2E /* '.' */)
                 guard isAlpha || isDigit || isSubDelim else {
                     throw IO.Error.invalidArgument
@@ -385,7 +385,7 @@ extension Net {
         var result: UInt32 = 0
         for i in 0..<span.count {
             let b = span[i]
-            guard b >= 0x30, b <= 0x39 else { return nil }
+            guard b.isASCIIDigit else { return nil }
             result = result * 10 + UInt32(b - 0x30)
             if result > 65_535 { return nil }
         }
@@ -467,8 +467,8 @@ extension Net.URLComponents {
             let byte = span[i]
             if byte == UInt8(ascii: "%") {
                 guard i + 2 < n else { return false }
-                guard let h1 = hexVal(span[i + 1]), let h2 = hexVal(span[i + 2]) else { return false }
-                let decoded = (h1 << 4) | h2
+                guard let h1 = hexValue(span[i + 1]), let h2 = hexValue(span[i + 2]) else { return false }
+                let decoded = (UInt8(h1) << 4) | UInt8(h2)
                 guard target.tryAppend(decoded) else { return false }
                 i += 3
             } else if decodePlusAsSpace, byte == UInt8(ascii: "+") {
@@ -480,21 +480,6 @@ extension Net.URLComponents {
             }
         }
         return true
-    }
-
-    @inlinable
-    internal static func hexVal(_ byte: UInt8) -> UInt8? {
-        switch byte {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
-        case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
-        case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
-        default: return nil
-        }
-    }
-
-    @inlinable
-    internal static func hexNibbleToAscii(_ nibble: UInt8) -> UInt8 {
-        nibble < 10 ? (UInt8(ascii: "0") + nibble) : (UInt8(ascii: "A") + nibble - 10)
     }
 
     /// Encodes characters not in the RFC 3986 unreserved set into percent-encoded octets (`%XX`) in `target`.
@@ -516,8 +501,8 @@ extension Net.URLComponents {
                 guard target.tryAppend(b) else { return false }
             } else {
                 guard target.tryAppend(UInt8(ascii: "%")),
-                    target.tryAppend(hexNibbleToAscii(b >> 4)),
-                    target.tryAppend(hexNibbleToAscii(b & 0x0F))
+                    target.tryAppend(hexNibble(b >> 4, uppercase: true)),
+                    target.tryAppend(hexNibble(b & 0x0F, uppercase: true))
                 else { return false }
             }
         }

@@ -195,7 +195,6 @@ struct ResultOptionalPipelineTests {
         case .success: Issue.record("Expected failure")
         case .failure(let fault): #expect(fault == .corrupt)
         }
-
         let recovered = err.recover { _ in .success(0) }
         switch recovered {
         case .success(let value): #expect(value == 0)

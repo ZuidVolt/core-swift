@@ -184,7 +184,7 @@ public enum FS {
     public static func currentDirectory() throws(IO.Error) -> String {
         var rc: Int32 = -1
         var result = ""
-        withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4096) { buf in
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4_096) { buf in
             guard let base = buf.baseAddress else { return }
             rc = File.backend.getcwd(UnsafeMutableRawPointer(base), buf.count)
             if rc == 0 {
@@ -203,7 +203,7 @@ public enum FS {
         var rc: Int32 = -1
         var result = ""
         path.withCString { cPath in
-            withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4096) { buf in
+            withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4_096) { buf in
                 guard let base = buf.baseAddress else { return }
                 rc = File.backend.realpath(cPath, UnsafeMutableRawPointer(base), buf.count)
                 if rc == 0 {
@@ -419,7 +419,7 @@ public enum FS {
             var rc: Int32 = -1
             var result = ""
             path.withCString { cPath in
-                withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4096) { buf in
+                withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4_096) { buf in
                     guard let base = buf.baseAddress else { return }
                     rc = File.backend.realpath(cPath, UnsafeMutableRawPointer(base), buf.count)
                     if rc == 0 {

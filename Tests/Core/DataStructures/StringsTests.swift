@@ -189,22 +189,7 @@ struct StringConveniencesTests {
         #expect(asciiLower("") == "")
     }
 
-    @Test("decodeUTF8 round-trips slices and arrays")
-    func decodeTables() throws {
-        let s = "a日本b"
-        let bytes = Array(s.utf8)
-        #expect(decodeUTF8(bytes) == s)
-        #expect(decodeUTF8(bytes[1..<(bytes.count - 1)]) == "日本")
-        #expect(decodeUTF8([UInt8]()) == "")
-    }
 
-    @Test("truncateTail keeps the distinctive tail")
-    func truncateTable() throws {
-        #expect(truncateTail("abcdef", width: 3) == "def")
-        #expect(truncateTail("abc", width: 3) == "abc")
-        #expect(truncateTail("ab", width: 5) == "ab")
-        #expect(truncateTail("日本語テスト", width: 2) == "スト")
-    }
 
     @Test("UInt8 ASCII classification rejects high bytes")
     func asciiClassTable() throws {

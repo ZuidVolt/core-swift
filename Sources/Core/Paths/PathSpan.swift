@@ -319,8 +319,8 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
         // Phase 1: common literal prefix over significant segments.
         var si = isAbsolute ? 1 : 0
         var bi = base.isAbsolute ? 1 : 0
-        var sSeg: Range<Int>? = nil
-        var bSeg: Range<Int>? = nil
+        var sSeg: Range<Int>?
+        var bSeg: Range<Int>?
         while true {
             sSeg = Self.nextSignificantSegment(s, &si)
             bSeg = Self.nextSignificantSegment(b, &bi)
@@ -333,7 +333,7 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
         var ri = bi
         while let r = rest ?? Self.nextSignificantSegment(b, &ri) {
             rest = nil
-            if r.count == 2 && b[r.lowerBound] == 0x2E && b[r.lowerBound + 1] == 0x2E {
+            if r.count == 2, b[r.lowerBound] == 0x2E, b[r.lowerBound + 1] == 0x2E {
                 return .failure(.cannotRelate)
             }
             ups += 1
@@ -351,7 +351,7 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
         if let seg = sSeg {
             let start = seg.lowerBound
             var end = s.count
-            while end > start && s[end - 1] == 0x2F { end -= 1 }
+            while end > start, s[end - 1] == 0x2F { end -= 1 }
             if end > start {
                 if !first {
                     guard staged.tryAppendByte(pathSeparatorByte) else { return .failure(.capacityExceeded) }
@@ -378,7 +378,7 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
             var b = a
             while b < s.count, s[b] != 0x2F { b += 1 }
             i = b
-            if b - a == 1 && s[a] == 0x2E { continue }
+            if b - a == 1, s[a] == 0x2E { continue }
             return a..<b
         }
     }

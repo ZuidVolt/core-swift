@@ -21,6 +21,12 @@ extension String {
     /// Single slice: no per-character copying (a `removeFirst` loop would be
     /// O(n^2)). Grapheme-correct; ASCII-only inputs never segment (scan is
     /// over `Character`, but boundary search short-circuits).
+    ///
+    /// Hosted-only: `Character` iteration links grapheme-break tables the
+    /// embedded stdlib does not ship (verified: linking an embedded binary
+    /// that calls this fails on undefined `__swift_stdlib_getGrapheme*`
+    /// symbols). Embedded callers trim spans or use `trimmedWhitespace()`.
+#if !Embedded
     public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
         // Bounds first, single slice: removeFirst in a loop is O(n^2).
         // Spelled with guard-let: `}?? endIndex` (no space before `??`)
@@ -31,6 +37,7 @@ extension String {
         guard start < end else { return "" }
         return String(self[start..<end])
     }
+#endif
 
     /// ASCII whitespace trim via Core spans (space, tab, CR, LF, FF).
     /// Zero-copy scan; allocates only the result.
@@ -50,13 +57,16 @@ extension String {
     }
 }
 
+#if !Embedded
 extension Substring {
     /// Same predicate trim for `split()` output (Foundation covered both via
     /// `StringProtocol`; without it each concrete type needs its own).
+    /// Hosted-only with the `String` twin it delegates to.
     public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
         String(self).trimmingCharacters(where: isTrim)
     }
 }
+#endif
 
 // MARK: - Literal replacement
 
@@ -176,6 +186,11 @@ public func strContains(_ haystack: String, needle: String) -> Bool {
 /// Foundation, whose `range(of: "")` reports not-found while its own
 /// `contains("")` is true; ours agrees with our `strContains` instead
 /// (same-module coherence beats cross-framework mimicry). Pinned by test.
+#if !Embedded
+/// Hosted-only: the scan walks `Character`s, which links grapheme-break
+/// tables the embedded stdlib does not ship (same verified failure as
+/// `trimmingCharacters`). Embedded callers use `strContains` for existence
+/// or `StringSpan.firstIndex(of:)` for byte positions.
 public func rangeOfString(
     _ needle: String, in haystack: String, from start: String.Index? = nil
 ) -> Range<String.Index>? {
@@ -187,7 +202,7 @@ public func rangeOfString(
     while from < haystack.endIndex {
         var hi = from
         var ni = needle.startIndex
-        while hi < haystack.endIndex && ni < needle.endIndex && haystack[hi] == needle[ni] {
+        while hi < haystack.endIndex, ni < needle.endIndex, haystack[hi] == needle[ni] {
             hi = haystack.index(after: hi)
             ni = needle.index(after: ni)
         }
@@ -196,6 +211,7 @@ public func rangeOfString(
     }
     return nil
 }
+#endif
 
 // MARK: - ASCII + decoding + tail
 
@@ -203,22 +219,6 @@ public func rangeOfString(
 /// Non-ASCII bytes pass through untouched.
 public func asciiLower(_ s: String) -> String {
     String(decoding: s.utf8.map { $0 >= 65 && $0 <= 90 ? $0 + 32 : $0 }, as: UTF8.self)
-}
-
-/// Decode bytes known to be valid UTF-8 (e.g. slices of a `String`'s own utf8
-/// view — always valid by construction). Lossy `decoding:as:` is stdlib, not
-/// Foundation; use only where validity is established, never on foreign input.
-/// Single generic: covers `Array`, `ArraySlice`, and any byte sequence.
-public func decodeUTF8<S: Collection>(_ bytes: S) -> String where S.Element == UInt8 {
-    String(decoding: bytes, as: UTF8.self)
-}
-
-/// Keep the tail of a string within width (report excerpts keep their
-/// distinctive tail). Short strings pass through untouched. Grapheme-based
-/// (`suffix` counts `Character`, not bytes).
-public func truncateTail(_ s: String, width: Int) -> String {
-    if s.count <= width { return s }
-    return String(s.suffix(width))
 }
 
 // MARK: - ASCII byte classification
@@ -231,4 +231,27 @@ extension UInt8 {
         (self >= UInt8(ascii: "A") && self <= UInt8(ascii: "Z"))
             || (self >= UInt8(ascii: "a") && self <= UInt8(ascii: "z"))
     }
+}
+
+/// Hex digit value (`0`–`15`), or `nil` for non-hex bytes. Single lookup
+/// shared by JSON `\u` escapes, URL percent-decoding, and anywhere else hex
+/// digits appear — one table-less range check instead of N copies.
+@inlinable
+internal func hexValue(_ byte: UInt8) -> UInt8? {
+    switch byte {
+    case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
+    case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
+    case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
+    default: return nil
+    }
+}
+
+/// Hex ASCII byte for a `0`–`15` nibble. `uppercase` selects the wire
+/// convention: uppercase for URL percent-encoding (RFC 3986 §2.1 recommends
+/// uppercase), lowercase for JSON `\u` escapes and diagnostics. Caller
+/// guarantees `value < 16`; out-of-range input wraps instead of trapping.
+@inlinable
+internal func hexNibble(_ value: UInt8, uppercase: Bool) -> UInt8 {
+    let base: UInt8 = value < 10 ? UInt8(ascii: "0") : (uppercase ? UInt8(ascii: "A") : UInt8(ascii: "a"))
+    return base &+ (value < 10 ? value : value &- 10)
 }
