@@ -114,16 +114,6 @@ extension Net {
             }
         #endif
 
-        @inline(always)
-        internal static func hexNibble(_ b: UInt8) -> UInt16? {
-            switch b {
-            case UInt8(ascii: "0")...UInt8(ascii: "9"): UInt16(b - UInt8(ascii: "0"))
-            case UInt8(ascii: "a")...UInt8(ascii: "f"): UInt16(b - UInt8(ascii: "a") + 10)
-            case UInt8(ascii: "A")...UInt8(ascii: "F"): UInt16(b - UInt8(ascii: "A") + 10)
-            default: nil
-            }
-        }
-
         /// Parses an RFC 4291 / RFC 5952 IPv6 address from a `StringSpan` without any heap allocation.
         ///
         /// Supports standard 8-group notation (`2001:db8:85a3::8a2e:370:7334`) and compressed zero notation (`::1`, `::`, `fe80::`).
@@ -158,8 +148,8 @@ extension Net {
                         guard segLen >= 1, segLen <= 4 else { return false }
                         var val: UInt16 = 0
                         for k in segStart..<j {
-                            guard let nib = hexNibble(span[k]) else { return false }
-                            val = (val << 4) | nib
+                            guard let nib = hexValue(span[k]) else { return false }
+                            val = (val << 4) | UInt16(nib)
                         }
                         guard count < 8 else { return false }
                         out[count] = val

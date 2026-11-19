@@ -6,7 +6,7 @@
 // tail-keeping, ASCII classification. Imports Foundation on purpose: every
 // `String` API here must coexist with it unambiguously (if this file fails
 // to compile on overload resolution, the name ships wrong).
-import Core
+@testable import Core
 import Foundation
 import PropertyBased
 import Testing
@@ -261,5 +261,48 @@ struct PadAndStatsTests {
         #expect(positiveFinite(.nan, fallback: 30.0) == 30.0)
         #expect(positiveFinite(.infinity, fallback: 30.0) == 30.0)
         #expect(positiveFinite(Double("1e999") ?? 0, fallback: 30.0) == 30.0)
+    }
+
+    @Test("hexValue matches reference on all 256 byte values")
+    func hexValueExhaustive() throws {
+        for b: UInt8 in 0...255 {
+            let want: UInt8?
+            switch b {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): want = b - UInt8(ascii: "0")
+            case UInt8(ascii: "a")...UInt8(ascii: "f"): want = b - UInt8(ascii: "a") + 10
+            case UInt8(ascii: "A")...UInt8(ascii: "F"): want = b - UInt8(ascii: "A") + 10
+            default: want = nil
+            }
+            #expect(hexValue(b) == want)
+        }
+    }
+
+    @Test("hexNibble encodes 0..<16 in both cases")
+    func hexNibbleTables() throws {
+        for n: UInt8 in 0..<16 {
+            let lo = hexNibble(n, uppercase: false)
+            let hi = hexNibble(n, uppercase: true)
+            #expect(hexValue(lo) == n)
+            #expect(hexValue(hi) == n)
+            if n < 10 {
+                #expect(lo == UInt8(ascii: "0") + n)
+            } else {
+                #expect(lo == UInt8(ascii: "a") + (n - 10))
+                #expect(hi == UInt8(ascii: "A") + (n - 10))
+            }
+        }
+    }
+
+    @Test("hex round-trips through percent-encoding shape")
+    func hexRoundTrip() async {
+        await propertyCheck(input: Gen<[UInt8]>.terminalBytes(length: 0...32)) { bytes in
+            // Every nibble survives an encode/decode round trip.
+            for b in bytes {
+                let hi = hexNibble((b >> 4) & 0x0F, uppercase: true)
+                let lo = hexNibble(b & 0x0F, uppercase: true)
+                #expect(hexValue(hi) == (b >> 4))
+                #expect(hexValue(lo) == (b & 0x0F))
+            }
+        }
     }
 }

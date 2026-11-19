@@ -98,4 +98,43 @@ let ab = Array(s.utf8), bb = Array(t.utf8)
         #expect(editDistance(big, big) == 0)
         #expect(editDistance(big, "") == 300)
     }
+
+    @Test("grapheme door agrees with Character-based naive oracle")
+    func graphemeOracleAgreement() async {
+        await propertyCheck(input: Gen<[UInt8]>.terminalBytes(length: 0...48)) { bytes in
+            let s = String(decoding: bytes, as: UTF8.self)
+            let t = String(decoding: bytes.reversed(), as: UTF8.self)
+            #expect(editDistanceGraphemes(s, t) == naiveUnits(Array(s), Array(t)))
+        }
+    }
+
+    @Test("fallback path agrees with Myers path across the 64-unit boundary")
+    func fallbackAgreement() async {
+        await propertyCheck(input: Gen<[UInt8]>.terminalBytes(length: 60...80)) { bytes in
+            let s = String(decoding: bytes, as: UTF8.self)
+            let t = String(decoding: bytes.reversed(), as: UTF8.self)
+            // Both long and short inputs route through the same entry points;
+            // agreement with the naive oracle pins the handoff.
+            let scalarsS = s.unicodeScalars.map { $0.value }
+            let scalarsT = t.unicodeScalars.map { $0.value }
+            #expect(editDistance(s, t) == naiveUnits(scalarsS, scalarsT))
+            let ab = Array(s.utf8), bb = Array(t.utf8)
+            #expect(ab.withByteSpan { a in bb.withByteSpan { b in editDistanceBytes(a, b) } } == naiveUnits(ab, bb))
+        }
+    }
+
+    @Test("tight bounds: distance never exceeds the longer input")
+    func tightBounds() async {
+        await propertyCheck(
+            input: Gen<[UInt8]>.terminalBytes(length: 0...48),
+            Gen<[UInt8]>.terminalBytes(length: 0...48)
+        ) { ba, bb in
+            let a = String(decoding: ba, as: UTF8.self)
+            let b = String(decoding: bb, as: UTF8.self)
+            let sa = a.unicodeScalars.count
+            let sb = b.unicodeScalars.count
+            #expect(editDistance(a, b) <= max(sa, sb))
+            #expect(editDistanceGraphemes(a, b) <= max(a.count, b.count))
+        }
+    }
 }
