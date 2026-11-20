@@ -211,11 +211,11 @@ extension String {
 struct PadAndStatsTests {
     @Test("padded pads by cells, never truncates")
     func padded() throws {
-        #expect("ab".padded(toCellWidth: 5, left: false) == "   ab")
-        #expect("ab".padded(toCellWidth: 5, left: true) == "ab   ")
-        #expect("日本".padded(toCellWidth: 5, left: false) == " 日本")
-        #expect("日本語".padded(toCellWidth: 5, left: false) == "日本語")
-        #expect("toolong".padded(toCellWidth: 3, left: false) == "toolong")
+        #expect("ab".padded(toCellWidth: 5, align: .right) == "   ab")
+        #expect("ab".padded(toCellWidth: 5, align: .left) == "ab   ")
+        #expect("日本".padded(toCellWidth: 5, align: .right) == " 日本")
+        #expect("日本語".padded(toCellWidth: 5, align: .right) == "日本語")
+        #expect("toolong".padded(toCellWidth: 3, align: .right) == "toolong")
     }
 
     @Test("padded result measures exactly the budget")
@@ -223,7 +223,7 @@ struct PadAndStatsTests {
         await propertyCheck(input: Gen<[UInt8]>.terminalBytes(length: 0...24)) { bytes in
             let s = String(decoding: bytes, as: UTF8.self)
             for w in [0, 1, 5, 40] {
-                let out = s.padded(toCellWidth: w, left: false)
+                let out = s.padded(toCellWidth: w, align: .right)
                 #expect(Terminal.cellWidth(out) == max(Terminal.cellWidth(s), w))
             }
         }

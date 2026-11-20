@@ -45,15 +45,23 @@ extension String {
         withStringSpan { $0.trimWhitespace().toString() }
     }
 
-    /// Pad to a cell width with spaces. Width is in CELLS, not characters:
-    /// padding CJK/emoji text by `.count` under-pads. `left: true` pads on
-    /// the right (left-aligned text); `left: false` pads on the left.
+    /// Pad a cell width with spaces. Width is in CELLS, not characters:
+    /// padding CJK/emoji text by `.count` under-pads. Alignment names the
+    /// TEXT side (`.left` pads on the right; `.right` pads on the left).
     /// Returns `self` when already wide enough (never truncates).
-    public func padded(toCellWidth width: Int, left: Bool) -> String {
+    public enum PadAlignment: Sendable {
+        case left
+        case right
+    }
+
+    public func padded(toCellWidth width: Int, align: PadAlignment) -> String {
         let w = Terminal.cellWidth(self)
         if w >= width { return self }
         let pad = String(repeating: " ", count: width - w)
-        return left ? self + pad : pad + self
+        switch align {
+        case .left: return self + pad
+        case .right: return pad + self
+        }
     }
 }
 
