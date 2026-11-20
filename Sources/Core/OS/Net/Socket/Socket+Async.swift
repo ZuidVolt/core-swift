@@ -19,7 +19,7 @@
                 }
 
                 // 2. Slow-path: suspend on the active or shared ReactorDriver
-                let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                let driver = try IO.Reactor.Driver.host()
                 try await driver.waitForRead(fd: rawFd)
             }
         }
@@ -40,7 +40,7 @@
                 }
 
                 // 2. Slow-path: suspend on the active or shared ReactorDriver
-                let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                let driver = try IO.Reactor.Driver.host()
                 try await driver.waitForWrite(fd: rawFd)
             }
         }
@@ -60,7 +60,7 @@
                 }
 
                 // 2. Slow-path: suspend on the active or shared ReactorDriver
-                let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                let driver = try IO.Reactor.Driver.host()
                 try await driver.waitForRead(fd: rawFd)
             }
         }
@@ -77,7 +77,7 @@
                 }
 
                 // 2. Slow-path: suspend on the active or shared ReactorDriver
-                let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                let driver = try IO.Reactor.Driver.host()
                 try await driver.waitForRead(fd: rawFd)
             }
         }
@@ -93,7 +93,7 @@
             }
 
             // 2. Slow-path: suspend on the active or shared ReactorDriver until writable, then check SO_ERROR
-            let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+            let driver = try IO.Reactor.Driver.host()
             while true {
                 try await driver.waitForWrite(fd: rawFd)
                 if try checkConnectResult() {
@@ -148,7 +148,7 @@
                     break
                 }
 
-                let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                let driver = try IO.Reactor.Driver.host()
                 try await driver.waitForRead(fd: rawFd)
             }
         }
@@ -163,7 +163,7 @@
                     break
                 }
 
-                let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                let driver = try IO.Reactor.Driver.host()
                 try await driver.waitForWrite(fd: rawFd)
             }
         }

@@ -12,7 +12,7 @@ struct ReactorWakerTests {
         let readFd = pipe.readEnd.rawFd
         let writeFd = pipe.writeEnd.rawFd
         let backend = FS.File.backend
-        let driver = IO.Reactor.Driver.shared
+        let driver = try IO.Reactor.Driver.host()
 
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
@@ -47,7 +47,7 @@ struct ReactorWakerTests {
         let readFd = pipe.readEnd.rawFd
         let writeFd = pipe.writeEnd.rawFd
         let backend = FS.File.backend
-        let driver = IO.Reactor.Driver.shared
+        let driver = try IO.Reactor.Driver.host()
 
         // Fill the pipe so the first write-waiter parks on a full buffer.
         var filler = [UInt8](repeating: 0xCD, count: 4_096)

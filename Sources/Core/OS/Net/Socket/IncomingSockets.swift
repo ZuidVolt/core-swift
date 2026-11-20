@@ -44,7 +44,7 @@
                     }
                     let err = backend.lastError()
                     if err == .wouldBlock {
-                        let driver = IO.Reactor.Driver.current ?? IO.Reactor.Driver.shared
+                        let driver = try IO.Reactor.Driver.host()
                         try await driver.waitForRead(fd: rawFd)
                         continue
                     }

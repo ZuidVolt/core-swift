@@ -468,7 +468,7 @@
             /// collisions, deterministic 10ms wakeups.
             public static func waitForRead(fd: Int32, backend: IO.Backend) async throws(IO.Error) {
                 if backend.usesHostReactor {
-                    let driver = current ?? shared
+                    let driver = try host()
                     try await driver.waitForRead(fd: fd)
                 } else {
                     do {
@@ -482,7 +482,7 @@
             /// Backend-aware counterpart to `waitForWrite(fd:)`.
             public static func waitForWrite(fd: Int32, backend: IO.Backend) async throws(IO.Error) {
                 if backend.usesHostReactor {
-                    let driver = current ?? shared
+                    let driver = try host()
                     try await driver.waitForWrite(fd: fd)
                 } else {
                     do {
@@ -504,7 +504,7 @@
                 if Instant.now() >= deadline {
                     throw .timedOut
                 }
-                let driver = current ?? shared
+                let driver = try host()
                 do {
                     try await withThrowingTaskGroup(of: Void.self) { group in
                         group.addTask {
@@ -535,13 +535,33 @@
             @TaskLocal
             public static var current: Driver?
 
-            public static let shared: Driver = {
+            /// Single-entry cache for the process-wide host driver below.
+            /// `Mutex.withLock` does not propagate typed throws on this
+            /// toolchain (boxes to `any Error`), so construction happens
+            /// outside the lock (double-checked): two first-ever racers may
+            /// both construct, the loser is discarded (its deinit joins its
+            /// thread — correct, one-time, negligible).
+            private static let hostCache = Mutex<Driver?>(nil)
+
+            /// The active driver: task-local `current` when installed, else
+            /// the cached process-wide host driver. Throwing — never traps:
+            /// the old `shared` static trapped on init failure (`try!`) and
+            /// panicked off-host; callers in throwing contexts write
+            /// `try Driver.host()`.
+            public static func host() throws(IO.Error) -> Driver {
                 #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
-                    return try! Driver(backend: .host)
+                    if let current { return current }
+                    if let hit = hostCache.withLock({ $0 }) { return hit }
+                    let fresh = try Driver(backend: .host)
+                    return hostCache.withLock { cached in
+                        if let winner = cached { return winner }
+                        cached = fresh
+                        return fresh
+                    }
                 #else
-                    panic("IO.Reactor.Driver.shared requires host services; install an explicit task-local driver")
+                    panic("IO.Reactor.Driver.host requires host services; install an explicit task-local driver")
                 #endif
-            }()
+            }
         }
     }
 #endif
