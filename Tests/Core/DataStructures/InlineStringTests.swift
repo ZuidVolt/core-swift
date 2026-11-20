@@ -224,4 +224,20 @@ struct StringFormatterUnitTests {
         }
         #expect(s.toString() == "\"hello\\n\\t\\\"world\\\"\\\\\"")
     }
+
+    @Test("toString preserves interior NUL and repairs invalid UTF-8")
+    func testToStringBoundaryBytes() {
+        var s = InlineString<16>()
+        let okA = s.tryAppend(UInt8(ascii: "a"))
+        let okNul = s.tryAppend(0)
+        let okB = s.tryAppend(UInt8(ascii: "b"))
+        #expect(okA && okNul && okB)
+        #expect(s.count == 3)
+        #expect(s.toString() == "a\0b")  // count-based: no C-string truncation
+        #expect(s.description == "a\0b")
+        var bad = InlineString<16>()
+        let okBad = bad.tryAppend(0xFF)
+        #expect(okBad)
+        #expect(bad.toString() == "�")  // fail-soft repair, same as before
+    }
 }
