@@ -159,9 +159,9 @@ public struct Allocator: Copyable, @unchecked Sendable {
     /// // Allocator.default is automatically restored here
     /// ```
     @inlinable
-    public static func withDefault<R>(
+    public static func withDefault<R, E: Error>(
         _ newDefault: Self,
-        _ body: () throws -> R
+        _ body: () throws(E) -> R
     ) rethrows -> R {
         let previous = Self.default
         Self.default = newDefault

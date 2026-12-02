@@ -89,7 +89,7 @@ public struct PathBuffer<let Capacity: Int>: Copyable, Sendable, Equatable, Hash
     /// spelling wherever lifetimes fight back: the borrow region is the
     /// closure body, so callers never juggle borrow scopes by hand.
     @inlinable
-    public func withPathSpan<R>(_ body: (PathSpan) throws -> R) rethrows -> R {
+    public func withPathSpan<R, E: Error>(_ body: (PathSpan) throws(E) -> R) rethrows -> R {
         try body(toPathSpan())
     }
 
@@ -109,7 +109,7 @@ public struct PathBuffer<let Capacity: Int>: Copyable, Sendable, Equatable, Hash
 
     /// Lends the NUL-terminated bytes to a syscall closure. Zero copies.
     @inlinable
-    public func withCString<R>(_ body: (UnsafePointer<CChar>) throws -> R) rethrows -> R {
+    public func withCString<R, E: Error>(_ body: (UnsafePointer<CChar>) throws(E) -> R) rethrows -> R {
         try text.withCString(body)
     }
 

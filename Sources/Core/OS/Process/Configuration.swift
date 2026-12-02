@@ -291,7 +291,7 @@
                 }
             }
 
-            public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+            public func withUnsafeBytes<R, E: Error>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) rethrows -> R {
                 switch self {
                 case .string(let s):
                     if let result = try s.utf8.withContiguousStorageIfAvailable({ raw in

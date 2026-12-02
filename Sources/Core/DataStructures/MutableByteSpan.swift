@@ -40,8 +40,8 @@ public struct MutableByteSpan: ~Escapable, ~Copyable {
 
     /// Executes a closure with an unsafe mutable buffer pointer over the elements.
     @inlinable
-    public mutating func withUnsafeMutableBufferPointer<R>(
-        _ body: (UnsafeMutableBufferPointer<UInt8>) throws -> R
+    public mutating func withUnsafeMutableBufferPointer<R, E: Error>(
+        _ body: (UnsafeMutableBufferPointer<UInt8>) throws(E) -> R
     ) rethrows -> R {
         try bytes.withUnsafeMutableBufferPointer(body)
     }

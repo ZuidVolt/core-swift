@@ -99,7 +99,7 @@
 
         /// Lends the raw blob and offset table for zero-copy packing.
         @inlinable
-        public func withSpans<R>(_ body: (Span<UInt8>, Span<Int>) throws -> R) rethrows -> R {
+        public func withSpans<R, E: Error>(_ body: (Span<UInt8>, Span<Int>) throws(E) -> R) rethrows -> R {
             try blob.withSpan { bs in
                 try offsets.withSpan { os in
                     try body(bs, os)
@@ -275,7 +275,7 @@
 
         /// Lends the raw blob and offset table for zero-copy packing.
         @inlinable
-        public func withSpans<R>(_ body: (Span<UInt8>, Span<Int>) throws -> R) rethrows -> R {
+        public func withSpans<R, E: Error>(_ body: (Span<UInt8>, Span<Int>) throws(E) -> R) rethrows -> R {
             try vec.withSpans(body)
         }
 

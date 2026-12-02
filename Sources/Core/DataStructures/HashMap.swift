@@ -441,7 +441,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
 
     /// Iterates over all active key-value pairs in the map .
     @inlinable
-    public func forEach(_ body: (Key, Value) throws -> Void) rethrows {
+    public func forEach<E: Error>(_ body: (Key, Value) throws(E) -> Void) rethrows {
         for i in 0..<_capacity {
             if _ctrl[i] < 0x80 {
                 try body(_keys[i], _values[i])

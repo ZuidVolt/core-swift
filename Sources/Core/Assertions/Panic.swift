@@ -90,9 +90,9 @@ public enum Panic {
     /// Temporarily installs `newHandler` for the duration of `body`, restoring
     /// the previous handler on exit. The test-interception primitive.
     @inlinable
-    public static func withHook<R>(
+    public static func withHook<R, E: Error>(
         _ newHandler: PanicHandler,
-        _ body: () throws -> R
+        _ body: () throws(E) -> R
     ) rethrows -> R {
         let previous = Self.handler
         Self.handler = newHandler
@@ -104,9 +104,9 @@ public enum Panic {
         /// Async variant for scoped hooks spanning `await` boundaries (async tests,
         /// structured-concurrency pipelines).
         @inlinable
-        public static func withHook<R>(
+        public static func withHook<R, E: Error>(
             _ newHandler: PanicHandler,
-            _ body: () async throws -> R
+            _ body: () async throws(E) -> R
         ) async rethrows -> R {
             let previous = Self.handler
             Self.handler = newHandler

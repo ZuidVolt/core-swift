@@ -279,7 +279,7 @@
         ///
         /// Automatically installs the simulated 1µs clock into `Core.Clock.backend`
         /// and the simulated UART0 into `Core.FS.File.backend`, restoring original backends on exit.
-        public func run<R>(_ body: () throws -> R) rethrows -> R {
+        public func run<R, E: Error>(_ body: () throws(E) -> R) rethrows -> R {
             let clock = ClockBackend.microseconds(
                 nowTicks: picoVirtualNowHook,
                 sleepTicks: picoVirtualSleepHook,

@@ -93,7 +93,7 @@ public struct BufferArena: ~Copyable {
     /// The vended `Allocator` borrows this `BufferArena` by raw address. The arena must
     /// outlive every use of the handle and must not be relocated during handle usage.
     @inlinable
-    public mutating func withAllocator<R>(_ body: (Allocator) throws -> R) rethrows -> R {
+    public mutating func withAllocator<R, E: Error>(_ body: (Allocator) throws(E) -> R) rethrows -> R {
         try withUnsafeMutablePointer(to: &self) { ptr in
             let alloc = Allocator(
                 proc: bufferArenaAllocatorProc,

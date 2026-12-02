@@ -334,7 +334,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
 
     /// Iterates over all active key-value pairs in the map.
     @inlinable
-    public func forEach(_ body: (Key, Value) throws -> Void) rethrows {
+    public func forEach<E: Error>(_ body: (Key, Value) throws(E) -> Void) rethrows {
         for i in 0..<Capacity {
             if _ctrl[i] < 0x80 {
                 if let k = _keys[i], let v = _values[i] {

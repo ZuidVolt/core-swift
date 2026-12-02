@@ -34,13 +34,13 @@ import Synchronization
             public var count: Int { data.count }
             public var isEmpty: Bool { data.isEmpty }
 
-            public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+            public func withUnsafeBytes<R, E: Error>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) rethrows -> R {
                 try data.withUnsafeBytes(body)
             }
 
             /// Executes a closure with a borrowed read-only ByteSpan over the buffer's contiguous storage.
             @inlinable
-            public func withByteSpan<R>(_ body: (ByteSpan) throws -> R) rethrows -> R {
+            public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) rethrows -> R {
                 try data.withByteSpan(body)
             }
 

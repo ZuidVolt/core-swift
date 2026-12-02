@@ -51,7 +51,7 @@ extension Arena {
     /// For long-lived containers prefer the `UnsafeMutablePointer<Arena>`
     /// overloads (`init(in arenaPtr:)`), whose address is caller-stable.
     @inlinable
-    public mutating func withAllocator<R>(_ body: (Allocator) throws -> R) rethrows -> R {
+    public mutating func withAllocator<R, E: Error>(_ body: (Allocator) throws(E) -> R) rethrows -> R {
         try withUnsafeMutablePointer(to: &self) { ptr in
             let alloc = Allocator(
                 proc: arenaAllocatorProc,

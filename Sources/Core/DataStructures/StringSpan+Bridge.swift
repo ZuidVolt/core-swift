@@ -12,7 +12,7 @@ extension Span where Element == UInt8 {
 extension InlineList where Element == UInt8 {
     /// Borrows the active bytes of an InlineVector as a zero-copy StringSpan in a scoped closure.
     @inlinable
-    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
         try withSpan { span in
             try body(StringSpan(span))
         }
@@ -22,7 +22,7 @@ extension InlineList where Element == UInt8 {
 extension FixedList where Element == UInt8 {
     /// Borrows the active bytes of an allocated FixedList as a zero-copy StringSpan in a scoped closure.
     @inlinable
-    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
         try withSpan { span in
             try body(StringSpan(span))
         }
@@ -32,7 +32,7 @@ extension FixedList where Element == UInt8 {
 extension List where Element == UInt8 {
     /// Borrows the active bytes of an allocated List as a zero-copy StringSpan in a scoped closure.
     @inlinable
-    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
         try withSpan { span in
             try body(StringSpan(span))
         }
@@ -42,7 +42,7 @@ extension List where Element == UInt8 {
 extension String {
     /// Borrows the contiguous UTF-8 storage of this String as a zero-copy StringSpan.
     @inlinable
-    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
         try self.utf8.withContiguousStorageIfAvailable { buf in
             try body(StringSpan(Span(_unsafeElements: buf)))
         }
@@ -58,7 +58,7 @@ extension String {
 extension StaticString {
     /// Borrows the static UTF-8 bytes of this StaticString as a zero-copy StringSpan.
     @inlinable
-    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
         if self.utf8CodeUnitCount == 0 {
             return try body(StringSpan())
         }

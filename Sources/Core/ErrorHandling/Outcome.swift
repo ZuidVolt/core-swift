@@ -283,7 +283,7 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// Destructures the Outcome into a procedural closure block.
     /// The bridge to exit a functional pipeline into block-based logic.
     @inlinable
-    public func unpack<ResultType>(_ transform: (T, [E]) throws -> ResultType) rethrows -> ResultType {
+    public func unpack<ResultType, E2: Error>(_ transform: (T, [E]) throws(E2) -> ResultType) rethrows -> ResultType {
         return try transform(value, faults)
     }
 

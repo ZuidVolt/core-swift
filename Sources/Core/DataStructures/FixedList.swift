@@ -127,14 +127,14 @@ public struct FixedList<let MaxCapacity: Int, Element: BitwiseCopyable>: ~Copyab
 
     /// Executes a closure with a borrowed read-only `Span` over the active elements.
     @inlinable
-    public func withSpan<R>(_ body: (Span<Element>) throws -> R) rethrows -> R {
+    public func withSpan<R, E: Error>(_ body: (Span<Element>) throws(E) -> R) rethrows -> R {
         try storage.withSpan(body)
     }
 
     /// Executes a closure with an exclusive mutable `Span` over the active elements.
     @inlinable
-    public mutating func withMutableSpan<R>(
-        _ body: (inout MutableSpan<Element>) throws -> R
+    public mutating func withMutableSpan<R, E: Error>(
+        _ body: (inout MutableSpan<Element>) throws(E) -> R
     ) rethrows -> R {
         try storage.withMutableSpan(body)
     }

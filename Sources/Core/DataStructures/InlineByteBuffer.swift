@@ -158,8 +158,8 @@ public struct InlineByteBuffer<let Capacity: Int>: ~Copyable {
 
     /// Executes a closure with an exclusive MutableByteSpan over the active bytes.
     @inlinable
-    public mutating func withMutableSpan<R>(
-        _ body: (inout MutableByteSpan) throws -> R
+    public mutating func withMutableSpan<R, E: Error>(
+        _ body: (inout MutableByteSpan) throws(E) -> R
     ) rethrows -> R {
         var fullSpan = storage.mutableSpan
         var activeSpan = MutableByteSpan(fullSpan._mutatingExtracting(0..<_count))

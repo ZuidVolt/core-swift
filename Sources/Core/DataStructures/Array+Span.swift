@@ -3,7 +3,7 @@
 extension Array {
     /// Executes a closure with a borrowed read-only Span over the array's contiguous storage.
     @inlinable
-    public func withSpan<R>(_ body: (Span<Element>) throws -> R) rethrows -> R {
+    public func withSpan<R, E: Error>(_ body: (Span<Element>) throws(E) -> R) rethrows -> R {
         try self.withUnsafeBufferPointer { buf in
             try body(Span(_unsafeElements: buf))
         }
@@ -11,8 +11,8 @@ extension Array {
 
     /// Executes a closure with an exclusive mutable Span over the array's contiguous storage.
     @inlinable
-    public mutating func withMutableSpan<R>(
-        _ body: (inout MutableSpan<Element>) throws -> R
+    public mutating func withMutableSpan<R, E: Error>(
+        _ body: (inout MutableSpan<Element>) throws(E) -> R
     ) rethrows -> R {
         try self.withUnsafeMutableBufferPointer { buf in
             var span = MutableSpan(_unsafeElements: buf)
@@ -24,7 +24,7 @@ extension Array {
 extension ContiguousArray {
     /// Executes a closure with a borrowed read-only Span over the contiguous array's storage.
     @inlinable
-    public func withSpan<R>(_ body: (Span<Element>) throws -> R) rethrows -> R {
+    public func withSpan<R, E: Error>(_ body: (Span<Element>) throws(E) -> R) rethrows -> R {
         try self.withUnsafeBufferPointer { buf in
             try body(Span(_unsafeElements: buf))
         }
@@ -32,8 +32,8 @@ extension ContiguousArray {
 
     /// Executes a closure with an exclusive mutable Span over the contiguous array's storage.
     @inlinable
-    public mutating func withMutableSpan<R>(
-        _ body: (inout MutableSpan<Element>) throws -> R
+    public mutating func withMutableSpan<R, E: Error>(
+        _ body: (inout MutableSpan<Element>) throws(E) -> R
     ) rethrows -> R {
         try self.withUnsafeMutableBufferPointer { buf in
             var span = MutableSpan(_unsafeElements: buf)
@@ -45,7 +45,7 @@ extension ContiguousArray {
 extension Array where Element == UInt8 {
     /// Executes a closure with a borrowed read-only ByteSpan over the array's contiguous storage.
     @inlinable
-    public func withByteSpan<R>(_ body: (ByteSpan) throws -> R) rethrows -> R {
+    public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) rethrows -> R {
         try self.withUnsafeBufferPointer { buf in
             try body(ByteSpan(Span(_unsafeElements: buf)))
         }
@@ -62,8 +62,8 @@ extension Array where Element == UInt8 {
 
     /// Executes a closure with an exclusive mutable ByteSpan over the array's contiguous storage.
     @inlinable
-    public mutating func withMutableByteSpan<R>(
-        _ body: (inout MutableByteSpan) throws -> R
+    public mutating func withMutableByteSpan<R, E: Error>(
+        _ body: (inout MutableByteSpan) throws(E) -> R
     ) rethrows -> R {
         try self.withUnsafeMutableBufferPointer { buf in
             var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
@@ -73,8 +73,8 @@ extension Array where Element == UInt8 {
 
     /// Executes a closure with a sequential ByteWriter over the array's contiguous storage.
     @inlinable
-    public mutating func withByteWriter<R>(
-        _ body: (inout ByteWriter) throws -> R
+    public mutating func withByteWriter<R, E: Error>(
+        _ body: (inout ByteWriter) throws(E) -> R
     ) rethrows -> R {
         try self.withUnsafeMutableBufferPointer { buf in
             var writer = ByteWriter(MutableByteSpan(MutableSpan(_unsafeElements: buf)))
@@ -84,7 +84,7 @@ extension Array where Element == UInt8 {
 
     /// Executes a closure with a sequential ByteReader over the array's contiguous storage.
     @inlinable
-    public func withByteReader<R>(_ body: (inout ByteReader) throws -> R) rethrows -> R {
+    public func withByteReader<R, E: Error>(_ body: (inout ByteReader) throws(E) -> R) rethrows -> R {
         try withByteSpan { span in
             var reader = ByteReader(span)
             return try body(&reader)
@@ -95,7 +95,7 @@ extension Array where Element == UInt8 {
 extension ContiguousArray where Element == UInt8 {
     /// Executes a closure with a borrowed read-only ByteSpan over the contiguous array's storage.
     @inlinable
-    public func withByteSpan<R>(_ body: (ByteSpan) throws -> R) rethrows -> R {
+    public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) rethrows -> R {
         try self.withUnsafeBufferPointer { buf in
             try body(ByteSpan(Span(_unsafeElements: buf)))
         }
@@ -103,8 +103,8 @@ extension ContiguousArray where Element == UInt8 {
 
     /// Executes a closure with an exclusive mutable ByteSpan over the contiguous array's storage.
     @inlinable
-    public mutating func withMutableByteSpan<R>(
-        _ body: (inout MutableByteSpan) throws -> R
+    public mutating func withMutableByteSpan<R, E: Error>(
+        _ body: (inout MutableByteSpan) throws(E) -> R
     ) rethrows -> R {
         try self.withUnsafeMutableBufferPointer { buf in
             var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
@@ -114,8 +114,8 @@ extension ContiguousArray where Element == UInt8 {
 
     /// Executes a closure with a sequential ByteWriter over the contiguous array's storage.
     @inlinable
-    public mutating func withByteWriter<R>(
-        _ body: (inout ByteWriter) throws -> R
+    public mutating func withByteWriter<R, E: Error>(
+        _ body: (inout ByteWriter) throws(E) -> R
     ) rethrows -> R {
         try self.withUnsafeMutableBufferPointer { buf in
             var writer = ByteWriter(MutableByteSpan(MutableSpan(_unsafeElements: buf)))
@@ -125,7 +125,7 @@ extension ContiguousArray where Element == UInt8 {
 
     /// Executes a closure with a sequential ByteReader over the array's contiguous storage.
     @inlinable
-    public func withByteReader<R>(_ body: (inout ByteReader) throws -> R) rethrows -> R {
+    public func withByteReader<R, E: Error>(_ body: (inout ByteReader) throws(E) -> R) rethrows -> R {
         try withByteSpan { span in
             var reader = ByteReader(span)
             return try body(&reader)
@@ -166,7 +166,7 @@ extension ContiguousArray where Element == UInt8 {
 extension List where Element == UInt8 {
     /// Executes a closure with a borrowed read-only ByteSpan over the list's contiguous storage.
     @inlinable
-    public func withByteSpan<R>(_ body: (ByteSpan) throws -> R) rethrows -> R {
+    public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) rethrows -> R {
         try withSpan { span in
             try body(ByteSpan(span))
         }
@@ -174,8 +174,8 @@ extension List where Element == UInt8 {
 
     /// Executes a closure with an exclusive mutable ByteSpan over the list's contiguous storage.
     @inlinable
-    public mutating func withMutableByteSpan<R>(
-        _ body: (inout MutableByteSpan) throws -> R
+    public mutating func withMutableByteSpan<R, E: Error>(
+        _ body: (inout MutableByteSpan) throws(E) -> R
     ) rethrows -> R {
         let active = UnsafeMutableBufferPointer(start: buffer.baseAddress, count: _count)
         var byteSpan = MutableByteSpan(MutableSpan(_unsafeElements: active))
@@ -184,8 +184,8 @@ extension List where Element == UInt8 {
 
     /// Executes a closure with a sequential ByteWriter over the list's contiguous storage.
     @inlinable
-    public mutating func withByteWriter<R>(
-        _ body: (inout ByteWriter) throws -> R
+    public mutating func withByteWriter<R, E: Error>(
+        _ body: (inout ByteWriter) throws(E) -> R
     ) rethrows -> R {
         let active = UnsafeMutableBufferPointer(start: buffer.baseAddress, count: _count)
         var writer = ByteWriter(MutableByteSpan(MutableSpan(_unsafeElements: active)))
@@ -194,7 +194,7 @@ extension List where Element == UInt8 {
 
     /// Executes a closure with a sequential ByteReader over the list's contiguous storage.
     @inlinable
-    public func withByteReader<R>(_ body: (inout ByteReader) throws -> R) rethrows -> R {
+    public func withByteReader<R, E: Error>(_ body: (inout ByteReader) throws(E) -> R) rethrows -> R {
         try withByteSpan { span in
             var reader = ByteReader(span)
             return try body(&reader)

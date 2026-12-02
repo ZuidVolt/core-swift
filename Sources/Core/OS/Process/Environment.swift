@@ -96,7 +96,7 @@ public enum ProcessEnvironment: Sendable {
     /// Runs `body` with parent-env reads served from `table` instead of the
     /// host process. Restores the previous table on exit (nestable).
     @inlinable
-    public static func withTable<R>(_ table: [String: String], _ body: () throws -> R) rethrows -> R {
+    public static func withTable<R, E: Error>(_ table: [String: String], _ body: () throws(E) -> R) rethrows -> R {
         #if !Embedded
             try $scoped.withValue(table) {
                 try body()

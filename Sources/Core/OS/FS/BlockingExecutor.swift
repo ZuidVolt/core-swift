@@ -128,8 +128,8 @@
         }
 
         /// Runs a throwing synchronous block on the shared dedicated blocking I/O executor.
-        public static func withBlockingIO<R: Sendable>(_ body: @Sendable () throws -> R) async throws -> R {
-            try await withTaskExecutorPreference(BlockingExecutor.shared) {
+        public static func withBlockingIO<R: Sendable, E: Error>(_ body: @Sendable () throws(E) -> R) async throws(E) -> R {
+            try await withTaskExecutorPreference(BlockingExecutor.shared) { () async throws(E) -> R in
                 try body()
             }
         }

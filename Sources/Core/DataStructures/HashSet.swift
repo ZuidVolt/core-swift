@@ -362,7 +362,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
 
     /// Iterates over all active elements in the set (matches standard Set).
     @inlinable
-    public func forEach(_ body: (Element) throws -> Void) rethrows {
+    public func forEach<E: Error>(_ body: (Element) throws(E) -> Void) rethrows {
         for i in 0..<_capacity {
             if _ctrl[i] < 0x80 {
                 try body(_elements[i])

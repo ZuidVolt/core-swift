@@ -70,13 +70,13 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Borrows the underlying buffer pointer within a scoped closure.
     @inlinable
-    public func withUnsafeBufferPointer<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R {
+    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) rethrows -> R {
         try bytes.withUnsafeBufferPointer(body)
     }
 
     /// Borrows the underlying bytes as an UnsafeRawBufferPointer within a scoped closure.
     @inlinable
-    public func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+    public func withUnsafeBytes<R, E: Error>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) rethrows -> R {
         try bytes.withUnsafeBufferPointer { buf in
             try body(UnsafeRawBufferPointer(buf))
         }
@@ -559,7 +559,7 @@ extension ByteSpan: Hashable {
     extension Foundation.Data {
         /// Borrows the contiguous bytes of this Data as a zero-copy ByteSpan within a scoped closure.
         @inlinable
-        public func withByteSpan<R>(_ body: (ByteSpan) throws -> R) rethrows -> R {
+        public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) rethrows -> R {
             try withUnsafeBytes { raw in
                 let buf = raw.bindMemory(to: UInt8.self)
                 return try body(ByteSpan(Span(_unsafeElements: buf)))

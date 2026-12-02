@@ -348,7 +348,7 @@ extension Net {
 
         /// Formats this address into a stack-allocated POSIX `sockaddr` buffer.
         @inlinable
-        public func withSockAddr<R>(_ body: (UnsafeRawPointer, UInt32) throws -> R) rethrows -> R {
+        public func withSockAddr<R, E: Error>(_ body: (UnsafeRawPointer, UInt32) throws(E) -> R) rethrows -> R {
             let platform = FS.File.backend.platform
             return try withUnsafeTemporaryAllocation(of: UInt32.self, capacity: 32) { u32Buffer in
                 u32Buffer.initialize(repeating: 0)

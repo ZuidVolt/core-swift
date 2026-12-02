@@ -103,7 +103,7 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// Executes a mutating closure transactionally.
     /// If the closure returns `false` or throws, all changes made inside the closure are atomically rolled back.
     @inlinable
-    public mutating func withTransaction(_ body: (inout Self) throws -> Bool) rethrows -> Bool {
+    public mutating func withTransaction<E: Error>(_ body: (inout Self) throws(E) -> Bool) rethrows -> Bool {
         let checkpoint = _count
         if try body(&self) {
             return true
@@ -307,21 +307,21 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
 
     /// Executes a closure with a borrowed read-only Span over the active bytes.
     @inlinable
-    public func withSpan<R>(_ body: (Span<UInt8>) throws -> R) rethrows -> R {
+    public func withSpan<R, E: Error>(_ body: (Span<UInt8>) throws(E) -> R) rethrows -> R {
         let activeSpan = storage.span.extracting(0..<_count)
         return try body(activeSpan)
     }
 
     /// Executes a closure with a borrowed read-only StringSpan over the active bytes.
     @inlinable
-    public func withStringSpan<R>(_ body: (StringSpan) throws -> R) rethrows -> R {
+    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
         let activeSpan = storage.span.extracting(0..<_count)
         return try body(StringSpan(activeSpan))
     }
 
     /// Provides access to the null-terminated C string pointer without any dynamic allocation.
     @inlinable
-    public func withCString<R>(_ body: (UnsafePointer<CChar>) throws -> R) rethrows -> R {
+    public func withCString<R, E: Error>(_ body: (UnsafePointer<CChar>) throws(E) -> R) rethrows -> R {
         try storage.span.withUnsafeBufferPointer { buf in
             guard let base = buf.baseAddress else {
                 return try "".withCString(body)

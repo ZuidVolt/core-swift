@@ -42,7 +42,7 @@ public struct StringSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Borrows the underlying buffer pointer within a scoped closure.
     @inlinable
-    public func withUnsafeBufferPointer<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R {
+    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) rethrows -> R {
         try bytes.withUnsafeBufferPointer(body)
     }
 
@@ -242,7 +242,7 @@ public struct StringSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Traverses all sub-spans split by `separator`, preserving empty fields (Zig split style).
     @inlinable
-    public func forEachSplit(separator: UInt8, _ body: (Self) throws -> Void) rethrows {
+    public func forEachSplit<E: Error>(separator: UInt8, _ body: (Self) throws(E) -> Void) rethrows {
         var start = 0
         for i in 0..<count {
             if bytes[i] == separator {
@@ -255,7 +255,7 @@ public struct StringSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Traverses all non-empty tokens separated by any byte in `delimiters` (Zig tokenize style).
     @inlinable
-    public func forEachToken(delimiters: Self, _ body: (Self) throws -> Void) rethrows {
+    public func forEachToken<E: Error>(delimiters: Self, _ body: (Self) throws(E) -> Void) rethrows {
         var start: Int?
         for i in 0..<count {
             let isDelim = delimiters.contains(bytes[i])

@@ -475,7 +475,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
 
     /// Calls the given closure on each element in sequence.
     @inlinable
-    public func forEach(_ body: (Element) throws -> Void) rethrows {
+    public func forEach<E: Error>(_ body: (Element) throws(E) -> Void) rethrows {
         for i in 0..<_count {
             try body(buffer[i])
         }
@@ -483,7 +483,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
 
     /// Returns a boolean indicating whether the list contains an element that satisfies the given predicate.
     @inlinable
-    public func contains(where predicate: (Element) throws -> Bool) rethrows -> Bool {
+    public func contains<E: Error>(where predicate: (Element) throws(E) -> Bool) rethrows -> Bool {
         for i in 0..<_count {
             if try predicate(buffer[i]) {
                 return true
@@ -494,7 +494,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
 
     /// Returns the first index where the given predicate returns `true`.
     @inlinable
-    public func firstIndex(where predicate: (Element) throws -> Bool) rethrows -> Int? {
+    public func firstIndex<E: Error>(where predicate: (Element) throws(E) -> Bool) rethrows -> Int? {
         for i in 0..<_count {
             if try predicate(buffer[i]) {
                 return i
@@ -517,7 +517,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
 
     /// Executes a closure with a borrowed read-only `Span` over active elements.
     @inlinable
-    public func withSpan<R>(_ body: (Span<Element>) throws -> R) rethrows -> R {
+    public func withSpan<R, E: Error>(_ body: (Span<Element>) throws(E) -> R) rethrows -> R {
         if _count == 0 {
             return try body(Span())
         }
@@ -528,8 +528,8 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
 
     /// Executes a closure with an exclusive mutable `MutableSpan` over active elements.
     @inlinable
-    public mutating func withMutableSpan<R>(
-        _ body: (inout MutableSpan<Element>) throws -> R
+    public mutating func withMutableSpan<R, E: Error>(
+        _ body: (inout MutableSpan<Element>) throws(E) -> R
     ) rethrows -> R {
         if _count == 0 {
             var empty = MutableSpan(_unsafeElements: buffer)

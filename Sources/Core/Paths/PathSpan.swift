@@ -89,7 +89,7 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
     /// Traverses `root` (once, if absolute) then each non-empty `/`-separated
     /// segment. Runs collapse; `.`/`..` surface as cases (no resolution).
     @inlinable
-    public func forEachComponent(_ body: (PathComponent) throws -> Void) rethrows {
+    public func forEachComponent<E: Error>(_ body: (PathComponent) throws(E) -> Void) rethrows {
         var start = isAbsolute ? 1 : 0
         if isAbsolute {
             try body(.root)
@@ -565,7 +565,7 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
     /// Stages the path bytes and an implicit null terminator onto the stack
     /// via `withUnsafeTemporaryAllocation`, guaranteeing zero heap allocation.
     @inlinable
-    public func withCString<R>(_ body: (UnsafePointer<CChar>) throws -> R) rethrows -> R {
+    public func withCString<R, E: Error>(_ body: (UnsafePointer<CChar>) throws(E) -> R) rethrows -> R {
         try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: count + 1) { buffer in
             for i in 0..<count {
                 buffer[i] = span[i]

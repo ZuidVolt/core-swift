@@ -255,7 +255,7 @@ public enum Clock {
     /// Temporarily installs `newBackend` for `body`, restoring the previous
     /// backend on exit. The virtual-time primitive for deterministic tests.
     @inlinable
-    public static func withBackend<R>(_ newBackend: ClockBackend, _ body: () throws -> R) rethrows -> R {
+    public static func withBackend<R, E: Error>(_ newBackend: ClockBackend, _ body: () throws(E) -> R) rethrows -> R {
         #if !Embedded
             return try $localBackend.withValue(newBackend) {
                 try body()
@@ -297,7 +297,7 @@ public enum Clock {
 
     /// Measures the elapsed time to execute `work` (stdlib `measure` parity).
     @inlinable
-    public static func measure(_ work: () throws -> Void) rethrows -> Duration {
+    public static func measure<E: Error>(_ work: () throws(E) -> Void) rethrows -> Duration {
         let start = Instant.now()
         try work()
         return start.elapsed()

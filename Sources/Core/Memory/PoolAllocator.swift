@@ -220,7 +220,7 @@ public struct PoolAllocator: ~Copyable {
 
     /// Executes a closure with a unified procedural Allocator handle pointing to this PoolAllocator.
     @inlinable
-    public mutating func withAllocator<R>(_ body: (Allocator) throws -> R) rethrows -> R {
+    public mutating func withAllocator<R, E: Error>(_ body: (Allocator) throws(E) -> R) rethrows -> R {
         try withUnsafeMutablePointer(to: &self) { ptr in
             let alloc = Allocator(
                 proc: poolAllocatorProc,

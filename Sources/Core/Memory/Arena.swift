@@ -137,7 +137,7 @@ public struct Arena: ~Copyable {
 
     /// Executes a scoped closure with automatic checkpoint rewind on exit (Odin's `Arena_Temp`).
     @inlinable
-    public mutating func withTemporaryScope<R>(_ body: (inout Self) throws -> R) rethrows -> R {
+    public mutating func withTemporaryScope<R, E: Error>(_ body: (inout Self) throws(E) -> R) rethrows -> R {
         let savedOffset = self.offset
         defer { self.rewind(to: savedOffset) }
         return try body(&self)

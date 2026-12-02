@@ -104,7 +104,7 @@ extension FS {
         /// that escapes the scope will `deinit`-close against whatever backend is ambient at
         /// that point — silently the wrong one when mixing backends (e.g. VirtualIO under test).
         @inlinable
-        public static func withBackend<R>(_ newBackend: IO.Backend, _ body: () throws -> R) rethrows -> R {
+        public static func withBackend<R, E: Error>(_ newBackend: IO.Backend, _ body: () throws(E) -> R) rethrows -> R {
             #if !Embedded
                 return try $localBackend.withValue(newBackend) {
                     try body()
@@ -122,7 +122,7 @@ extension FS {
             /// the previous backend on exit. Also installs a matching `IO.Reactor.Driver` bound to the backend
             /// for async socket/reactor operations.
             @inlinable
-            public static func withBackend<R>(_ newBackend: IO.Backend, _ body: () async throws -> R) async rethrows
+            public static func withBackend<R, E: Error>(_ newBackend: IO.Backend, _ body: () async throws(E) -> R) async rethrows
                 -> R {
                 let driver = try? IO.Reactor.Driver(backend: newBackend)
                 return try await $localBackend.withValue(newBackend) {

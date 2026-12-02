@@ -138,8 +138,8 @@ public struct InlineList<let Capacity: Int, Element: BitwiseCopyable>: Copyable 
     /// }
     /// ```
     @inlinable
-    public borrowing func withSpan<R>(
-        _ body: (Span<Element>) throws -> R
+    public borrowing func withSpan<R, E: Error>(
+        _ body: (Span<Element>) throws(E) -> R
     ) rethrows -> R {
         let active = _storage.span.extracting(0..<_count)
         return try body(active)
@@ -157,8 +157,8 @@ public struct InlineList<let Capacity: Int, Element: BitwiseCopyable>: Copyable 
     /// }
     /// ```
     @inlinable
-    public mutating func withMutableSpan<R>(
-        _ body: (inout MutableSpan<Element>) throws -> R
+    public mutating func withMutableSpan<R, E: Error>(
+        _ body: (inout MutableSpan<Element>) throws(E) -> R
     ) rethrows -> R {
         let count = _count
         return try withUnsafeMutableBytes(of: &_storage) { raw in

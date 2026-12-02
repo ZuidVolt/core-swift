@@ -33,7 +33,7 @@
         }
 
         /// Async measure: elapsed time to execute `work` (stdlib parity).
-        public static func measure(_ work: () async throws -> Void) async rethrows -> Duration {
+        public static func measure<E: Error>(_ work: () async throws(E) -> Void) async rethrows -> Duration {
             let start = Instant.now()
             try await work()
             return start.elapsed()

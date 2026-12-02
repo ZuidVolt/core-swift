@@ -152,7 +152,7 @@ extension String {
     /// unless the body makes one. Measured ~7x over materializing 58k lines
     /// when the caller only inspects (see Benchmarks). The spans borrow the
     /// string for the call; they must not escape `body`.
-    public func forEachLine(_ body: (StringSpan, Int) throws -> Void) rethrows {
+    public func forEachLine<E: Error>(_ body: (StringSpan, Int) throws(E) -> Void) rethrows {
         try withStringSpan { h in
             var start = 0
             var i = 0

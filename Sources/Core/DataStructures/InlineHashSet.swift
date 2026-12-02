@@ -260,7 +260,7 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
 
     /// Iterates over all active elements in the set (matches standard Set).
     @inlinable
-    public func forEach(_ body: (Element) throws -> Void) rethrows {
+    public func forEach<E: Error>(_ body: (Element) throws(E) -> Void) rethrows {
         for i in 0..<Capacity {
             if _ctrl[i] < 0x80 {
                 if let el = _elements[i] {
