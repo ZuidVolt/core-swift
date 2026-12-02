@@ -55,7 +55,7 @@ extension Optional {
     /// the box is compiler-managed, so treat the resulting `Result` as a
     /// boundary-tier value, not firmware-loop state.
     @inlinable
-    public func toResult(error: @autoclosure () -> any Error) -> Result<Wrapped, any Error> {
+    public func toResult<E: Error>(error: @autoclosure () -> E) -> Result<Wrapped, E> {
         if let self {
             return .success(self)
         }

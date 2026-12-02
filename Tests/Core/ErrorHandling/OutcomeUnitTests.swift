@@ -233,7 +233,7 @@ struct ResultOptionalPipelineTests {
         let asResult = absent.toResult(error: ParseFault.missingSemicolon)
         switch asResult {
         case .success: Issue.record("Expected failure")
-        case .failure(let fault): #expect(fault is ParseFault)
+        case .failure(let fault): #expect(fault == .missingSemicolon)
         }
 
         #expect(present.filter { $0 > 10 } == 11)

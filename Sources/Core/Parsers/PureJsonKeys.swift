@@ -162,16 +162,14 @@ extension PureJson {
     private static func asciiIsUpperByte(_ b: UInt8) -> Bool { b >= 0x41 && b <= 0x5A }
     private static func asciiIsLowerByte(_ b: UInt8) -> Bool { b >= 0x61 && b <= 0x7A }
 
-    private static func asciiLowerWordBytes(_ bytes: [UInt8], _ r: Range<Int>) -> [UInt8] {
-        r.map { i in
+    private static func asciiLowerWordBytes(_ bytes: [UInt8], _ r: Range<Int>, into out: inout [UInt8]) {
+        for i in r {
             let b = bytes[i]
-            return b >= 0x41 && b <= 0x5A ? b + 32 : b
+            out.append(b >= 0x41 && b <= 0x5A ? b + 32 : b)
         }
     }
 
-    private static func asciiCapitalizeWordBytes(_ bytes: [UInt8], _ r: Range<Int>) -> [UInt8] {
-        var out: [UInt8] = []
-        out.reserveCapacity(r.count)
+    private static func asciiCapitalizeWordBytes(_ bytes: [UInt8], _ r: Range<Int>, into out: inout [UInt8]) {
         for (k, i) in r.enumerated() {
             let b = bytes[i]
             if k == 0 {
@@ -180,7 +178,6 @@ extension PureJson {
                 out.append(b >= 0x41 && b <= 0x5A ? b + 32 : b)
             }
         }
-        return out
     }
 
     static func convertToSnakeCaseASCII(_ key: String) -> String {
@@ -211,7 +208,7 @@ extension PureJson {
         var out: [UInt8] = []
         for (n, r) in words.enumerated() {
             if n > 0 { out.append(0x5F) }
-            out.append(contentsOf: asciiLowerWordBytes(b, r))
+            asciiLowerWordBytes(b, r, into: &out)
         }
         return String(decoding: out, as: UTF8.self)
     }
@@ -242,8 +239,8 @@ extension PureJson {
         if words.count == 1 {
             out.append(contentsOf: b[words[0]])
         } else {
-            out.append(contentsOf: asciiLowerWordBytes(b, words[0]))
-            for w in words[1...] { out.append(contentsOf: asciiCapitalizeWordBytes(b, w)) }
+            asciiLowerWordBytes(b, words[0], into: &out)
+            for w in words[1...] { asciiCapitalizeWordBytes(b, w, into: &out) }
         }
         out.append(contentsOf: b[(last + 1)...])
         return String(decoding: out, as: UTF8.self)
