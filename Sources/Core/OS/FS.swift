@@ -164,6 +164,7 @@ public enum FS {
     /// Backend-routed host `readdir` and virtual prefix scan agree on shape
     /// (names only — types come from per-entry `stat`, which keeps
     /// DT_UNKNOWN filesystems correct by construction).
+    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
     public static func listDirectory(at path: PathSpan) throws(IO.Error) -> [String] {
         let box = _ListDirBox()
         let rc: Int32 = withExtendedLifetime(box) {
@@ -271,6 +272,7 @@ public enum FS {
 
         /// Reads the entire contents of a file at `path` into a byte array.
         @inlinable
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
         public static func read(from path: String) throws(IO.Error) -> [UInt8] {
             try File.read(from: path)
         }
@@ -402,6 +404,7 @@ public enum FS {
 
         /// Child names of the directory at `path`, unsorted, without `.`/`..`
         /// (see the `PathSpan` spelling for shape and backend behavior).
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
         public static func listDirectory(at path: String) throws(IO.Error) -> [String] {
             let box = _ListDirBox()
             var rc: Int32 = -1

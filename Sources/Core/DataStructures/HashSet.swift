@@ -349,6 +349,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
 
     /// An array containing all active elements in this set.
     @inlinable
+    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
     public var elements: [Element] {
         var result: [Element] = []
         result.reserveCapacity(_count)

@@ -32,6 +32,7 @@
         /// A type that serves as the input source for an asynchronous subprocess.
         public protocol InputProtocol: Sendable, ~Copyable {
             /// Writes this input source's bytes to the subprocess's standard input.
+            @diagnose(UntypedThrows, as: ignored, reason: "Protocol requirement; conformers throw unrelated errors")
             func write(with writer: StandardInputWriter) async throws
         }
 
@@ -76,6 +77,7 @@
                 self.bytes = bytes
             }
 
+            @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
             public func write(with writer: StandardInputWriter) async throws {
                 _ = try await writer.write(bytes)
                 try writer.finish()
@@ -94,6 +96,7 @@
         >: InputProtocol {
             private let string: InputString
 
+            @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
             public func write(with writer: StandardInputWriter) async throws {
                 guard let array = string.byteArray(using: Encoding.self) else {
                     return
@@ -109,6 +112,7 @@
 
         extension StringProtocol {
             /// Transcodes this string to bytes, or nil when unrepresentable.
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Tiny encoding conversion; allocation inherent to bridging")
             func byteArray<Encoding: Unicode.Encoding>(using encoding: Encoding.Type) -> [UInt8]? {
                 if Encoding.self == Unicode.ASCII.self {
                     guard utf8.allSatisfy({ $0 < 0x80 }) else { return nil }

@@ -64,6 +64,7 @@ internal func envLookup(_ name: String, in table: [[UInt8]]) -> String? {
 /// Every `KEY=value` pair in process order (first match is `getenvValue`'s
 /// answer). Entries without `=` are skipped. Invalid UTF-8 repairs to
 /// U+FFFD (see `getenvValue`).
+@diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot of process-global state; owned copy is the point")
 public func environmentTable() -> [(key: String, value: String)] {
     #if !Embedded
         if let scoped = ProcessEnvironment.scoped {
@@ -110,6 +111,7 @@ public enum ProcessEnvironment: Sendable {
 /// Copies the host environment table under the environ lock. Parsing happens
 /// on the copy, after unlock (same shape as swift-subprocess's
 /// `withCopiedEnv`: minimal work under the lock, zero borrowed state out).
+@diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot of process-global state; owned copy is the point")
 private func snapshotEnviron() -> [[UInt8]] {
     core_lock_environ()
     defer { core_unlock_environ() }

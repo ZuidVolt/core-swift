@@ -294,6 +294,7 @@ extension FS {
             /// Opens a file, executes `body`, and guarantees that the descriptor is closed
             /// upon scope exit regardless of whether errors were thrown.
             @inlinable
+            @diagnose(UntypedThrows, as: ignored, reason: "Opens the file itself and can fail; not body-errors-only")
             public static func withOpen<R>(
                 path: String,
                 flags: Flags = .readOnly,
@@ -308,6 +309,7 @@ extension FS {
         /// Opens a file, executes `body`, and guarantees that the descriptor is closed
         /// upon scope exit regardless of whether errors were thrown.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Opens the file itself and can fail; not body-errors-only")
         public static func withOpen<R>(
             path: PathSpan,
             flags: Flags = .readOnly,
@@ -321,6 +323,7 @@ extension FS {
         /// Opens a file using a zero-copy `StringSpan` path, executes `body`, and guarantees that the descriptor is closed
         /// upon scope exit regardless of whether errors were thrown.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Opens the file itself and can fail; not body-errors-only")
         public static func withOpen<R>(
             path: StringSpan,
             flags: Flags = .readOnly,
@@ -442,6 +445,7 @@ extension FS {
         #if !Embedded
             /// Reads all bytes from the file at `path` into a Swift standard `[UInt8]` array.
             @inlinable
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public static func read(from path: String) throws(IO.Error) -> [UInt8] {
                 let fd = try open(path: path, flags: .readOnly)
                 return try fd.readAll()
@@ -750,6 +754,7 @@ extension FS {
 
         /// Reads the entire remaining file contents into an explicit linear `Arena`, borrowing as a validated UTF-8 `StringSpan`.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
         public func readStringSpan<R>(into arena: inout Arena, _ body: (StringSpan) throws -> R) throws -> R {
             try asBorrowed().readStringSpan(into: &arena, body)
         }
@@ -813,6 +818,7 @@ extension FS {
 
             /// Reads all remaining bytes directly into a Swift standard `[UInt8]` array.
             @inlinable
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public func readAll() throws(IO.Error) -> [UInt8] {
                 try asBorrowed().readAll()
             }
@@ -915,6 +921,7 @@ extension FS {
         /// Reads the entire remaining file contents into an explicit linear `Arena`,
         /// borrowing the resulting bytes as a zero-copy `ByteSpan` inside `body`.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
         public func readAll<R>(into arena: inout Arena, _ body: (ByteSpan) throws -> R) throws -> R {
             try asBorrowed().readAll(into: &arena, body)
         }
@@ -1000,6 +1007,7 @@ extension FS {
 
         /// Executes `body` while holding an advisory file lock, automatically unlocking on exit.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Lock acquisition itself can fail; cannot unify lock errors with body errors")
         public func withLock<R>(operation: Lock.Operation, _ body: () throws -> R) throws -> R {
             try asBorrowed().withLock(operation: operation, body)
         }

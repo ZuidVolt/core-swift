@@ -15,7 +15,9 @@
                 /// At most one waiter per fd per direction (enforced with
                 /// `.busy` at registration): a second slot would silently
                 /// orphan the first continuation.
+                @diagnose(ExistentialType, as: ignored, reason: "Heterogeneous waiters must type-erase; stdlib continuations are any Error")
                 var readWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
+                @diagnose(ExistentialType, as: ignored, reason: "Heterogeneous waiters must type-erase; stdlib continuations are any Error")
                 var writeWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
             }
 
@@ -146,6 +148,7 @@
                 }
             }
 
+            @diagnose(ExistentialType, as: ignored, reason: "Structured-concurrency handles fixed by stdlib API shape")
             func runLoop() {
                 let unownedExecutor = asUnownedTaskExecutor()
                 let backend = self.backend
@@ -245,6 +248,7 @@
             /// cancellation handle able to find it. Rejected loudly with
             /// `.busy` instead. Pair a read waiter with a write waiter freely;
             /// directions are tracked independently.
+            @diagnose(ExistentialType, as: ignored, reason: "Structured-concurrency handles fixed by stdlib API shape")
             func waitForRead(fd: Int32) async throws(IO.Error) {
                 do {
                     try await withTaskCancellationHandler {
@@ -320,6 +324,7 @@
             /// cancellation handle able to find it. Rejected loudly with
             /// `.busy` instead. Pair a write waiter with a read waiter freely;
             /// directions are tracked independently.
+            @diagnose(ExistentialType, as: ignored, reason: "Structured-concurrency handles fixed by stdlib API shape")
             func waitForWrite(fd: Int32) async throws(IO.Error) {
                 do {
                     try await withTaskCancellationHandler {
@@ -500,6 +505,7 @@
             /// cancellation — maps to `.interrupted`, matching the reactor's
             /// cancel convention, so the typed-throws vocabulary stays total.
             /// Resolves the task-local driver exactly like the unbounded path.
+            @diagnose(ExistentialType, as: ignored, reason: "Structured-concurrency handles fixed by stdlib API shape")
             public static func waitForRead(fd: Int32, deadline: Instant) async throws(IO.Error) {
                 if Instant.now() >= deadline {
                     throw .timedOut

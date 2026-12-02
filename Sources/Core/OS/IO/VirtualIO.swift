@@ -232,6 +232,7 @@
         public var terminalFds: Set<Int32> = [0, 1, 2]
         public var descriptors: [Int32: VirtualDescriptor] = [:]
 
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Test-double state snapshot; not a hot path")
         public var sockets: [Int32: VirtualSocket] {
             stateLock.withLock { _ in
                 var res: [Int32: VirtualSocket] = [:]
@@ -242,6 +243,7 @@
             }
         }
 
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Test-double state snapshot; not a hot path")
         public var reactors: [Int32: VirtualReactor] {
             stateLock.withLock { _ in
                 var res: [Int32: VirtualReactor] = [:]
@@ -3204,6 +3206,7 @@
             }
 
             /// Reads received bytes from the TX queue (data transmitted by firmware).
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Test-double state snapshot; not a hot path")
             public func drainTx() -> [UInt8] {
                 lock.withLock { state in
                     let bytes = state.txQueue
@@ -3218,6 +3221,7 @@
             }
 
             /// Inspects transmitted bytes without removing them from the TX queue.
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Test-double state snapshot; not a hot path")
             public func peekTx() -> [UInt8] {
                 lock.withLock { $0.txQueue }
             }

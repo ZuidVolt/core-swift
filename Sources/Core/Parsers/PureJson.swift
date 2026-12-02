@@ -82,6 +82,7 @@ public struct JsonFault: Sendable, Equatable, CustomStringConvertible {
 /// targets (result builders are pure compile-time desugar with no runtime
 /// support requirements — verified on armv8m.main-none-eabi).
 @resultBuilder
+@diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Result-builder protocol requires array returns")
 public struct JsonObjectBuilder {
     public static func buildExpression(_ expr: JsonField) -> [JsonField] { [expr] }
     public static func buildExpression(_ expr: [JsonField]) -> [JsonField] { expr }
@@ -95,6 +96,7 @@ public struct JsonObjectBuilder {
 
 /// Declarative array construction: branches and loops of values.
 @resultBuilder
+@diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Result-builder protocol requires array returns")
 public struct JsonArrayBuilder {
     public static func buildExpression(_ expr: JsonValue) -> [JsonValue] { [expr] }
     public static func buildExpression(_ expr: [JsonValue]) -> [JsonValue] { expr }

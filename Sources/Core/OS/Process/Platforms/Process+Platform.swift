@@ -742,6 +742,7 @@
         ///
         /// `argv`/`envp` point into caller-owned allocator memory that must outlive
         /// this call (callers hold a `PackedBlock` across it).
+        @diagnose(UntypedThrows, as: ignored, reason: "Stored C-callback configurator; heterogeneous by FFI contract")
         private static func finishSpawn(
             resolvedPath: String,
             argv: UnsafePointer<UnsafePointer<CChar>?>,

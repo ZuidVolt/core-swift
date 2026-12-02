@@ -170,6 +170,7 @@
         }
 
         /// System default search directories used when `PATH` is unset.
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold configuration snapshot; owned copy is the point")
         public static var defaultSearchPaths: [String] {
             ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/opt/homebrew/bin"]
         }
@@ -178,6 +179,7 @@
         /// dropping duplicates and empty entries, and skipping non-absolute
         /// (relative) entries — which can never be valid search roots.
         /// A nil or empty value falls back to `defaultSearchPaths`.
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold configuration snapshot; owned copy is the point")
         public static func possibleExecutablePaths(in pathValue: String?) -> [String] {
             guard let pathValue, !pathValue.isEmpty else {
                 return defaultSearchPaths
@@ -393,6 +395,7 @@
             setExecutablePathOverride(span.asSpan())
         }
 
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold configuration snapshot; owned copy is the point")
         public var storage: [String] {
             elements.map {
                 switch $0 {
@@ -591,6 +594,7 @@
         }
 
         /// Returns an updated environment with the given overrides applied.
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Small local key-prefix table; clarity over micro-optimizing a cold merge path")
         public func updating(_ newValue: [Key: String?]) -> Self {
             switch config {
             case .inherit(var overrides):
@@ -731,6 +735,7 @@
         public var createSession: Bool = false
         public var teardownSequence: [TeardownStep] = []
         #if canImport(Darwin)
+            @diagnose(UntypedThrows, as: ignored, reason: "Stored heterogeneous spawn hook; cannot genericize the owning config")
             public var preSpawnProcessConfigurator:
                 (
                     @Sendable (

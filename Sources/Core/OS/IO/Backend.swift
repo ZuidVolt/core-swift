@@ -206,6 +206,7 @@ extension IO {
         /// the `context` pointer valid for as long as any copy of this backend
         /// — including copies held by reactor worker threads — is alive.
         /// `nil` for ownerless (host/unconfigured) backends: no ARC traffic.
+        @diagnose(ExistentialType, as: ignored, reason: "Type-erased owner handle; must retain VirtualIO or MockBackend uniformly")
         public var owner: AnyObject?
 
         #if !Embedded

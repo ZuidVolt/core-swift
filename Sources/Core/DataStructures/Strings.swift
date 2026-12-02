@@ -140,6 +140,7 @@ extension String {
     /// decoded per piece (each piece is char-boundary aligned by
     /// construction). Collects via `forEachLine`, so there is exactly one
     /// tested walk.
+    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Scripting convenience; forEachLine scoped walker is the hot-path twin")
     public func splitLines() -> [(line: String, byteOffset: Int)] {
         // Labeled element type throughout: converting between labeled and
         // unlabeled tuples is a cast Embedded Swift cannot do.

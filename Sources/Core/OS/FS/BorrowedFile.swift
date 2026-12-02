@@ -188,6 +188,7 @@ extension FS {
 
         /// Executes `body` while holding an advisory file lock, automatically unlocking on scope exit.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Lock acquisition itself can fail; cannot unify lock errors with body errors")
         public func withLock<R>(operation: LockOperation, _ body: () throws -> R) throws -> R {
             var fileLock = try lock(operation: operation)
             defer { _ = try? fileLock.unlock() }
@@ -565,6 +566,7 @@ extension FS {
         ///
         /// - Throws: `IO.Error.invalidArgument` if the bytes are not valid UTF-8.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
         public func readStringSpan<R>(into arena: inout Arena, _ body: (StringSpan) throws -> R) throws -> R {
             let buf = try readAll(into: &arena)
             let byteSpan = ByteSpan(Span(_unsafeElements: buf))
@@ -665,6 +667,7 @@ extension FS {
 
         /// Reads all remaining bytes into an explicit linear `Arena`, borrowing as a zero-copy `ByteSpan`.
         @inlinable
+        @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
         public func readAll<R>(into arena: inout Arena, _ body: (ByteSpan) throws -> R) throws -> R {
             let buf = try readAll(into: &arena)
             return try body(ByteSpan(Span(_unsafeElements: buf)))
@@ -1027,6 +1030,7 @@ extension FS {
 
             /// Reads all remaining bytes directly into a Swift standard `[UInt8]` array.
             @inlinable
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public func readAll() throws(IO.Error) -> [UInt8] {
                 var result = [UInt8]()
                 if let meta = try? metadata(), meta.isFile, meta.size > 0 {

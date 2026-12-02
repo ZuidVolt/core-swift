@@ -90,6 +90,7 @@ extension Result {
     /// type the compiler uses to keep typed throws allocation-free. Prefer
     /// `mapError` into a concrete domain error one level up instead.
     @inlinable
+    @diagnose(ExistentialType, as: ignored, reason: "Erasure is the API contract; callers opt into type-erased errors")
     public func eraseToAnyError<NewSuccess, NewFailure: Error>(
         _ transform: (Success) -> Result<NewSuccess, NewFailure>
     ) -> Result<NewSuccess, any Error> {

@@ -596,6 +596,7 @@ extension List where Element: Equatable {
     extension List {
         /// Converts the `List` into a standard Swift `Array`.
         @inlinable
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
         public func toArray() -> [Element] {
             var result = [Element]()
             result.reserveCapacity(_count)

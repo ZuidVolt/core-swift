@@ -173,6 +173,7 @@
         /// sync `wait()` (or `waitAsync()`) fully functional. A kqueue
         /// `EVFILT_PROC` / pidfd fast path may replace the poll loop behind
         /// this signature later.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public mutating func waitAsync(pollInterval: Duration = .milliseconds(10)) async throws
             -> TerminationStatus
         {
@@ -264,6 +265,10 @@
             ///
             /// Never reaps: reaping stays with `wait()`, so cancellation
             /// propagates `CancellationError` with the handle fully intact.
+            ///
+            /// Untyped for the same reason as `Clock.sleep`: the only
+            /// throwing call is the untyped stdlib `Task.sleep` underneath.
+            @diagnose(UntypedThrows, as: ignored, reason: "Transitively untyped via stdlib Task.sleep; narrowing needs as! (a trap)")
             func waitForExit(pid: Int32, pollInterval: Duration) async throws {
                 while !processPeekExited(pid) {
                     try await Clock.sleep(for: pollInterval)

@@ -332,6 +332,7 @@
         /// drain: sequential stdout-first draining deadlocks on stderr-flooding
         /// children. Either side stops at its cap or EOF; a pass with no
         /// progress sleeps 10ms.
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Collected output must be owned; bridge to owned arrays")
         static func drainChildSync(
             _ child: inout ChildProcess,
             backend: IO.Backend,

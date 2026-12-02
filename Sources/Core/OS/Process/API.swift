@@ -8,6 +8,7 @@ import CoreCxx
         /// Runs a subprocess asynchronously and collects its output.
         ///
         /// Direct analog to `swift-subprocess`'s `Subprocess.run(...)`.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<
             Input: InputProtocol,
             Output: OutputProtocol,
@@ -28,6 +29,7 @@ import CoreCxx
         }
 
         /// Runs an executable asynchronously with the given arguments and collects its output.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<
             Input: InputProtocol,
             Output: OutputProtocol,
@@ -61,6 +63,7 @@ import CoreCxx
         ///
         /// The span is borrowed for the call and written before the run
         /// completes; like upstream, this routes through `CustomWriteInput`.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<Output: OutputProtocol, Error: ErrorOutputProtocol>(
             _ executable: Executable,
             arguments: Arguments = [],
@@ -96,6 +99,7 @@ import CoreCxx
         ///
         /// The span is borrowed for the call and written before the run
         /// completes; like upstream, this routes through `CustomWriteInput`.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<Output: OutputProtocol, Error: ErrorOutputProtocol>(
             _ configuration: Configuration,
             input: borrowing ByteSpan,
@@ -127,6 +131,7 @@ import CoreCxx
         /// working directories compose through a sync-built `Configuration`
         /// (see `Configuration.init(workingDirectory:)`), whose owned values
         /// cross `await` freely.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<
             Input: InputProtocol,
             Output: OutputProtocol,
@@ -160,6 +165,7 @@ import CoreCxx
         }
 
         /// Runs an executable asynchronously with a body closure interacting with the execution.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<
             Result: ~Copyable,
             Input: InputProtocol,
@@ -199,6 +205,7 @@ import CoreCxx
         }
 
         /// Runs an executable asynchronously with a body closure (defaulting input to .none).
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<
             Result: ~Copyable,
             Output: OutputProtocol,
@@ -233,6 +240,7 @@ import CoreCxx
         }
 
         /// Runs an executable asynchronously with a body closure interacting with the execution.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<
             Result: ~Copyable,
             Input: InputProtocol,
@@ -269,6 +277,7 @@ import CoreCxx
         }
 
         /// Runs an executable asynchronously with a body closure (defaulting input to .none).
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public static func run<
             Result: ~Copyable,
             Output: OutputProtocol,
@@ -315,6 +324,8 @@ import CoreCxx
         ///   capture. The stdout/stderr collectors run concurrently: this allocator
         ///   must be thread-safe (e.g. `.system`) when both streams are captured.
         ///   Arena-backed allocators are safe for `runSync` and single-stream capture.
+        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
+        @diagnose(ExistentialType, as: ignored, reason: "Task-group handles fixed by structured-concurrency API shape")
         public static func run<
             Result: ~Copyable,
             Input: InputProtocol,
@@ -554,6 +565,8 @@ import CoreCxx
         }
     }
 
+    @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
+    @diagnose(ExistentialType, as: ignored, reason: "Task-group handles fixed by structured-concurrency API shape")
     internal func withAsyncTaskCleanupHandler(
         _ body: () async throws -> Void,
         onCleanup handler: @Sendable @escaping () async -> Void

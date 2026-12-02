@@ -217,6 +217,7 @@
         }
 
         /// Drains values sent out by the local core into the simulated SIO transmit queue.
+        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Test-double drain; owned snapshot is the API")
         public func drainSIOOutput() -> [UInt32] {
             let out = sioTxQueue
             sioTxQueue.removeAll(keepingCapacity: true)

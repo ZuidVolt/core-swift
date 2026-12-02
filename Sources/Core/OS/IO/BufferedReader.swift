@@ -364,6 +364,7 @@ extension IO {
 
             /// Reads all remaining bytes until EOF into a newly allocated Swift array.
             @inlinable
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public mutating func readAll() throws(IO.Error) -> [UInt8] {
                 var list = List<UInt8>()
                 _ = try readAll(into: &list)
