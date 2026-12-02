@@ -69,6 +69,19 @@ check-cxx-embedded:
     fi
     "$BIN"
 
+# Downstream dependents CI gate: inventory + parallel rebuild of every
+# project that depends on core-swift (see Scripts/Downstream.swift).
+downstream *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SCRIPT="Scripts/Downstream.swift"
+    BIN="Scripts/Downstream"
+    if [ ! -f "$BIN" ] || [ "$SCRIPT" -nt "$BIN" ]; then
+        echo "⚙ Compiling Downstream..."
+        swiftc -Ounchecked -parse-as-library "$SCRIPT" -o "$BIN"
+    fi
+    "$BIN" {{ args }}
+
 test *args:
     {{ SWIFTTESTS }} {{ args }}
 

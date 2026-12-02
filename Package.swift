@@ -45,7 +45,12 @@ let baseSwiftSettings: [SwiftSetting] = [
 // Strict embedded restrictions for the core library only
 let coreSettings: [SwiftSetting] =
     baseSwiftSettings + capabilitySwiftSettings + [
-        .treatWarning("EmbeddedRestrictions", as: .error)
+        .treatWarning("EmbeddedRestrictions", as: .error),
+        // PerformanceHints as errors: runtime-costly constructs (untyped
+        // throws, existential boxes, implicit array copies) fail the build.
+        // Deliberate exceptions carry scoped @diagnose(..., as: ignored)
+        // with a documented reason at the annotated site.
+        .treatWarning("PerformanceHints", as: .error),
     ]
 
 // Host settings for test targets: No embedded restrictions
