@@ -969,8 +969,7 @@ struct VirtualSocketPropertyTests {
                         _ = Glibc.signal(SIGPIPE, SIG_DFL)
                         var byte: UInt8 = 0xAB
                         _ = Glibc.write(fd, &byte, 1)
-                        Glibc._exit(99)
-                        preconditionFailure("child survived _exit")
+                        Glibc._exit(99)  // Never on Glibc: no fallthrough possible.
                     }
                     let status = waitForPid(pid)
                     #expect(
@@ -992,8 +991,7 @@ struct VirtualSocketPropertyTests {
                         _ = Glibc.signal(SIGPIPE, SIG_DFL)
                         var byte: UInt8 = 0xAB
                         _ = Glibc.send(fd, &byte, 1, 0x4000)  // MSG_NOSIGNAL
-                        Glibc._exit(42)
-                        preconditionFailure("child survived _exit")
+                        Glibc._exit(42)  // Never on Glibc: no fallthrough possible.
                     }
                     let status = waitForPid(pid)
                     #expect((status & 0x7F) == 0, "child should exit, status: \(status)")
