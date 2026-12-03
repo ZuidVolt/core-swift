@@ -809,8 +809,7 @@ struct VirtualSocketPropertyTests {
         }
 
         @Test("Unix factory fails closed past the platform sun_path limit")
-        func testUnixFactoryFailsClosedPastPlatformLimit() throws {
-            // 103 usable bytes on Darwin, 107 on Linux (plus NUL). One past
+        func testUnixFactoryFailsClosedPastPlatformLimit() throws {            // 103 usable bytes on Darwin, 107 on Linux (plus NUL). One past
             // the limit must be nil; the limit itself must construct. The
             // factory reads the ambient backend, so each platform is checked
             // under its mocked backend.
@@ -820,6 +819,31 @@ struct VirtualSocketPropertyTests {
                 FS.File.withBackend(mockBackend) {
                     #expect(Net.Address.unix(String(repeating: "a", count: limit)) != nil)
                     #expect(Net.Address.unix(String(repeating: "a", count: limit + 1)) == nil)
+                }
+            }
+        }
+
+        @Test("Socket read and write retry EINTR instead of surfacing .interrupted")
+        func testSocketEINTRRetries() throws {
+            // A signal delivered mid-syscall is not an IO failure: both
+            // directions retry. Without the retry this throws .interrupted
+            // (verified by removing the loop); with it the IO lands.
+            for platform in [VirtualIO.SimulatedPlatform.darwin, .linux] {
+                let vIO = VirtualIO(platform: platform)
+                try FS.File.withBackend(vIO.makeBackend()) {
+                    let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: true)
+                    let msg: [UInt8] = Array("hello".utf8)
+                    vIO.faultRepeatedWrite = (errno: 4, remaining: 2)
+                    let written = try msg.withByteSpan { span in
+                        try pair.second.tryWrite(from: span)
+                    }
+                    #expect(written == IO.AsyncResult.ready(5))
+                    vIO.faultRepeatedRead = (errno: 4, remaining: 2)
+                    var buf = [UInt8](repeating: 0, count: 16)
+                    let got = try buf.withMutableByteSpan { span in
+                        try pair.first.tryRead(into: &span)
+                    }
+                    #expect(got == IO.AsyncResult.ready(5))
                 }
             }
         }

@@ -22,48 +22,59 @@ extension Net {
             self.rawFd = immortalRaw
         }
 
-        /// Non-blocking read into a `MutableByteSpan`.
+        /// Non-blocking read into a `MutableByteSpan`. Retries `EINTR`:
+        /// a signal delivered mid-syscall is not a read failure.
         @inlinable
         public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
             let backend = FS.File.backend
-            var readErr: IO.Error?
-            let res: IO.AsyncResult<Int> = buffer.withUnsafeMutableBufferPointer { ptr in
-                let bytesRead = backend.read(rawFd, ptr.baseAddress, ptr.count)
-                if bytesRead >= 0 {
-                    return .ready(bytesRead)
+            while true {
+                var out: IO.AsyncResult<Int>?
+                var readErr: IO.Error?
+                buffer.withUnsafeMutableBufferPointer { ptr in
+                    let bytesRead = backend.read(rawFd, ptr.baseAddress, ptr.count)
+                    if bytesRead >= 0 {
+                        out = .ready(bytesRead)
+                        return
+                    }
+                    let err = backend.lastError()
+                    if err == .wouldBlock {
+                        out = .wouldBlock
+                        return
+                    }
+                    if err == .interrupted { return }  // out stays nil -> retry
+                    readErr = err
                 }
-                let err = backend.lastError()
-                if err == .wouldBlock {
-                    return .wouldBlock
-                }
-                readErr = err
-                return .ready(0)
+                if let out { return out }
+                if let readErr { throw readErr }
             }
-            if let readErr { throw readErr }
-            return res
         }
 
-        /// Non-blocking write from a `ByteSpan`.
+        /// Non-blocking write from a `ByteSpan`. Retries `EINTR`.
         @inlinable
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
             let backend = FS.File.backend
-            var writeErr: IO.Error?
-            let res: IO.AsyncResult<Int> = buffer.withUnsafeBufferPointer { ptr in
-                let bytesWritten = backend.write(rawFd, ptr.baseAddress, ptr.count)
-                if bytesWritten >= 0 {
-                    return .ready(bytesWritten)
+            while true {
+                var out: IO.AsyncResult<Int>?
+                var writeErr: IO.Error?
+                buffer.withUnsafeBufferPointer { ptr in
+                    let bytesWritten = backend.write(rawFd, ptr.baseAddress, ptr.count)
+                    if bytesWritten >= 0 {
+                        out = .ready(bytesWritten)
+                        return
+                    }
+                    let err = backend.lastError()
+                    if err == .wouldBlock {
+                        out = .wouldBlock
+                        return
+                    }
+                    if err == .interrupted { return }  // out stays nil -> retry
+                    writeErr = err
                 }
-                let err = backend.lastError()
-                if err == .wouldBlock {
-                    return .wouldBlock
-                }
-                writeErr = err
-                return .ready(0)
+                if let out { return out }
+                if let writeErr { throw writeErr }
             }
-            if let writeErr { throw writeErr }
-            return res
         }
 
         /// Non-blocking read returning a Result rather than throwing.
