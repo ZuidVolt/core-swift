@@ -637,13 +637,15 @@ struct VirtualSocketPropertyTests {
                     let limit = (platform == .darwin ? 103 : 107)
                     if pathStr.utf8.count > limit { continue }
 
-                    guard let addr = Net.Address.unix(pathStr) else {
-                        Issue.record("Failed to create Address for length \(length)")
-                        continue
-                    }
-
+                    // Resolve the factory under the mocked platform: the
+                    // length cap is platform-dependent, so construction must
+                    // see the same backend the serialization below will use.
                     let mockBackend = IO.Backend.host.overriding(platform: platform)
                     FS.File.withBackend(mockBackend) {
+                        guard let addr = Net.Address.unix(pathStr) else {
+                            Issue.record("Failed to create Address for length \(length)")
+                            return
+                        }
                         addr.withSockAddr { ptr, addrLen in
                             let raw = ptr
                             let pathCount = pathStr.utf8.count
@@ -802,6 +804,22 @@ struct VirtualSocketPropertyTests {
                         let parsed = Net.Address.fromSockAddr(ptr, length: addrLen)
                         #expect(parsed != nil)
                     }
+                }
+            }
+        }
+
+        @Test("Unix factory fails closed past the platform sun_path limit")
+        func testUnixFactoryFailsClosedPastPlatformLimit() throws {
+            // 103 usable bytes on Darwin, 107 on Linux (plus NUL). One past
+            // the limit must be nil; the limit itself must construct. The
+            // factory reads the ambient backend, so each platform is checked
+            // under its mocked backend.
+            for platform in [IO.Platform.darwin, .linux] {
+                let limit = platform == .darwin ? 103 : 107
+                let mockBackend = IO.Backend.host.overriding(platform: platform)
+                FS.File.withBackend(mockBackend) {
+                    #expect(Net.Address.unix(String(repeating: "a", count: limit)) != nil)
+                    #expect(Net.Address.unix(String(repeating: "a", count: limit + 1)) == nil)
                 }
             }
         }

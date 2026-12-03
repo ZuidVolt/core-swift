@@ -11,9 +11,16 @@ extension Net {
         // MARK: - Factory Helpers
 
         /// Creates a Unix domain socket address from a borrowed `PathSpan`.
+        /// Fail-closed on over-long paths: `nil` when the path would not
+        /// fit the platform `sun_path` (103 usable bytes on Darwin,
+        /// 107 on Linux). Serializing a truncated path would bind or
+        /// connect a socket the caller never named; over-long paths are
+        /// rejected here, where the failure is visible, not at the
+        /// syscall, where it would be silent.
         @inlinable
         public static func unix(_ path: PathSpan) -> Self? {
-            guard path.count <= 108 else { return nil }
+            let maxPath = FS.File.backend.platform == .darwin ? 103 : 107
+            guard path.count <= maxPath else { return nil }
             var storage = InlineArray<108, UInt8>(repeating: 0)
             let s = path.asStringSpan()
             for i in 0..<path.count {
