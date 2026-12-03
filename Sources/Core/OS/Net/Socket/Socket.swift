@@ -52,6 +52,18 @@ extension Net {
                 self.first = first
                 self.second = second
             }
+
+            /// Surrenders one side of the pair, closing the other on the way
+            /// out: joint lifetime ends here, and the survivor is
+            /// independently owned. (A tuple return is impossible —
+            /// tuples cannot hold noncopyable elements.)
+            @inlinable
+            public consuming func intoFirst() -> Socket { self.first }
+
+            /// Surrenders one side of the pair, closing the other on the way
+            /// out. See `intoFirst`.
+            @inlinable
+            public consuming func intoSecond() -> Socket { self.second }
         }
 
         /// An accepted socket connection bundled with its remote peer address.
@@ -291,6 +303,25 @@ extension Net {
             }
         }
 
+        /// Opts this socket out of `SIGPIPE` process death (opt-in).
+        /// Darwin: sets per-fd `SO_NOSIGPIPE`, so writes to a dead peer
+        /// report `.brokenPipe` instead of killing the process. Set it while
+        /// the peer is alive — Darwin rejects it on a dead socket (EINVAL).
+        /// Linux: no-op — Linux has no per-fd equivalent; pass `nosignal: true`
+        /// to `send(from:nosignal:)` for per-call `MSG_NOSIGNAL` instead.
+        public func setNoSigpipe() throws(IO.Error) {
+            let backend = FS.File.backend
+            guard backend.platform == .darwin else { return }
+            let one: Int32 = 1
+            let ret = withUnsafeBytes(of: one) { ptr in
+                backend.setsockopt(
+                    rawFd, 0xFFFF, 0x1022, ptr.baseAddress, UInt32(MemoryLayout<Int32>.size))  // SOL_SOCKET, SO_NOSIGPIPE
+            }
+            if ret != 0 {
+                throw backend.lastError()
+            }
+        }
+
         /// Configures `TCP_NODELAY` to disable Nagle's algorithm for low-latency streaming.
         public func setTcpNoDelay(_ enable: Bool) throws(IO.Error) {
             let backend = FS.File.backend
@@ -313,6 +344,12 @@ extension Net {
         /// Non-blocking write from a `ByteSpan`.
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             try self.borrow().tryWrite(from: buffer)
+        }
+
+        /// `send(2)` with an explicit no-`SIGPIPE` request. See
+        /// `BorrowedSocket.send(from:nosignal:)` for the platform contract.
+        public func send(from buffer: ByteSpan, nosignal: Bool) throws(IO.Error) -> IO.AsyncResult<Int> {
+            try self.borrow().send(from: buffer, nosignal: nosignal)
         }
 
         // MARK: - Swift 6.4 Explicit Result Overloads

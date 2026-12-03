@@ -167,6 +167,13 @@ extension Net {
             try socket.tryWrite(from: buffer)
         }
 
+        /// `send(2)` with an explicit no-`SIGPIPE` request. See
+        /// `BorrowedSocket.send(from:nosignal:)` for the platform contract.
+        @inlinable
+        public func send(from buffer: ByteSpan, nosignal: Bool) throws(IO.Error) -> IO.AsyncResult<Int> {
+            try socket.send(from: buffer, nosignal: nosignal)
+        }
+
         /// Non-blocking read returning a Result rather than throwing.
         @inlinable
         public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {

@@ -908,5 +908,136 @@ struct VirtualSocketPropertyTests {
                 #expect(closedFd == fd)
             }
         }
+
+        @Test("SIGPIPE death path: unprotected write dies, protected reports EPIPE")
+        func testSigpipeDeathPath() throws {
+            // intoFirst() closes the peer before the child runs, proving
+            // independent side lifetime at the same time.
+            //
+            // Darwin: fork(2) is unavailable in the overlay, so the child is
+            // /bin/sh via raw posix_spawn (no file actions: the dup'd,
+            // non-CLOEXEC fd is inherited). `trap - PIPE` forces default
+            // disposition regardless of what the runner does with SIGPIPE.
+            // Linux: fork(2) is available; the child issues the raw syscall
+            // directly, so MSG_NOSIGNAL (per-call, no per-fd equivalent)
+            // can be exercised too. After fork the child runs only
+            // async-signal-safe calls (signal/close/write/send/_exit).
+            #if canImport(Darwin)
+                // Case A (unprotected): the shell's write to the dead peer
+                // must kill it with SIGPIPE (13).
+                do {
+                    let first = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: false)
+                        .intoFirst()
+                    let ifd = Darwin.fcntl(first.rawFd, Darwin.F_DUPFD, 0)
+                    #expect(ifd >= 0)
+                    let status = try spawnShellWriting(to: ifd)
+                    _ = FS.File.backend.close(ifd)
+                    #expect(
+                        (status & 0x7F) > 0 && (status & 0x7F) != 0x7F,
+                        "child should die by signal, status: \(status)"
+                    )
+                    #expect((status & 0x7F) == SIGPIPE, "expected SIGPIPE, status: \(status)")
+                }
+
+                // Case B (protected): SO_NOSIGPIPE is per-description, so it
+                // survives dup into the child; the write fails with EPIPE
+                // and the shell exits 1 instead of dying.
+                do {
+                    let pair = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: false)
+                    // Set while the peer is alive: Darwin rejects SO_NOSIGPIPE
+                    // on a dead socket (EINVAL). The flag lives on this
+                    // socket's description, so it survives intoFirst and dup.
+                    try pair.first.setNoSigpipe()
+                    let first = pair.intoFirst()
+                    let ifd = Darwin.fcntl(first.rawFd, Darwin.F_DUPFD, 0)
+                    #expect(ifd >= 0)
+                    let status = try spawnShellWriting(to: ifd)
+                    _ = FS.File.backend.close(ifd)
+                    #expect((status & 0x7F) == 0, "child should exit, status: \(status)")
+                    #expect(((status >> 8) & 0xFF) == 1, "expected exit 1, status: \(status)")
+                }
+            #elseif canImport(Glibc)
+                // Case A (unprotected): raw write under DFL disposition dies
+                // with SIGPIPE. Survival (exit 99) would mean the fate the
+                // protection claims to change never existed.
+                do {
+                    let first = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: false)
+                        .intoFirst()
+                    let fd = first.rawFd
+                    let pid = Glibc.fork()
+                    if pid == 0 {
+                        _ = Glibc.signal(SIGPIPE, SIG_DFL)
+                        var byte: UInt8 = 0xAB
+                        _ = Glibc.write(fd, &byte, 1)
+                        Glibc._exit(99)
+                        preconditionFailure("child survived _exit")
+                    }
+                    let status = waitForPid(pid)
+                    #expect(
+                        (status & 0x7F) > 0 && (status & 0x7F) != 0x7F,
+                        "child should die by signal, status: \(status)"
+                    )
+                    #expect((status & 0x7F) == SIGPIPE, "expected SIGPIPE, status: \(status)")
+                }
+
+                // Case B (protected): per-call MSG_NOSIGNAL turns the same
+                // write into EPIPE; the child exits 42. SIGPIPE death here
+                // means the flag did not take.
+                do {
+                    let first = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: false)
+                        .intoFirst()
+                    let fd = first.rawFd
+                    let pid = Glibc.fork()
+                    if pid == 0 {
+                        _ = Glibc.signal(SIGPIPE, SIG_DFL)
+                        var byte: UInt8 = 0xAB
+                        _ = Glibc.send(fd, &byte, 1, 0x4000)  // MSG_NOSIGNAL
+                        Glibc._exit(42)
+                        preconditionFailure("child survived _exit")
+                    }
+                    let status = waitForPid(pid)
+                    #expect((status & 0x7F) == 0, "child should exit, status: \(status)")
+                    #expect(((status >> 8) & 0xFF) == 42, "expected exit 42, status: \(status)")
+                }
+            #endif
+        }
+
+        #if canImport(Darwin)
+            /// Spawns `/bin/sh -c "trap - PIPE; echo hi >&fd"`, waits, and
+            /// returns the raw waitpid status. File actions: none — the
+            /// non-CLOEXEC fd is inherited by default.
+            private func spawnShellWriting(to fd: Int32) throws -> Int32 {
+                let script = "trap - PIPE; echo hi >&\(fd)"
+                // argv[0] is the program name ("sh"); the path lives in the
+                // posix_spawn path argument, not argv.
+                let argv = ["sh", "-c", script]
+                var cArgv: [UnsafeMutablePointer<CChar>?] = argv.map { $0.withCString(strdup) }
+                cArgv.append(nil)
+                defer { for p in cArgv { free(p) } }
+                let env = ["PATH=/bin:/usr/bin"]
+                var cEnv: [UnsafeMutablePointer<CChar>?] = env.map { $0.withCString(strdup) }
+                cEnv.append(nil)
+                defer { for p in cEnv { free(p) } }
+                var pid = pid_t(0)
+                let rc = cArgv.withUnsafeMutableBufferPointer { argvBuf in
+                    cEnv.withUnsafeMutableBufferPointer { envBuf in
+                        posix_spawn(&pid, "/bin/sh", nil, nil, argvBuf.baseAddress!, envBuf.baseAddress!)
+                    }
+                }
+                guard rc == 0 else { throw IO.Error.other(rc) }
+                return waitForPid(pid)
+            }
+        #endif
+
+        /// waitpid with EINTR retry; returns the raw status word.
+        private func waitForPid(_ pid: pid_t) -> Int32 {
+            var status: Int32 = 0
+            #if canImport(Darwin)
+                while Darwin.waitpid(pid, &status, 0) < 0 && Darwin.errno == EINTR {}
+            #elseif canImport(Glibc)
+                while Glibc.waitpid(pid, &status, 0) < 0 && Glibc.errno == EINTR {}
+            #endif
+            return status
+        }
     #endif
 }

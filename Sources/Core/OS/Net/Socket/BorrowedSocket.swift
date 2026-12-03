@@ -97,6 +97,44 @@ extension Net {
             }
         }
 
+        /// `send(2)` with an explicit no-`SIGPIPE` request. Linux: passes
+        /// `MSG_NOSIGNAL` when `nosignal` is set, so a write to a dead peer
+        /// reports `.brokenPipe` instead of killing the process. Darwin has
+        /// no per-call flag: `nosignal` is accepted but ignored — call
+        /// `setNoSigpipe()` once (per-fd `SO_NOSIGPIPE`) instead. Retries
+        /// `EINTR` like `tryWrite`.
+        @inlinable
+        public func send(from buffer: ByteSpan, nosignal: Bool) throws(IO.Error) -> IO.AsyncResult<Int> {
+            guard !buffer.isEmpty else { return .ready(0) }
+            let backend = FS.File.backend
+            let useSendMsg = nosignal && backend.platform == .linux
+            while true {
+                var out: IO.AsyncResult<Int>?
+                var sendErr: IO.Error?
+                buffer.withUnsafeBufferPointer { ptr in
+                    let sent: Int
+                    if useSendMsg {
+                        sent = backend.send(rawFd, ptr.baseAddress, ptr.count, 0x4000)  // MSG_NOSIGNAL
+                    } else {
+                        sent = backend.write(rawFd, ptr.baseAddress, ptr.count)
+                    }
+                    if sent >= 0 {
+                        out = .ready(sent)
+                        return
+                    }
+                    let err = backend.lastError()
+                    if err == .wouldBlock {
+                        out = .wouldBlock
+                        return
+                    }
+                    if err == .interrupted { return }  // out stays nil -> retry
+                    sendErr = err
+                }
+                if let out { return out }
+                if let sendErr { throw sendErr }
+            }
+        }
+
         /// Shuts down all or part of a full-duplex socket connection.
         @inlinable
         public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
