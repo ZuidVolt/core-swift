@@ -42,6 +42,13 @@ independent codebases. The migration rule is:
 4. **Never copy-paste canon.** Measured status today is literal file copying
    (`tern` carries a "re-copy to sync" comment). Promotion deletes the copies;
    until promoted, copies are acknowledged tech debt, not a pattern.
+5. **Never throw directly in a `rethrows` function.** The compiler accepts it
+   and the call sites still typecheck, but a non-throwing caller that hits
+   the path traps at runtime (SIGTRAP) instead of receiving an error —
+   warnings-as-errors does not catch it (probed 2026-12-04 on 6.4.2).
+   Fail at the factory (return `nil`/`Optional`) where the failure is
+   visible, or change the signature to `throws(E)` with an explicitly
+   typed closure; never a bare `throw` under `rethrows`.
 
 ### A.2 What the reuse audit actually found (measured 2026-11-16)
 
