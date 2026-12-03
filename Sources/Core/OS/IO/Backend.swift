@@ -33,6 +33,8 @@ public typealias OpenAtHook =
 public typealias CloseHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
 public typealias ReadHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int) -> Int
 public typealias WriteHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int) -> Int
+public typealias SendHook =
+    @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int, Int32) -> Int
 public typealias PReadHook =
     @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int, Int64) -> Int
 public typealias PWriteHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int, Int64) -> Int
@@ -159,6 +161,7 @@ extension IO {
         public var closeHook: CloseHook
         public var readHook: ReadHook
         public var writeHook: WriteHook
+        public var sendHook: SendHook
         public var preadHook: PReadHook
         public var pwriteHook: PWriteHook
         public var seekHook: SeekHook
@@ -256,6 +259,7 @@ extension IO {
             getpeername: GetPeerNameHook? = nil,
             setsockopt: SetSockOptHook? = nil,
             getsockopt: GetSockOptHook? = nil,
+            send: SendHook? = nil,
             reactorCreate: ReactorCreateHook? = nil,
             reactorCtl: ReactorCtlHook? = nil,
             reactorPoll: ReactorPollHook? = nil,
@@ -306,6 +310,7 @@ extension IO {
                 self.getPeerNameHook = getpeername ?? hostGetPeerName
                 self.setSockOptHook = setsockopt ?? hostSetSockOpt
                 self.getSockOptHook = getsockopt ?? hostGetSockOpt
+                self.sendHook = send ?? hostSend
                 self.reactorCreateHook = reactorCreate ?? hostReactorCreate
                 self.reactorCtlHook = reactorCtl ?? hostReactorCtl
                 self.reactorPollHook = reactorPoll ?? hostReactorPoll
@@ -336,6 +341,7 @@ extension IO {
                 self.getPeerNameHook = getpeername ?? unconfiguredGetPeerName
                 self.setSockOptHook = setsockopt ?? unconfiguredSetSockOpt
                 self.getSockOptHook = getsockopt ?? unconfiguredGetSockOpt
+                self.sendHook = send ?? unconfiguredSend
                 self.reactorCreateHook = reactorCreate ?? unconfiguredReactorCreate
                 self.reactorCtlHook = reactorCtl ?? unconfiguredReactorCtl
                 self.reactorPollHook = reactorPoll ?? unconfiguredReactorPoll
@@ -389,6 +395,7 @@ extension IO {
             getpeername: GetPeerNameHook? = nil,
             setsockopt: SetSockOptHook? = nil,
             getsockopt: GetSockOptHook? = nil,
+            send: SendHook? = nil,
             reactorCreate: ReactorCreateHook? = nil,
             reactorCtl: ReactorCtlHook? = nil,
             reactorPoll: ReactorPollHook? = nil,
@@ -404,6 +411,7 @@ extension IO {
             if let close { copy.closeHook = close }
             if let read { copy.readHook = read }
             if let write { copy.writeHook = write }
+            if let send { copy.sendHook = send }
             if let pread { copy.preadHook = pread }
             if let pwrite { copy.pwriteHook = pwrite }
             if let seek { copy.seekHook = seek }
@@ -494,6 +502,14 @@ extension IO {
         @inlinable
         public func write(_ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int) -> Int {
             writeHook(context, fd, buf, count)
+        }
+
+        /// `send(2)` with explicit flags (e.g. `MSG_NOSIGNAL` on Linux, so a
+        /// write to a dead peer surfaces `EPIPE` instead of killing the
+        /// process with `SIGPIPE`). `flags: 0` is `write(2)`.
+        @inlinable
+        public func send(_ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int, _ flags: Int32) -> Int {
+            sendHook(context, fd, buf, count, flags)
         }
 
         @inlinable
@@ -817,6 +833,18 @@ extension IO {
             return Darwin.write(fd, buf, count)
         #elseif canImport(Glibc)
             return Glibc.write(fd, buf, count)
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostSend(
+        _ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeRawPointer?, count: Int, flags: Int32
+    ) -> Int {
+        guard let buf else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.send(fd, buf, count, flags)
+        #elseif canImport(Glibc)
+            return Glibc.send(fd, buf, count, flags)
         #endif
     }
 
@@ -1448,6 +1476,17 @@ extension IO {
         _: CInt,
         _: UnsafeRawPointer?,
         _: Int
+    ) -> Int {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredSend(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: UnsafeRawPointer?,
+        _: Int,
+        _: Int32
     ) -> Int {
         panic("IO.Backend unconfigured")
     }

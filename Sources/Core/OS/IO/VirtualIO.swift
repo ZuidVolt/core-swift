@@ -2081,6 +2081,7 @@
                 getpeername: vGetPeerName,
                 setsockopt: vSetSockOpt,
                 getsockopt: vGetSockOpt,
+                send: vSend,
                 reactorCreate: vReactorCreate,
                 reactorCtl: vReactorCtl,
                 reactorPoll: vReactorPoll,
@@ -2125,6 +2126,15 @@
 
     private func vWrite(ctx: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeRawPointer?, count: Int) -> Int {
         vSelf(ctx).write(fd: fd, buf: buf, count: count)
+    }
+
+    private func vSend(
+        ctx: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeRawPointer?, count: Int, flags: Int32
+    ) -> Int {
+        // Virtual fds have no real signals: flags (e.g. MSG_NOSIGNAL) are
+        // accepted and ignored; EPIPE semantics come from write itself.
+        _ = flags
+        return vSelf(ctx).write(fd: fd, buf: buf, count: count)
     }
 
     private func vPRead(
@@ -2397,6 +2407,7 @@
         public var onClose: ((Int32) -> Int32)?
         public var onRead: ((Int32, UnsafeMutableRawPointer?, Int) -> Int)?
         public var onWrite: ((Int32, UnsafeRawPointer?, Int) -> Int)?
+        public var onSend: ((Int32, UnsafeRawPointer?, Int, Int32) -> Int)?
         public var onPread: ((Int32, UnsafeMutableRawPointer?, Int, Int64) -> Int)?
         public var onPwrite: ((Int32, UnsafeRawPointer?, Int, Int64) -> Int)?
         public var onSeek: ((Int32, Int64, Int32) -> Int64)?
@@ -2507,6 +2518,7 @@
                 getpeername: mbGetpeername,
                 setsockopt: mbSetsockopt,
                 getsockopt: mbGetSockOpt,
+                send: mbSend,
                 reactorCreate: mbReactorCreate,
                 reactorCtl: mbReactorCtl,
                 reactorPoll: mbReactorPoll,
@@ -2589,6 +2601,17 @@
         if mb.fallbackMode == .strictPanic {
             panic("MockBackend: invoked unsupported I/O hook 'write' in strict mode")
         }
+        return mb.base.write(fd, buf, count)
+    }
+
+    private func mbSend(
+        ctx: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeRawPointer?, count: Int, flags: Int32
+    ) -> Int {
+        let mb = mbSelf(ctx)
+        if let onSend = mb.onSend {
+            return onSend(fd, buf, count, flags)
+        }
+        // Fallback drops flags (documented): mocks that care intercept onSend.
         return mb.base.write(fd, buf, count)
     }
 
@@ -3380,6 +3403,7 @@
                     getpeername: { _, _, _, _ in -1 },
                     setsockopt: { _, _, _, _, _, _ in -1 },
                     getsockopt: { _, _, _, _, _, _ in -1 },
+                    send: { _, _, _, _, _ in -1 },
                     reactorCreate: { _, _ in -1 },
                     reactorCtl: { _, _, _, _, _, _ in -1 },
                     reactorPoll: { _, _, _, _, _ in 0 },
