@@ -183,7 +183,13 @@ public struct StringBuilder: ~Copyable {
 
     /// Appends a null terminator `\0` in the buffer without incrementing `count`,
     /// returning a zero-copy C string pointer (Odin `strings.to_cstring` style).
-    /// The pointer borrows from this builder's allocator-controlled storage.
+    /// The pointer borrows from this builder's allocator-controlled storage:
+    /// any subsequent mutation that grows the buffer relocates storage and
+    /// dangles the pointer (verified by probe: 100 appends past capacity
+    /// garble the read-back). The borrow cannot be compiler-enforced
+    /// (`UnsafePointer` is `Escapable`, and this method mutates) — treat the
+    /// pointer as valid only until the next mutating call. When the C string
+    /// must outlive further appends, copy it out first.
     @inlinable
     public mutating func toNullTerminatedCString() -> UnsafePointer<CChar> {
         if storage.count == storage.capacity {

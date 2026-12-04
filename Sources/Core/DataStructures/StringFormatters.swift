@@ -2,6 +2,13 @@
 
 /// Freestanding low-level formatting routines with zero dynamic memory allocation.
 /// All formatters are marked `@inlinable` for full compiler optimization and inlining.
+///
+/// Quoting contract: `formatQuotedString` is the *debug/display* spelling —
+/// structural characters (`"`, `\`, newline, CR, tab, NUL) are escaped, all
+/// other bytes (including C0 controls) pass through raw. Its output is NOT
+/// valid JSON for control-containing inputs; JSON-safe escaping (with `\b`,
+/// `\f`, `\u00XX`) lives in PureJson's encoder. Do not "fix" one to be the
+/// other without updating `ByteCodecTests.quotedStringContract`.
 
 @inlinable
 public func formatUInt64(

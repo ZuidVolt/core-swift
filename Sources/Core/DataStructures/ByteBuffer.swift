@@ -198,7 +198,7 @@ public struct ByteBuffer: ~Copyable {
 
 #if !Embedded
     extension ByteBuffer {
-        /// Zero-copy conversion of the active bytes into a Foundation Data object.
+        /// Copies the active bytes into a Foundation Data object.
         public var asData: Foundation.Data {
             if _count == 0 { return Foundation.Data() }
             return Foundation.Data(bytes: storage, count: _count)
