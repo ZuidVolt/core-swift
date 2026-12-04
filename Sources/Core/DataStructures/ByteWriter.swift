@@ -157,10 +157,11 @@ public struct ByteWriter: ~Escapable, ~Copyable {
         offset += bytes.count
     }
 
-    /// Skips forward by `count` bytes.
+    /// Skips forward by `count` bytes. Negative counts trap: the cursor
+    /// only moves forward (mirrors `ByteReader.skip`).
     @inlinable
     public mutating func skip(_ count: Int) {
-        precondition(offset + count <= span.count, "ByteWriter skip overflow")
+        precondition(count >= 0 && offset + count <= span.count, "ByteWriter skip overflow")
         offset += count
     }
 }

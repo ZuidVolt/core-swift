@@ -143,10 +143,12 @@ public struct ByteReader: ~Escapable {
     }
 
     /// Reads `count` bytes as a sub-span, advancing the cursor.
+    /// Negative counts trap (fail closed; the range would otherwise trap
+    /// with a generic bounds message or, via `tryReadBytes`, trap at all).
     @inlinable
     @_lifetime(copy self)
     public mutating func readBytes(_ count: Int) -> ByteSpan {
-        precondition(offset + count <= span.count, "ByteReader readBytes out of bounds")
+        precondition(count >= 0 && offset + count <= span.count, "ByteReader readBytes out of bounds")
         let sub = span[offset..<(offset + count)]
         offset += count
         return sub
@@ -260,10 +262,11 @@ public struct ByteReader: ~Escapable {
     }
 
     /// Reads up to `count` bytes as a sub-span, or returns nil if insufficient bytes remain.
+    /// Negative counts return nil (fail closed, mirroring `trySkip`).
     @inlinable
     @_lifetime(copy self)
     public mutating func tryReadBytes(_ count: Int) -> ByteSpan? {
-        guard offset + count <= span.count else { return nil }
+        guard count >= 0, offset + count <= span.count else { return nil }
         return readBytes(count)
     }
 
@@ -294,16 +297,19 @@ public struct ByteReader: ~Escapable {
     }
 
     /// Advances the cursor by `count` bytes. Traps if out of bounds.
+    /// Negative counts trap: the cursor only moves forward; there is no
+    /// rewind (a negative skip previously wrapped the cursor backward).
     @inlinable
     public mutating func skip(_ count: Int) {
-        precondition(offset + count <= span.count, "ByteReader skip out of bounds")
+        precondition(count >= 0 && offset + count <= span.count, "ByteReader skip out of bounds")
         offset += count
     }
 
-    /// Attempts to advance the cursor by `count` bytes. Returns false if out of bounds.
+    /// Attempts to advance the cursor by `count` bytes. Returns false if out
+    /// of bounds (including negative counts, which never advance).
     @inlinable
     public mutating func trySkip(_ count: Int) -> Bool {
-        guard offset + count <= span.count else { return false }
+        guard count >= 0, offset + count <= span.count else { return false }
         offset += count
         return true
     }
