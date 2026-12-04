@@ -5,7 +5,7 @@
 
 #ifdef __APPLE__
 static constexpr u32 CR_MAP_ANON = 0x1000U;
-#elifdef __linux__
+#elif defined(__linux__)
 static constexpr u32 CR_MAP_ANON = 0x0020U;
 #endif
 
@@ -117,7 +117,7 @@ i32 posix_spawnattr_setsigdefault(cr_posix_spawnattr_t* attrp, const void* sigde
 i32 posix_spawnattr_set_qos_class_np(cr_posix_spawnattr_t* attrp, i32 qos_class) noexcept;
 // NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 char*** _NSGetEnviron(void) noexcept;
-#elifdef __linux__
+#elif defined(__linux__)
 i32 pipe2(i32* fds, i32 flags) noexcept;
 i32 fdatasync(i32 fd) noexcept;
 i32 accept4(i32 sockfd, void* addr, u32* addrlen, i32 flags) noexcept;
@@ -168,7 +168,7 @@ constexpr u32 CR_WNOHANG = 0x00000001U;
 constexpr u32 CR_WNOWAIT = 0x00000020U;
 // NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 int* __error(void) noexcept;
-#elifdef __linux__
+#elif defined(__linux__)
 constexpr i32 CR_P_PID = 1;
 constexpr u32 CR_WEXITED = 4U;
 constexpr u32 CR_WNOHANG = 1U;
@@ -212,7 +212,7 @@ i32 core_pipe2(i32* _Nonnull fds, i32 flags) noexcept {
         linux_flags |= 04000;
     } // O_NONBLOCK
     return pipe2(fds, linux_flags);
-#elifdef __APPLE__
+#elif defined(__APPLE__)
     if (pipe(fds) != 0) {
         return -1;
     }
@@ -233,7 +233,7 @@ i32 core_pipe2(i32* _Nonnull fds, i32 flags) noexcept {
 i32 core_fdatasync(i32 fd) noexcept {
 #ifdef __APPLE__
     return fcntl(fd, 51 /* F_FULLFSYNC */);
-#elifdef __linux__
+#elif defined(__linux__)
     return fdatasync(fd);
 #else
     return -1;
@@ -251,7 +251,7 @@ i32 core_ftruncate(i32 fd, i64 length) noexcept {
 i32 core_duplicate(i32 fd) noexcept {
 #ifdef __APPLE__
     return fcntl(fd, 67 /* F_DUPFD_CLOEXEC */, 0);
-#elifdef __linux__
+#elif defined(__linux__)
     return fcntl(fd, 1030 /* F_DUPFD_CLOEXEC */, 0);
 #else
     return -1;
@@ -274,7 +274,7 @@ i32 core_is_nonblocking(i32 fd) noexcept {
     const auto uflags = static_cast<u32>(flags);
 #ifdef __APPLE__
     return ((uflags & 0x0004U /* O_NONBLOCK */) != 0U) ? 1 : 0;
-#elifdef __linux__
+#elif defined(__linux__)
     return ((uflags & 04000U /* O_NONBLOCK */) != 0U) ? 1 : 0;
 #else
     return 0;
@@ -289,7 +289,7 @@ i32 core_set_nonblocking(i32 fd, i32 enable) noexcept {
     const auto ucur = static_cast<u32>(cur);
 #ifdef __APPLE__
     constexpr u32 nonblock = 0x0004U;
-#elifdef __linux__
+#elif defined(__linux__)
     constexpr u32 nonblock = 04000U;
 #else
     constexpr u32 nonblock = 0U;
@@ -330,7 +330,7 @@ i32 core_socket(i32 domain, i32 type, i32 protocol, i32 nonblocking, i32 cloexec
         flags |= 04000; // SOCK_NONBLOCK
     }
     return socket(domain, flags, protocol);
-#elifdef __APPLE__
+#elif defined(__APPLE__)
     const i32 fd = socket(domain, type, protocol);
     if (fd < 0) {
         return -1;
@@ -358,7 +358,7 @@ i32 core_socketpair(i32 domain, i32 type, i32 protocol, i32 nonblocking, i32 clo
         flags |= 04000; // SOCK_NONBLOCK
     }
     return socketpair(domain, flags, protocol, fds);
-#elifdef __APPLE__
+#elif defined(__APPLE__)
     if (socketpair(domain, type, protocol, fds) != 0) {
         return -1;
     }
@@ -395,7 +395,7 @@ i32 core_accept(i32 fd, void* _Nullable addr, u32* _Nullable addrlen, i32 nonblo
         flags |= 04000; // SOCK_NONBLOCK
     }
     return accept4(fd, addr, addrlen, flags);
-#elifdef __APPLE__
+#elif defined(__APPLE__)
     const i32 client_fd = accept(fd, addr, addrlen);
     if (client_fd < 0) {
         return -1;
@@ -452,7 +452,7 @@ i32 core_reactor_create(i32 cloexec) noexcept {
         (void)fcntl(kq, 2, 1);
     }
     return kq;
-#elifdef __linux__
+#elif defined(__linux__)
     const i32 flags = (cloexec != 0) ? 02000000 : 0;
     return epoll_create1(flags);
 #else
@@ -532,7 +532,7 @@ i32 core_reactor_ctl(i32 reactor_fd, i32 op, i32 target_fd, u32 interests, u64 t
         return 0;
     }
     return kevent(reactor_fd, evs, count, nullptr, 0, nullptr);
-#elifdef __linux__
+#elif defined(__linux__)
     cr_linux_epoll_event ev;
     ev.events = 0;
     if ((interests & 1U) != 0U) {
@@ -600,7 +600,7 @@ i32 core_reactor_poll(i32 reactor_fd, core_reactor_event_t* _Nonnull events, i32
             ((raw_events[i].flags & 0x4000U) != 0U) ? static_cast<i32>(raw_events[i].data) : 0;
     }
     return n;
-#elifdef __linux__
+#elif defined(__linux__)
     i32 timeout_ms = -1;
     if (timeout_nanos == 0) {
         timeout_ms = 0;
@@ -730,7 +730,7 @@ i32 core_spawn(i32* _Nonnull out_pid, i32* _Nonnull out_pidfd, const char* _Nonn
     } else {
 #ifdef __APPLE__
         actual_env = *_NSGetEnviron();
-#elifdef __linux__
+#elif defined(__linux__)
         actual_env = environ;
 #endif
     }
@@ -932,7 +932,7 @@ i32 core_kill(i32 pid, i32 pidfd, i32 signal, i32 to_process_group) noexcept {
     }
     const i32 target_pid = (to_process_group != 0) ? -pid : pid;
     return kill(target_pid, signal);
-#elifdef __APPLE__
+#elif defined(__APPLE__)
     const i32 target_pid = (to_process_group != 0) ? -pid : pid;
     return kill(target_pid, signal);
 #else
@@ -956,7 +956,7 @@ i32 core_process_peek_exited(i32 pid) noexcept {
         if (*__error() == 4 /* EINTR */) {
             continue;
         }
-#elifdef __linux__
+#elif defined(__linux__)
         if (*__errno_location() == 4 /* EINTR */) {
             continue;
         }

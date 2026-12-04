@@ -7,6 +7,8 @@ import Foundation
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #endif
 
 // Helper to query resident memory in KiB
@@ -23,13 +25,22 @@ func getResidentMemoryKiB() -> Int {
             return Int(info.resident_size / 1024)
         }
         return 0
-    #else
+    #elseif canImport(Glibc)
         var usage = rusage()
         // RUSAGE_SELF is 0 on Linux; the Glibc overlay types it as
         // __rusage_who (not the Int32 __rusage_who_t getrusage wants).
         if getrusage(RUSAGE_SELF.rawValue, &usage) == 0 {
             return usage.ru_maxrss
         }
+        return 0
+    #elseif canImport(Musl)
+        var usage = rusage()
+        // Musl exposes RUSAGE_SELF as a plain Int32 — no .rawValue dance.
+        if getrusage(RUSAGE_SELF, &usage) == 0 {
+            return usage.ru_maxrss
+        }
+        return 0
+    #else
         return 0
     #endif
 }
