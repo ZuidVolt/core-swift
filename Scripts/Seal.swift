@@ -497,7 +497,7 @@ func cmdLink(_ inv: Invocation) {
 
 // MARK: - Verb: qemu (timeout-bounded run, serial verdict grep)
 
-func runWithTimeout(exe: String, args: [String], seconds: Double) -> CommandResult {
+func runWithTimeout(exe: String, args: [String], seconds: Double, earlyExitMarker: String? = nil) -> CommandResult {
     let tmp = FileManager.default.temporaryDirectory
         .appendingPathComponent("seal-qemu-\(Int(Date().timeIntervalSince1970)).log")
     FileManager.default.createFile(atPath: tmp.path, contents: nil)
@@ -516,11 +516,24 @@ func runWithTimeout(exe: String, args: [String], seconds: Double) -> CommandResu
     }
     let deadline = Date().addingTimeInterval(seconds)
     var timedOut = false
+    var earlyExit = false
     while process.isRunning {
         if Date() > deadline {
             timedOut = true
             process.terminate()
             // Give it a beat, then force.
+            Thread.sleep(forTimeInterval: 0.5)
+            if process.isRunning { process.interrupt() }
+            break
+        }
+        if let marker = earlyExitMarker,
+            let data = try? Data(contentsOf: tmp),
+            String(data: data, encoding: .utf8)?.contains(marker) == true
+        {
+            // Verdict already on serial (e.g. a guest that halts instead of
+            // exiting QEMU): stop waiting, not a timeout.
+            earlyExit = true
+            process.terminate()
             Thread.sleep(forTimeInterval: 0.5)
             if process.isRunning { process.interrupt() }
             break
@@ -533,6 +546,7 @@ func runWithTimeout(exe: String, args: [String], seconds: Double) -> CommandResu
     try? FileManager.default.removeItem(at: tmp)
     var output = String(data: data, encoding: .utf8) ?? ""
     if timedOut { output += "\nSEAL TIMEOUT after \(seconds)s (expected for halt-loop firmware)\n" }
+    if earlyExit { output += "\nSEAL EARLY EXIT on verdict (guest halts instead of exiting QEMU)\n" }
     return CommandResult(exitCode: timedOut ? 124 : process.terminationStatus, output: output)
 }
 
@@ -567,7 +581,10 @@ func cmdQemu(_ inv: Invocation) {
     if let serial = flag(inv, "serial") { args += ["-serial", serial] }
     args += extraFlags(inv)
     print("SEAL\tqemu\t\(qemu) \(args.joined(separator: " "))")
-    let res = runWithTimeout(exe: qemu, args: args, seconds: timeout)
+    // Guests that halt instead of exiting QEMU (no poweroff device):
+    // stop waiting as soon as the verdict is on serial.
+    let marker = hasFlag(inv, "quit-on-verdict") ? expect : nil
+    let res = runWithTimeout(exe: qemu, args: args, seconds: timeout, earlyExitMarker: marker)
     for line in res.output.components(separatedBy: .newlines) {
         print("UART\t\(line)")
     }

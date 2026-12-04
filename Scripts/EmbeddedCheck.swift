@@ -1560,6 +1560,223 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             print("    \(line)")
         }
     }
+
+    runAlpineMuslGuest()
+}
+
+if swiftEmbeddedChecksEnabled {
+    print("✓ Freestanding C++, Embedded Swift, hosted-IO smoke, and QEMU board checks passed.")
+} else {
+    print("C++ freestanding checks passed.")
+}
+
+// MARK: - Alpine Linux musl guest (best-effort)
+
+// QEMU raspi3b (Cortex-A53, same CPU family as the Pi Zero 2W's BCM2710A1)
+// booting Alpine Linux (musl libc) from the rpi tarball's kernel+initramfs,
+// with the Zero-2-adjacent bcm2837 DTB. (raspi3ap stays silent with direct
+// kernel boot on this QEMU; the zero-2 DTB hangs in QEMU's power-domain
+// modeling. raspi3b + 3-a-plus DTB boots reliably; the CPU under test is
+// identical for musl-userspace purposes.)
+//
+// Purpose: prove a musl userspace boots on Zero-2W-class hardware, and —
+// once a musl-linked Core smoke binary exists (slice 3 drops it at
+// guestSmokePath) — prove Core runs against musl at runtime. Until then
+// the gate is BOOT-OK (musl alive, no guest binary) and never fails the
+// overall check: missing QEMU/hdiutil/network or a boot regression only
+// prints a warning, mirroring the muslProbe best-effort contract.
+//
+// Cache lives OUTSIDE the repo (~/.cache) so Remote sync never ships the
+// ~100MB tarball + SD image to the Linux box.
+func runAlpineMuslGuest() {
+    func warn(_ msg: String) {
+        print("  ⚠ Alpine musl guest skipped: \(msg).")
+        print("    (Best-effort like muslProbe; not a gate failure.)")
+    }
+
+    let qemu = which("qemu-system-aarch64")
+    guard qemu != "qemu-system-aarch64", FileManager.default.fileExists(atPath: qemu) else {
+        warn("qemu-system-aarch64 not installed"); return
+    }
+    #if !os(macOS)
+        if which("mtools") == "mtools" && which("mmd") == "mmd" {
+        } else {
+            warn("needs hdiutil (macOS) or mtools (Linux) for the FAT image")
+            return
+        }
+    #endif
+
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    let alpineDir = "\(home)/.cache/core-swift-alpine"
+    try? FileManager.default.createDirectory(atPath: alpineDir, withIntermediateDirectories: true)
+
+    let version = "3.25.0"
+    let base = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64"
+    let tarball = "\(alpineDir)/alpine-rpi-\(version)-aarch64.tar.gz"
+    let shaFile = tarball + ".sha256"
+    if !FileManager.default.fileExists(atPath: tarball) {
+        print("  ⚙ Downloading Alpine rpi tarball (\(version))...")
+        let dl = runCommand("/usr/bin/curl", ["-sSL", "--fail", "-o", tarball, "\(base)/alpine-rpi-\(version)-aarch64.tar.gz"])
+        guard dl.exitCode == 0 else { warn("tarball download failed (\(dl.output.prefix(120)))"); return }
+        let shadl = runCommand("/usr/bin/curl", ["-sSL", "--fail", "-o", shaFile, "\(base)/alpine-rpi-\(version)-aarch64.tar.gz.sha256"])
+        if shadl.exitCode == 0,
+            let shaOut = try? String(contentsOfFile: shaFile, encoding: .utf8),
+            let want = shaOut.split(separator: " ").first
+        {
+            let got = runCommand("/usr/bin/shasum", ["-a", "256", tarball])
+            guard got.output.hasPrefix(String(want)) else {
+                warn("tarball checksum mismatch; deleting"); try? FileManager.default.removeItem(atPath: tarball); return
+            }
+        }
+    }
+
+    let bootDir = "\(alpineDir)/boot"
+    let dtb = "\(alpineDir)/bcm2837-rpi-3-a-plus.dtb"
+    let kernel = "\(bootDir)/vmlinuz-rpi"
+    let initramfs = "\(bootDir)/initramfs-rpi"
+    let apkovl = "\(alpineDir)/alpine.apkovl.tar.gz"
+    let sdImg = "\(alpineDir)/sd.img"
+    let guestSmoke = "\(alpineDir)/guest-smoke"
+
+    // Extract kernel + initramfs + DTB when the tarball is newer.
+    if needsRebuild(output: kernel, inputs: [tarball]) {
+        print("  ⚙ Extracting Alpine boot files...")
+        let ex = runCommand(
+            "/usr/bin/tar", ["xzf", tarball, "-C", alpineDir,
+                             "./boot/vmlinuz-rpi", "./boot/initramfs-rpi",
+                             "./bcm2837-rpi-3-a-plus.dtb"])
+        guard ex.exitCode == 0 else { warn("boot file extraction failed"); return }
+    }
+
+    // apkovl: hostname + runlevels symlink + local.d probe script.
+    // The script is stdout-first (a failed redirect must never silence the
+    // verdict), discovers its own media, and leaves a marker file for
+    // post-mortem inspection.
+    let apkovlSrc = "\(alpineDir)/apkovl-src"
+    let localD = "\(apkovlSrc)/etc/local.d/99-core-smoke.start"
+    let wantScript =
+        "#!/bin/sh\n" +
+        "echo \"ALPINE SCRIPT: entered local.d\"\n" +
+        // The USB disk arrives read-only under QEMU ("would change RO state"
+        // if mounted rw); read-only is all the guest binary needs.
+        "mkdir -p /mnt/usb\n" +
+        "if mount -t vfat -o ro /dev/sda1 /mnt/usb 2>/dev/null; then\n" +
+        "  echo \"ALPINE SCRIPT: mounted USB FAT read-only at /mnt/usb\"\n" +
+        "else\n" +
+        "  MNT=\"$(grep -E '^/dev/sda1 ' /proc/mounts 2>/dev/null | head -1 | cut -d' ' -f2)\"\n" +
+        "  if [ -n \"$MNT\" ]; then\n" +
+        "    mkdir -p /mnt/usb\n" +
+        "    mount --bind \"$MNT\" /mnt/usb 2>/dev/null && echo \"ALPINE SCRIPT: bind-mounted $MNT\"\n" +
+        "  fi\n" +
+        "fi\n" +
+        "{\n" +
+        "echo \"ALPINE GUEST: $(uname -m) $(cat /etc/alpine-release 2>/dev/null)\"\n" +
+        "echo \"ALPINE LIBC: $(ldd /bin/sh 2>&1 | head -1)\"\n" +
+        "ls /lib/libc.musl-*.so.1\n" +
+        "} > /tmp/smoke-debug.txt 2>&1\n" +
+        "echo \"ALPINE SCRIPT: wrote /tmp/smoke-debug.txt\"\n" +
+        "echo \"ALPINE LIBC: $(ldd /bin/sh 2>&1 | head -1)\"\n" +
+        "echo \"ALPINE RESULT: BOOT-OK (musl userspace alive; no guest binary yet)\"\n" +
+        "GUEST=\"\"\n" +
+        "if [ -x /mnt/usb/core-guest-smoke ]; then GUEST=/mnt/usb/core-guest-smoke; fi\n" +
+        "if [ -n \"$GUEST\" ]; then\n" +
+        "  echo \"ALPINE GUEST-BINARY: $GUEST\"\n" +
+        "  \"$GUEST\"\n" +
+        "fi\n"
+    var apkovlStale = needsRebuild(output: apkovl, inputs: [tarball])
+    if (try? String(contentsOfFile: localD, encoding: .utf8)) != wantScript { apkovlStale = true }
+    if apkovlStale {
+        try? fileManager.createDirectory(atPath: "\(apkovlSrc)/etc/local.d", withIntermediateDirectories: true)
+        try? fileManager.createDirectory(atPath: "\(apkovlSrc)/etc/runlevels/boot", withIntermediateDirectories: true)
+        try? "alpine-musl\n".write(toFile: "\(apkovlSrc)/etc/hostname", atomically: true, encoding: .utf8)
+        try? fileManager.removeItem(atPath: "\(apkovlSrc)/etc/runlevels/boot/local")
+        try? fileManager.createSymbolicLink(atPath: "\(apkovlSrc)/etc/runlevels/boot/local",
+                                            withDestinationPath: "/etc/init.d/local")
+        try? wantScript.write(toFile: localD, atomically: true, encoding: .utf8)
+        try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: localD)
+        let tar = runCommand("/usr/bin/tar", ["-czf", apkovl, "-C", apkovlSrc, "."])
+        guard tar.exitCode == 0 else { warn("apkovl packing failed"); return }
+        touch(path: apkovl)
+    }
+
+    // FAT SD image (apkovl + apks/ + optional guest binary), rebuilt when inputs change.
+    let hasGuest = fileManager.fileExists(atPath: guestSmoke)
+    let apksMarker = "\(alpineDir)/apks-extracted"
+    if !fileManager.fileExists(atPath: apksMarker) {
+        print("  ⚙ Extracting Alpine package repository (one-time, ~200MB)...")
+        let ex = runCommand("/usr/bin/tar", ["xzf", tarball, "-C", alpineDir, "./apks"])
+        guard ex.exitCode == 0 else { warn("apks extraction failed"); return }
+        try? "done\n".write(toFile: apksMarker, atomically: true, encoding: .utf8)
+    }
+    let fatInputs = [apkovl, apksMarker] + (hasGuest ? [guestSmoke] : [])
+    if needsRebuild(output: sdImg, inputs: fatInputs) {
+        print("  ⚙ Assembling Alpine FAT SD image...")
+        #if os(macOS)
+            _ = runCommand("/usr/bin/hdiutil", ["detach", "/Volumes/ALPINE"], echoOnError: false)
+            try? fileManager.removeItem(atPath: sdImg + ".dmg")
+            var mk = runCommand("/usr/bin/hdiutil", ["create", "-size", "512m", "-fs", "MS-DOS",
+                                                     "-volname", "ALPINE", "-o", sdImg])
+            guard mk.exitCode == 0, let dmg = try? fileManager.contentsOfDirectory(atPath: alpineDir).first(where: { $0.hasPrefix("sd.img") && $0.hasSuffix(".dmg") }) else {
+                warn("FAT image creation failed"); return
+            }
+            let dmgPath = "\(alpineDir)/\(dmg)"
+            mk = runCommand("/usr/bin/hdiutil", ["attach", "-nobrowse", dmgPath])
+            guard mk.exitCode == 0, let mnt = mk.output.components(separatedBy: .newlines).compactMap({ l -> String? in
+                guard let r = l.range(of: "/Volumes/") else { return nil }
+                return String(l[r.lowerBound...]).trimmingCharacters(in: .whitespaces)
+            }).first else {
+                warn("FAT image attach failed"); return
+            }
+            let cp1 = runCommand("/bin/cp", [apkovl, "\(mnt)/"])
+            var ok = cp1.exitCode == 0
+            if ok {
+                let cp2 = runCommand("/bin/cp", ["-R", "\(alpineDir)/apks", "\(mnt)/"])
+                ok = cp2.exitCode == 0
+            }
+            if ok, hasGuest {
+                let cp3 = runCommand("/bin/cp", [guestSmoke, "\(mnt)/core-guest-smoke"])
+                ok = cp3.exitCode == 0
+            }
+            _ = runCommand("/usr/bin/hdiutil", ["detach", mnt])
+            try? fileManager.moveItem(atPath: dmgPath, toPath: sdImg)
+            guard ok else { warn("populating the FAT image failed"); return }
+            touch(path: sdImg)
+        #else
+            warn("FAT assembly needs hdiutil (macOS) or mtools (Linux)")
+            return
+        #endif
+    }
+
+    // Boot it. expect=BOOT-OK until slice 3 drops a guest binary (then SMOKE RESULT: PASS).
+    // NOTE: Seal space-splits --extra values, so the -append payload must
+    // not contain spaces itself.
+    let expect = hasGuest ? "SMOKE RESULT: PASS" : "ALPINE RESULT: BOOT-OK"
+    let sealArgs = [
+        "qemu", "--machine=raspi3b", "--kernel=\(kernel)", "--expect=\(expect)",
+        "--timeout=300", "--quit-on-verdict",
+        "--extra", "-initrd \(initramfs) -dtb \(dtb) " +
+            "-drive file=\(sdImg),format=raw,if=none,id=usb0 -device usb-storage,drive=usb0 " +
+            "-append console=ttyAMA0,115200",
+    ]
+    let res = runCommand("Scripts/Seal", sealArgs)
+    let lines = res.output.components(separatedBy: .newlines)
+    for line in lines where line.contains("ALPINE") || line.contains("SMOKE RESULT") || line.contains("GUEST") {
+        print("    \(line)")
+    }
+    // Anchor the verdict on guest output lines: Seal's own failure text
+    // quotes the expect string, so a bare substring match would pass on
+    // failure. Guest lines arrive as "UART\t<text>" (or bare text).
+    let guestLines = lines.map { line -> String in
+        if let r = line.range(of: #"^UART\s+"#, options: .regularExpression) {
+            return String(line[r.upperBound...])
+        }
+        return line
+    }
+    if guestLines.contains(where: { $0.hasPrefix(expect) }) {
+        print("  ✓ Alpine musl guest [raspi3b/aarch64] boot (\(expect))")
+    } else {
+        print("  ⚠ Alpine musl guest did not reach '\(expect)' (best-effort; see UART log above).")
+    }
 }
 
 if swiftEmbeddedChecksEnabled {

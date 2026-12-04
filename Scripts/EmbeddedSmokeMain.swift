@@ -24,6 +24,19 @@ struct EmbeddedSmokeMain {
     }
 
     static func main() {
+        // 0. Libc identity: the same binary reports which C library it runs
+        // against. Under a musl guest (Alpine) this line proves the musl
+        // runtime; under glibc it names the version; elsewhere unknown.
+        #if canImport(Musl)
+            print("SMOKE LIBC: musl")
+        #elseif canImport(Glibc)
+            print("SMOKE LIBC: glibc (version query omitted)")
+        #elseif canImport(Darwin)
+            print("SMOKE LIBC: libSystem")
+        #else
+            print("SMOKE LIBC: unknown")
+        #endif
+
         let backend = FS.File.backend
         let smokePath = "/tmp/core_embedded_smoke.txt"
         var writeBuf = [UInt8](repeating: 0, count: 64)
