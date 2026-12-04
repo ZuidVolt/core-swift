@@ -1,8 +1,10 @@
-#if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+#if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
     #if canImport(Darwin)
         import Darwin
     #elseif os(Linux) && canImport(Glibc)
         import Glibc
+    #elseif os(Linux) && canImport(Musl)
+        import Musl
     #endif
 
     @usableFromInline

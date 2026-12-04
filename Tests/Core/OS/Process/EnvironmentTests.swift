@@ -2,6 +2,8 @@
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif canImport(Musl)
+import Musl
 #endif
 import Testing
 
@@ -124,7 +126,7 @@ struct EnvironmentTests {
         defer { _ = k.withCString { unsetenv($0) } }
         let buf = k.withCString { strdup($0)! }
         defer { free(buf) }
-        #if canImport(Glibc)
+        #if canImport(Glibc) || canImport(Musl)
         #expect(putenv(buf) == 0)
         #expect(getenvValue(k) == nil)
         #expect(!environmentTable().contains { $0.key == k })

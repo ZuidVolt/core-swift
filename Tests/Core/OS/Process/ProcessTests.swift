@@ -14,6 +14,8 @@ import Testing
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #endif
 
 @Suite("Process Synchronous & ChildProcess Unit Tests")

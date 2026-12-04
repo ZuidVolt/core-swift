@@ -6,6 +6,8 @@ import Testing
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #endif
 
 @Suite("FS Tests", .serialized)
@@ -21,6 +23,8 @@ struct FileDescriptorTests {
             _ = Darwin.unlink(path)
         #elseif canImport(Glibc)
             _ = Glibc.unlink(path)
+        #elseif canImport(Musl)
+            _ = Musl.unlink(path)
         #endif
     }
 
@@ -1079,7 +1083,7 @@ struct FileDescriptorTests {
 
         #if canImport(Darwin)
             #expect(IO.Error.fromErrno(35) == .wouldBlock)
-        #elseif canImport(Glibc)
+        #elseif canImport(Glibc) || canImport(Musl)
             #expect(IO.Error.fromErrno(11) == .wouldBlock)
         #endif
 

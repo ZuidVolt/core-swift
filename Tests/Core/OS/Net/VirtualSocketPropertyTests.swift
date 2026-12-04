@@ -11,6 +11,8 @@ import Testing
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #endif
 
 @Suite("Virtual Socket & Reactor Platform Property Tests")
@@ -418,12 +420,16 @@ struct VirtualSocketPropertyTests {
                 Darwin.unlink(sockPath)
             #elseif canImport(Glibc)
                 Glibc.unlink(sockPath)
+            #elseif canImport(Musl)
+                Musl.unlink(sockPath)
             #endif
             defer {
                 #if canImport(Darwin)
                     Darwin.unlink(sockPath)
                 #elseif canImport(Glibc)
                     Glibc.unlink(sockPath)
+                #elseif canImport(Musl)
+                    Musl.unlink(sockPath)
                 #endif
             }
 
@@ -997,6 +1003,47 @@ struct VirtualSocketPropertyTests {
                     #expect((status & 0x7F) == 0, "child should exit, status: \(status)")
                     #expect(((status >> 8) & 0xFF) == 42, "expected exit 42, status: \(status)")
                 }
+            #elseif canImport(Musl)
+                // Case A (unprotected): raw write under DFL disposition dies
+                // with SIGPIPE. Survival (exit 99) would mean the fate the
+                // protection claims to change never existed.
+                do {
+                    let first = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: false)
+                        .intoFirst()
+                    let fd = first.rawFd
+                    let pid = Musl.fork()
+                    if pid == 0 {
+                        _ = Musl.signal(SIGPIPE, SIG_DFL)
+                        var byte: UInt8 = 0xAB
+                        _ = Musl.write(fd, &byte, 1)
+                        Musl._exit(99)  // Never on Glibc/Musl: no fallthrough possible.
+                    }
+                    let status = waitForPid(pid)
+                    #expect(
+                        (status & 0x7F) > 0 && (status & 0x7F) != 0x7F,
+                        "child should die by signal, status: \(status)"
+                    )
+                    #expect((status & 0x7F) == SIGPIPE, "expected SIGPIPE, status: \(status)")
+                }
+
+                // Case B (protected): per-call MSG_NOSIGNAL turns the same
+                // write into EPIPE; the child exits 42. SIGPIPE death here
+                // means the flag did not take.
+                do {
+                    let first = try Net.Socket.makePair(domain: .unix, type: .stream, nonBlocking: false)
+                        .intoFirst()
+                    let fd = first.rawFd
+                    let pid = Musl.fork()
+                    if pid == 0 {
+                        _ = Musl.signal(SIGPIPE, SIG_DFL)
+                        var byte: UInt8 = 0xAB
+                        _ = Musl.send(fd, &byte, 1, 0x4000)  // MSG_NOSIGNAL
+                        Musl._exit(42)  // Never on Glibc/Musl: no fallthrough possible.
+                    }
+                    let status = waitForPid(pid)
+                    #expect((status & 0x7F) == 0, "child should exit, status: \(status)")
+                    #expect(((status >> 8) & 0xFF) == 42, "expected exit 42, status: \(status)")
+                }
             #endif
         }
 
@@ -1034,6 +1081,10 @@ struct VirtualSocketPropertyTests {
                 while Darwin.waitpid(pid, &status, 0) < 0 && Darwin.errno == EINTR {}
             #elseif canImport(Glibc)
                 while Glibc.waitpid(pid, &status, 0) < 0 && Glibc.errno == EINTR {}
+            #elseif canImport(Musl)
+                // Same-world errno via the backend (see hostErrno docs):
+                // no assumption about the Musl module's errno spelling.
+                while Musl.waitpid(pid, &status, 0) < 0 && IO.Error.fromErrno() == .interrupted {}
             #endif
             return status
         }

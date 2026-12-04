@@ -4,6 +4,8 @@
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #else
     // Open-flag numerics live in FS.Flags.posixFlags(for:) as explicit
     // per-platform tables; only seek/flock fallbacks remain here.

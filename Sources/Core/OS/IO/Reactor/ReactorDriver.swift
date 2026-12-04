@@ -555,7 +555,7 @@
             /// panicked off-host; callers in throwing contexts write
             /// `try Driver.host()`.
             public static func host() throws(IO.Error) -> Driver {
-                #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+                #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
                     if let current { return current }
                     if let hit = hostCache.withLock({ $0 }) { return hit }
                     let fresh = try Driver(backend: .host)

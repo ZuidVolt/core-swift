@@ -17,6 +17,8 @@
         import Darwin
     #elseif canImport(Glibc)
         import Glibc
+    #elseif canImport(Musl)
+        import Musl
     #endif
     @Suite("Process PlatformOptions & Teardown Integration Tests")
     struct ProcessPlatformOptionsTests {

@@ -6,6 +6,8 @@ import CoreCxx
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #endif
 
 extension IO {
@@ -18,7 +20,7 @@ extension IO {
         public static var current: Self {
             #if canImport(Darwin)
                 return .darwin
-            #elseif canImport(Glibc)
+            #elseif canImport(Glibc) || canImport(Musl)
                 return .linux
             #else
                 return .freestanding
@@ -287,7 +289,7 @@ extension IO {
             self.setNonBlockingHook = setNonBlocking
             self.writevHook = writev
             self.readvHook = readv
-            #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+            #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
                 self.openatHook = openat ?? hostOpenAt
                 self.unlinkHook = unlink ?? hostUnlink
                 self.mkdirHook = mkdir ?? hostMkdir
@@ -775,7 +777,7 @@ extension IO {
     }
 }
 
-#if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+#if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
     @usableFromInline
     internal func hostOpen(
         _ context: UnsafeMutableRawPointer?,
@@ -790,6 +792,8 @@ extension IO {
             return Darwin.open(path, flags, mode_t(mode))
         #elseif canImport(Glibc)
             return Glibc.open(path, flags, mode_t(mode))
+        #elseif canImport(Musl)
+            return Musl.open(path, flags, mode_t(mode))
         #endif
     }
 
@@ -811,6 +815,8 @@ extension IO {
             return Darwin.close(fd)
         #elseif canImport(Glibc)
             return Glibc.close(fd)
+        #elseif canImport(Musl)
+            return Musl.close(fd)
         #endif
     }
 
@@ -823,6 +829,8 @@ extension IO {
             return Darwin.read(fd, buf, count)
         #elseif canImport(Glibc)
             return Glibc.read(fd, buf, count)
+        #elseif canImport(Musl)
+            return Musl.read(fd, buf, count)
         #endif
     }
 
@@ -833,6 +841,8 @@ extension IO {
             return Darwin.write(fd, buf, count)
         #elseif canImport(Glibc)
             return Glibc.write(fd, buf, count)
+        #elseif canImport(Musl)
+            return Musl.write(fd, buf, count)
         #endif
     }
 
@@ -845,6 +855,8 @@ extension IO {
             return Darwin.send(fd, buf, count, flags)
         #elseif canImport(Glibc)
             return Glibc.send(fd, buf, count, flags)
+        #elseif canImport(Musl)
+            return Musl.send(fd, buf, count, flags)
         #endif
     }
 
@@ -861,6 +873,8 @@ extension IO {
             return Darwin.pread(fd, buf, count, off_t(offset))
         #elseif canImport(Glibc)
             return Glibc.pread(fd, buf, count, off_t(offset))
+        #elseif canImport(Musl)
+            return Musl.pread(fd, buf, count, off_t(offset))
         #endif
     }
 
@@ -877,6 +891,8 @@ extension IO {
             return Darwin.pwrite(fd, buf, count, off_t(offset))
         #elseif canImport(Glibc)
             return Glibc.pwrite(fd, buf, count, off_t(offset))
+        #elseif canImport(Musl)
+            return Musl.pwrite(fd, buf, count, off_t(offset))
         #endif
     }
 
@@ -886,6 +902,8 @@ extension IO {
             return Int64(Darwin.lseek(fd, off_t(offset), whence))
         #elseif canImport(Glibc)
             return Int64(Glibc.lseek(fd, off_t(offset), whence))
+        #elseif canImport(Musl)
+            return Int64(Musl.lseek(fd, off_t(offset), whence))
         #endif
     }
 
@@ -929,6 +947,17 @@ extension IO {
         #elseif canImport(Glibc)
             var st = Glibc.stat()
             if Glibc.fstat(fd, &st) != 0 { return -1 }
+            outSize?.pointee = UInt64(st.st_size)
+            outMode?.pointee = UInt32(st.st_mode)
+            let sec = Int64(st.st_mtim.tv_sec)
+            let nsec = Int64(st.st_mtim.tv_nsec)
+            let (scaled, mulOverflow) = sec.multipliedReportingOverflow(by: 1_000_000_000)
+            let (stamped, addOverflow) = scaled.addingReportingOverflow(nsec)
+            outMTimeNanos?.pointee = (mulOverflow || addOverflow) ? (sec < 0 ? .min : .max) : stamped
+            return 0
+        #elseif canImport(Musl)
+            var st = Musl.stat()
+            if Musl.fstat(fd, &st) != 0 { return -1 }
             outSize?.pointee = UInt64(st.st_size)
             outMode?.pointee = UInt32(st.st_mode)
             let sec = Int64(st.st_mtim.tv_sec)
@@ -1007,6 +1036,8 @@ extension IO {
             return Darwin.isatty(fd)
         #elseif canImport(Glibc)
             return Glibc.isatty(fd)
+        #elseif canImport(Musl)
+            return Musl.isatty(fd)
         #else
             return 0
         #endif
@@ -1020,6 +1051,10 @@ extension IO {
             return Darwin.errno
         #elseif canImport(Glibc)
             return Glibc.errno
+        #elseif canImport(Musl)
+            // Same-world rule (see hostErrno docs): musl errno comes from
+            // the C shim, not from any assumption about the Musl module.
+            return core_host_errno()
         #else
             return 0
         #endif
@@ -1033,6 +1068,8 @@ extension IO {
             Darwin.errno = 0
         #elseif canImport(Glibc)
             Glibc.errno = 0
+        #elseif canImport(Musl)
+            core_host_errno_set(0)
         #endif
     }
 
@@ -1049,6 +1086,10 @@ extension IO {
             return Darwin.errno
         #elseif canImport(Glibc)
             return Glibc.errno
+        #elseif canImport(Musl)
+            // Same-world rule (see hostErrno docs): musl errno comes from
+            // the C shim, not from any assumption about the Musl module.
+            return core_host_errno()
         #else
             return 0
         #endif
@@ -1061,6 +1102,8 @@ extension IO {
             return Darwin.unlink(path)
         #elseif canImport(Glibc)
             return Glibc.unlink(path)
+        #elseif canImport(Musl)
+            return Musl.unlink(path)
         #else
             return -1
         #endif
@@ -1073,6 +1116,8 @@ extension IO {
             return Darwin.mkdir(path, mode_t(mode))
         #elseif canImport(Glibc)
             return Glibc.mkdir(path, mode)
+        #elseif canImport(Musl)
+            return Musl.mkdir(path, mode)
         #else
             return -1
         #endif
@@ -1085,6 +1130,8 @@ extension IO {
             return Darwin.rmdir(path)
         #elseif canImport(Glibc)
             return Glibc.rmdir(path)
+        #elseif canImport(Musl)
+            return Musl.rmdir(path)
         #else
             return -1
         #endif
@@ -1097,6 +1144,8 @@ extension IO {
             return Darwin.getcwd(buf.assumingMemoryBound(to: CChar.self), count) == nil ? -1 : 0
         #elseif canImport(Glibc)
             return Glibc.getcwd(buf.assumingMemoryBound(to: CChar.self), count) == nil ? -1 : 0
+        #elseif canImport(Musl)
+            return Musl.getcwd(buf.assumingMemoryBound(to: CChar.self), count) == nil ? -1 : 0
         #else
             return -1
         #endif
@@ -1114,6 +1163,8 @@ extension IO {
             return Darwin.realpath(path, buf.assumingMemoryBound(to: CChar.self)) == nil ? -1 : 0
         #elseif canImport(Glibc)
             return Glibc.realpath(path, buf.assumingMemoryBound(to: CChar.self)) == nil ? -1 : 0
+        #elseif canImport(Musl)
+            return Musl.realpath(path, buf.assumingMemoryBound(to: CChar.self)) == nil ? -1 : 0
         #else
             return -1
         #endif
@@ -1160,6 +1211,21 @@ extension IO {
                 }
             }
             return hostErrno() == 0 ? 0 : -1
+        #elseif canImport(Musl)
+            guard let dir = Musl.opendir(cPath) else { return -1 }
+            defer { Musl.closedir(dir) }
+            hostZeroErrno()
+            while let ent = Musl.readdir(dir) {
+                // NOTE: see Darwin branch above — the name pointer must not
+                // escape the withUnsafeBytes scope.
+                withUnsafeBytes(of: ent.pointee.d_name) { raw in
+                    guard let name = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return }
+                    if name[0] == 0x2E, name[1] == 0 { return }  // "."
+                    if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { return }  // ".."
+                    visit(visitCtx, name)
+                }
+            }
+            return hostErrno() == 0 ? 0 : -1
         #else
             return -1
         #endif
@@ -1176,6 +1242,8 @@ extension IO {
             return Darwin.rename(oldPath, newPath)
         #elseif canImport(Glibc)
             return Glibc.rename(oldPath, newPath)
+        #elseif canImport(Musl)
+            return Musl.rename(oldPath, newPath)
         #else
             return -1
         #endif

@@ -6,6 +6,8 @@ import Testing
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(Musl)
+    import Musl
 #endif
 
 @Suite("File and Directory Open Parity & Deduplication", .serialized)
@@ -39,6 +41,8 @@ struct FSDeduplicationTests: VerifiedSuite {
             _ = Darwin.unlink("/tmp/core_swift_judo_dedup_test.tmp")
         #elseif canImport(Glibc)
             _ = Glibc.unlink("/tmp/core_swift_judo_dedup_test.tmp")
+        #elseif canImport(Musl)
+            _ = Musl.unlink("/tmp/core_swift_judo_dedup_test.tmp")
         #endif
     }
 
@@ -47,6 +51,8 @@ struct FSDeduplicationTests: VerifiedSuite {
             _ = Darwin.rmdir("/tmp/core_swift_judo_subdir")
         #elseif canImport(Glibc)
             _ = Glibc.rmdir("/tmp/core_swift_judo_subdir")
+        #elseif canImport(Musl)
+            _ = Musl.rmdir("/tmp/core_swift_judo_subdir")
         #endif
     }
 
@@ -83,6 +89,8 @@ struct FSDeduplicationTests: VerifiedSuite {
             _ = Darwin.mkdir("/tmp/core_swift_judo_subdir", 0o755)
         #elseif canImport(Glibc)
             _ = Glibc.mkdir("/tmp/core_swift_judo_subdir", 0o755)
+        #elseif canImport(Musl)
+            _ = Musl.mkdir("/tmp/core_swift_judo_subdir", 0o755)
         #endif
         defer { Self.cleanupTestDir() }
 

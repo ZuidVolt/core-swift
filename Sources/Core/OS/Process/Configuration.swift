@@ -8,6 +8,8 @@
         public import Darwin
     #elseif canImport(Glibc)
         public import Glibc
+    #elseif canImport(Musl)
+        public import Musl
     #endif
 
     // MARK: - TerminationStatus

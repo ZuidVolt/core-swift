@@ -20,7 +20,7 @@ extension FS {
         public typealias Borrowed = FS.BorrowedFile
         public internal(set) var rawFd: Int32
 
-        #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+        #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
             /// The default process-wide host POSIX I/O backend.
             ///
             /// Set once at boot before spawning concurrent tasks (same contract

@@ -1,8 +1,10 @@
-#if CORE_HAS_THREADS || ((!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+#if CORE_HAS_THREADS || ((!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
     #if canImport(Darwin)
         import Darwin
     #elseif os(Linux) && canImport(Glibc)
         import Glibc
+    #elseif os(Linux) && canImport(Musl)
+        import Musl
     #endif
 #endif
 
@@ -22,7 +24,7 @@
             _ handle: UnsafeMutablePointer<UInt>, entry: @escaping Entry, context: UnsafeMutableRawPointer
         ) -> Int32 {
             handle.pointee = 0
-            #if CORE_HAS_THREADS || ((!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+            #if CORE_HAS_THREADS || ((!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
                 #if canImport(Darwin)
                     var thread: pthread_t?
                     let error = pthread_create(&thread, nil, entry, context)
@@ -59,7 +61,7 @@
         }
 
         static func join(_ handle: UInt) -> Int32 {
-            #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+            #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
                 guard handle != 0 else { return 22 }
                 #if canImport(Darwin)
                     guard let thread = pthread_t(bitPattern: handle) else { return 22 }
@@ -73,7 +75,7 @@
         }
 
         static func detach(_ handle: UInt) -> Int32 {
-            #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+            #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
                 guard handle != 0 else { return 22 }
                 #if canImport(Darwin)
                     guard let thread = pthread_t(bitPattern: handle) else { return 22 }

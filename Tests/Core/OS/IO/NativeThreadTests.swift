@@ -115,7 +115,7 @@ import Testing
             #expect(backend.descriptors.isEmpty)
         }
 
-        #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+        #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
             @Test("Native create and join preserve the raw context and return errors")
             func nativeCreateAndJoin() {
                 var value = 0

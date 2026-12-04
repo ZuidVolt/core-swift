@@ -148,7 +148,7 @@ public struct ClockBackend: Copyable, @unchecked Sendable {
     }
 }
 
-#if CORE_FREESTANDING || Embedded || hasFeature(Embedded) || arch(arm) || !(canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+#if CORE_FREESTANDING || Embedded || hasFeature(Embedded) || arch(arm) || !(canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
     @usableFromInline
     internal func unconfiguredMonotonicNanos() -> UInt64 {
         fatalError("Clock.backend accessed before firmware installed a timer hook")
@@ -206,7 +206,7 @@ public enum Clock {
         public static var localBackend: ClockBackend?
     #endif
 
-    #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && canImport(Glibc))))
+    #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
         /// Default process-wide host clock backend.
         public static nonisolated(unsafe) var defaultBackend = ClockBackend(
             resolution: .nanoseconds,

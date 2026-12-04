@@ -1,8 +1,10 @@
-#if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+#if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
     #if canImport(Darwin)
         import Darwin
     #elseif os(Linux) && canImport(Glibc)
         import Glibc
+    #elseif os(Linux) && canImport(Musl)
+        import Musl
     #endif
 
     internal enum NativeSync {

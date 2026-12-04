@@ -42,7 +42,7 @@ struct TimeTests {
 
     @Test("Host capability selection matches Swift and C++ configuration")
     func testHostCapabilitySelection() {
-        #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+        #if !CORE_FREESTANDING && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
             #expect(CORE_HAS_HOST_SERVICES == 1)
             #expect(
                 unsafeBitCast(Allocator.default.proc, to: UInt.self)
@@ -63,7 +63,7 @@ struct TimeTests {
         #expect(FS.File.defaultBackend.platform == IO.Platform.current)
     }
 
-    #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && canImport(Glibc)))
+    #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
         @Test("VirtualIO real waits do not advance the installed virtual clock")
         func testVirtualIOHostWait() {
             withVirtualClock {
