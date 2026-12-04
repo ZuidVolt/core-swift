@@ -1654,34 +1654,26 @@ func runAlpineMuslGuest() {
     // post-mortem inspection.
     let apkovlSrc = "\(alpineDir)/apkovl-src"
     let localD = "\(apkovlSrc)/etc/local.d/99-core-smoke.start"
+    // The USB disk arrives read-only under QEMU ("would change RO state"
+    // if mounted rw); read-only is all the guest binary needs.
     let wantScript =
         "#!/bin/sh\n" +
         "echo \"ALPINE SCRIPT: entered local.d\"\n" +
-        // The USB disk arrives read-only under QEMU ("would change RO state"
-        // if mounted rw); read-only is all the guest binary needs.
         "mkdir -p /mnt/usb\n" +
         "if mount -t vfat -o ro /dev/sda1 /mnt/usb 2>/dev/null; then\n" +
         "  echo \"ALPINE SCRIPT: mounted USB FAT read-only at /mnt/usb\"\n" +
-        "else\n" +
-        "  MNT=\"$(grep -E '^/dev/sda1 ' /proc/mounts 2>/dev/null | head -1 | cut -d' ' -f2)\"\n" +
-        "  if [ -n \"$MNT\" ]; then\n" +
-        "    mkdir -p /mnt/usb\n" +
-        "    mount --bind \"$MNT\" /mnt/usb 2>/dev/null && echo \"ALPINE SCRIPT: bind-mounted $MNT\"\n" +
-        "  fi\n" +
         "fi\n" +
-        "{\n" +
-        "echo \"ALPINE GUEST: $(uname -m) $(cat /etc/alpine-release 2>/dev/null)\"\n" +
         "echo \"ALPINE LIBC: $(ldd /bin/sh 2>&1 | head -1)\"\n" +
-        "ls /lib/libc.musl-*.so.1\n" +
-        "} > /tmp/smoke-debug.txt 2>&1\n" +
-        "echo \"ALPINE SCRIPT: wrote /tmp/smoke-debug.txt\"\n" +
-        "echo \"ALPINE LIBC: $(ldd /bin/sh 2>&1 | head -1)\"\n" +
-        "echo \"ALPINE RESULT: BOOT-OK (musl userspace alive; no guest binary yet)\"\n" +
         "GUEST=\"\"\n" +
         "if [ -x /mnt/usb/core-guest-smoke ]; then GUEST=/mnt/usb/core-guest-smoke; fi\n" +
         "if [ -n \"$GUEST\" ]; then\n" +
         "  echo \"ALPINE GUEST-BINARY: $GUEST\"\n" +
+        "  file \"$GUEST\" 2>/dev/null || true\n" +
         "  \"$GUEST\"\n" +
+        "  echo \"ALPINE GUEST EXIT: $?\"\n" +
+        "  dmesg | tail -3\n" +
+        "else\n" +
+        "  echo \"ALPINE RESULT: BOOT-OK (musl userspace alive; no guest binary yet)\"\n" +
         "fi\n"
     var apkovlStale = needsRebuild(output: apkovl, inputs: [tarball])
     if (try? String(contentsOfFile: localD, encoding: .utf8)) != wantScript { apkovlStale = true }
@@ -1701,6 +1693,7 @@ func runAlpineMuslGuest() {
 
     // FAT SD image (apkovl + apks/ + optional guest binary), rebuilt when inputs change.
     let hasGuest = fileManager.fileExists(atPath: guestSmoke)
+    print("  Alpine guest binary: \(hasGuest ? guestSmoke : "(none yet — BOOT-OK mode)")")
     let apksMarker = "\(alpineDir)/apks-extracted"
     if !fileManager.fileExists(atPath: apksMarker) {
         print("  ⚙ Extracting Alpine package repository (one-time, ~200MB)...")
