@@ -40,8 +40,33 @@ jobs:
       - name: Build (Debug)
         run: swift build
 
-      - name: Run tests
+      - name: Run tests (macOS)
+        if: runner.os == 'macOS'
         run: swift test
+
+      - name: Run tests (Linux, line-buffered with hang diagnostics)
+        if: runner.os == 'Linux'
+        run: |
+          set -u
+          stdbuf -oL -eL swift test --no-parallel &
+          TEST_PID=$!
+          DEADLINE=$((SECONDS + 180))
+          while kill -0 "$TEST_PID" 2>/dev/null; do
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then
+              echo "::error::swift test exceeded 180s; dumping process tree and thread wchan"
+              ps -ef | grep -E 'swift-test|CoreTests|CorePicoTests|bash|sleep' | grep -v grep || true
+              for p in $(pgrep -f 'CoreTests-test-runner|CorePicoTests-test-runner'); do
+                echo "=== PID $p ($(cat /proc/$p/comm 2>/dev/null)) ==="
+                for t in /proc/$p/task/*; do
+                  echo "  TID $(basename "$t") ($(cat "$t/comm" 2>/dev/null)): $(cat "$t/wchan" 2>/dev/null)"
+                done
+              done
+              kill -KILL "$TEST_PID" 2>/dev/null || true
+              exit 124
+            fi
+            sleep 1
+          done
+          wait "$TEST_PID"
 
       - name: Verify freestanding Core build
         env:
