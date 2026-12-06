@@ -11,14 +11,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    name: Build & Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  linux:
+    name: Linux (Debug, Test, Freestanding)
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-27]
 
     steps:
       - name: Checkout
@@ -33,42 +29,50 @@ jobs:
           path: |
             .build/repositories
             .build/checkouts
-          key: ${{ runner.os }}-spm-${{ hashFiles('Package.swift') }}
+          key: Linux-spm-${{ hashFiles('Package.swift') }}
           restore-keys: |
-            ${{ runner.os }}-spm-
+            Linux-spm-
 
       - name: Build (Debug)
         run: swift build
 
-      - name: Run tests (macOS)
-        if: runner.os == 'macOS'
+      - name: Run tests
         run: swift test
 
-      - name: Run tests (Linux, line-buffered with hang diagnostics)
-        if: runner.os == 'Linux'
-        run: |
-          set -u
-          stdbuf -oL -eL swift test --no-parallel &
-          TEST_PID=$!
-          DEADLINE=$((SECONDS + 180))
-          while kill -0 "$TEST_PID" 2>/dev/null; do
-            if [ "$SECONDS" -ge "$DEADLINE" ]; then
-              echo "::error::swift test exceeded 180s; dumping process tree and thread wchan"
-              ps -ef | grep -E 'swift-test|CoreTests|CorePicoTests|bash|sleep' | grep -v grep || true
-              for p in $(pgrep -f 'CoreTests-test-runner|CorePicoTests-test-runner'); do
-                echo "=== PID $p ($(cat /proc/$p/comm 2>/dev/null)) ==="
-                for t in /proc/$p/task/*; do
-                  echo "  TID $(basename "$t") ($(cat "$t/comm" 2>/dev/null)): $(cat "$t/wchan" 2>/dev/null)"
-                done
-              done
-              kill -KILL "$TEST_PID" 2>/dev/null || true
-              exit 124
-            fi
-            sleep 1
-          done
-          wait "$TEST_PID"
+      - name: Build (Freestanding)
+        env:
+          CORE_FREESTANDING: "1"
+        run: swift build --scratch-path .build-fs --target Core
 
-      - name: Verify freestanding Core build
+  macos:
+    name: macOS (Debug, Test, Freestanding)
+    runs-on: macos-26
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Cache SwiftPM repositories
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build/repositories
+            .build/checkouts
+          key: macOS-spm-${{ hashFiles('Package.swift') }}
+          restore-keys: |
+            macOS-spm-
+
+      - name: Build (Debug)
+        run: swift build
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build (Freestanding)
         env:
           CORE_FREESTANDING: "1"
         run: swift build --scratch-path .build-fs --target Core

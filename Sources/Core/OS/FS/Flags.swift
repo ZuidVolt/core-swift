@@ -41,9 +41,17 @@ extension FS {
             create: 512, exclusive: 2_048, truncate: 1_024, append: 8,
             nonBlocking: 4, closeOnExec: 16_777_216, sync: 128, directory: 1_048_576)
 
-        public static let linux = Self(
-            create: 64, exclusive: 128, truncate: 512, append: 1_024,
-            nonBlocking: 2_048, closeOnExec: 524_288, sync: 1_052_672, directory: 65_536)
+        #if arch(arm64) || arch(arm)
+            // ARM/AArch64 Linux defines O_DIRECTORY as 0o40000 (16_384);
+            // 0o200000 (65_536) is O_DIRECT there and causes EINVAL.
+            public static let linux = Self(
+                create: 64, exclusive: 128, truncate: 512, append: 1_024,
+                nonBlocking: 2_048, closeOnExec: 524_288, sync: 1_052_672, directory: 16_384)
+        #else
+            public static let linux = Self(
+                create: 64, exclusive: 128, truncate: 512, append: 1_024,
+                nonBlocking: 2_048, closeOnExec: 524_288, sync: 1_052_672, directory: 65_536)
+        #endif
 
         public static func bits(for platform: IO.Platform) -> Self {
             switch platform {
