@@ -1,10 +1,10 @@
 name: CI
 
+# Automatic CI disabled while investigating the ubuntu-26.04 parallel test hang
+# (see References/ubuntu-26.04-parallel-hang-postmortem.md). Trigger manually via
+# Actions -> CI -> Run workflow when ready to re-test.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -44,38 +44,39 @@ jobs:
           CORE_FREESTANDING: "1"
         run: swift build --scratch-path .build-fs --target Core
 
-  macos:
-    name: macOS (Debug, Test, Freestanding)
-    runs-on: macos-26
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show Swift version
-        run: swift --version
-
-      - name: Cache SwiftPM repositories
-        uses: actions/cache@v4
-        with:
-          path: |
-            .build/repositories
-            .build/checkouts
-          key: macOS-spm-${{ hashFiles('Package.swift') }}
-          restore-keys: |
-            macOS-spm-
-
-      - name: Build (Debug)
-        run: swift build
-
-      - name: Run tests
-        run: swift test
-
-      - name: Build (Freestanding)
-        env:
-          CORE_FREESTANDING: "1"
-        run: swift build --scratch-path .build-fs --target Core
+  # Re-enable once GitHub-hosted runners ship macos-27 (Package.swift targets .macOS(.v27)).
+  # macos:
+  #   name: macOS (Debug, Test, Freestanding)
+  #   runs-on: macos-27
+  #   timeout-minutes: 10
+  #
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
+  #
+  #     - name: Show Swift version
+  #       run: swift --version
+  #
+  #     - name: Cache SwiftPM repositories
+  #       uses: actions/cache@v4
+  #       with:
+  #         path: |
+  #           .build/repositories
+  #           .build/checkouts
+  #         key: macOS-spm-${{ hashFiles('Package.swift') }}
+  #         restore-keys: |
+  #           macOS-spm-
+  #
+  #     - name: Build (Debug)
+  #       run: swift build
+  #
+  #     - name: Run tests
+  #       run: swift test
+  #
+  #     - name: Build (Freestanding)
+  #       env:
+  #         CORE_FREESTANDING: "1"
+  #       run: swift build --scratch-path .build-fs --target Core
 
   cxx-lint:
     name: C++ Format & Tidy
