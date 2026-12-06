@@ -395,21 +395,23 @@ struct TimeTests {
         #expect(t0 < t0 + Duration.seconds(1))
     }
 
-    @Test("Date bridge round-trips to sub-microsecond precision")
-    func testDateBridge() {
-        let date = Foundation.Date()
-        let moment = UnixMoment(date)
-        #expect(abs(moment.asDate.timeIntervalSince(date)) < 0.000_001)
-        // Whole seconds survive Double exactly (1.7e9 << 2^53); nanoseconds
-        // do not (1.7e18 >> 2^53) — the bridge is log-line-precise, not exact.
-        #expect(UnixMoment(moment.asDate).epochSeconds == moment.epochSeconds)
-    }
+    #if FoundationInterop && !Embedded
+        @Test("Date bridge round-trips to sub-microsecond precision")
+        func testDateBridge() {
+            let date = Foundation.Date()
+            let moment = UnixMoment(date)
+            #expect(abs(moment.asDate.timeIntervalSince(date)) < 0.000_001)
+            // Whole seconds survive Double exactly (1.7e9 << 2^53); nanoseconds
+            // do not (1.7e18 >> 2^53) — the bridge is log-line-precise, not exact.
+            #expect(UnixMoment(moment.asDate).epochSeconds == moment.epochSeconds)
+        }
 
-    @Test("TimeInterval bridge matches floatSeconds policy")
-    func testTimeIntervalBridge() {
-        #expect(Duration(timeInterval: 1.5) == Duration.floatSeconds(1.5))
-        #expect(abs(Duration.seconds(2).timeInterval - 2.0) < 0.000_000_001)
-    }
+        @Test("TimeInterval bridge matches floatSeconds policy")
+        func testTimeIntervalBridge() {
+            #expect(Duration(timeInterval: 1.5) == Duration.floatSeconds(1.5))
+            #expect(abs(Duration.seconds(2).timeInterval - 2.0) < 0.000_000_001)
+        }
+    #endif
 
     @Test("Duration division matches Foundation Duration division")
     func testDurationDivisionParity() {

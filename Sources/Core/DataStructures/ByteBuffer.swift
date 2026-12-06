@@ -1,7 +1,7 @@
 // Sources/Core/DataStructures/ByteBuffer.swift
 import CoreCxx
 
-#if !Embedded
+#if FoundationInterop && !Embedded
     public import Foundation
 #endif
 
@@ -196,7 +196,7 @@ public struct ByteBuffer: ~Copyable {
     }
 }
 
-#if !Embedded
+#if FoundationInterop && !Embedded
     extension ByteBuffer {
         /// Copies the active bytes into a Foundation Data object.
         public var asData: Foundation.Data {

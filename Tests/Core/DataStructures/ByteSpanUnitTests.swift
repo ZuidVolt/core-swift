@@ -500,7 +500,7 @@ struct ByteBufferTests {
         #expect(span.readUInt64LE(at: 7) == 0x0102_0304_0506_0708)
     }
 
-    #if !Embedded
+    #if FoundationInterop && !Embedded
         @Test("Foundation Data bridge")
         func testFoundationBridge() {
             var buf = ByteBuffer(capacity: 16)

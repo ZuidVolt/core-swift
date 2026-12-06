@@ -15,10 +15,10 @@ build *args:
 
 format:
     swift-format -r -p {{ SOURCE }} --in-place --configuration .swift-format.json
-    clang-format -i Sources/CoreCxx/*.cpp Sources/CoreCxx/include/*.hpp
+    clang-format -i Sources/CoreCxx/*.cpp Sources/CoreCxx/priv/*.hpp Sources/CoreCxx/include/*.h
 
 clang-format-check:
-    clang-format --dry-run --Werror Sources/CoreCxx/*.cpp Sources/CoreCxx/include/*.hpp
+    clang-format --dry-run --Werror Sources/CoreCxx/*.cpp Sources/CoreCxx/priv/*.hpp Sources/CoreCxx/include/*.h
 
 clang-tidy:
     clang-tidy Sources/CoreCxx/*.cpp \
@@ -30,6 +30,7 @@ clang-tidy:
         -fno-rtti \
         -nostdinc++ \
         -ISources/CoreCxx/include \
+        -ISources/CoreCxx/priv \
         -DCORE_FREESTANDING=1 \
         -Wnullability \
         -Wnullability-completeness \

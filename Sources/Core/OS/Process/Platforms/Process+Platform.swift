@@ -186,7 +186,7 @@
                     var cur = environPtr
                     while let entry = cur.pointee {
                         if let eq = strchr(entry, Int32(UInt8(ascii: "="))) {
-                            let keyLen = eq - entry
+                            let keyLen = UnsafePointer(eq) - entry
                             var isOverridden = false
                             for (k, v) in overrides {
                                 if k.rawValue.utf8.count == keyLen, strncmp(entry, k.rawValue, keyLen) == 0 {
@@ -229,7 +229,7 @@
                         var cur = environPtr
                         while let entry = cur.pointee {
                             if let eq = strchr(entry, Int32(UInt8(ascii: "="))) {
-                                let keyLen = eq - entry
+                                let keyLen = UnsafePointer(eq) - entry
                                 var overrideVal: String??
                                 for (k, v) in overrides {
                                     if k.rawValue.utf8.count == keyLen, strncmp(entry, k.rawValue, keyLen) == 0 {

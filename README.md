@@ -2,7 +2,7 @@
 
 A standard library for Swift 6.4 that scales from microcontrollers to servers without making you rewrite your algorithms.
 
-`Core has zero Foundation dependency, so it runs standalone on bare-metal and embedded targets. On macOS and Linux, it works alongside Foundation without fighting it. You can drop it into an existing app, write quick CLI scripts with it, or compile the same data structures and parsers for an RP2040.
+`Core` has zero Foundation dependency by default, so it runs standalone on bare-metal and embedded targets and compiles without pulling in `Foundation`. On macOS and Linux, it works alongside Foundation without fighting it, and you can opt into `Data`, `Date`, and `TimeInterval` convenience bridges via the `FoundationInterop` package trait. You can drop it into an existing app, write quick CLI scripts with it, or compile the same data structures and parsers for an RP2040.
 
 ## The performance dial
 
@@ -16,7 +16,7 @@ The point is one vocabulary across the whole stack. A parser written over `ByteS
 
 ## Products
 
-- **`Core`**: The standard library (`Sources/Core`) backed by freestanding C++20 (`Sources/CoreCxx`). No Foundation dependency.
+- **`Core`**: The standard library (`Sources/Core`) backed by freestanding C++20 (`Sources/CoreCxx`) exposed through a pure C11 ABI header (`core_cxx_abi.h`). Consumers do not need C++ interop enabled, and `Core` has no default Foundation dependency.
 - **`CorePico`**: RP2040 and RP2350 register and peripheral abstractions (`Sources/CorePico`) built on `Core`.
 
 ## What is inside
@@ -45,6 +45,18 @@ dependencies: [
 ]
 ```
 
+If you want `Foundation.Data`, `Date`, and `TimeInterval` convenience bridges on `ByteBuffer`, `ByteSpan`, `UnixMoment`, and `Duration`, opt in via the `FoundationInterop` package trait (off by default so `Core` does not pull in `Foundation`):
+
+```swift
+dependencies: [
+    .package(
+        url: "https://github.com/ZuidVolt/core-swift.git",
+        branch: "main",
+        traits: ["FoundationInterop"]
+    ),
+]
+```
+
 Then depend on `Core` (or `CorePico`) in your target:
 
 ```swift
@@ -65,6 +77,7 @@ swift build -c release
 
 # Run the test suite (CoreTests + CorePicoTests)
 swift test
+swift test --traits FoundationInterop --scratch-path .build-foundation
 
 # Check freestanding compilation
 CORE_FREESTANDING=1 swift build --target Core

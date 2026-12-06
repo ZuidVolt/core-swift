@@ -1,5 +1,5 @@
 // Sources/Core/Time/WallClock.swift
-#if !Embedded
+#if FoundationInterop && !Embedded
     public import Foundation
 #endif
 
@@ -116,7 +116,7 @@ public enum WallClock {
     }
 }
 
-#if !Embedded
+#if FoundationInterop && !Embedded
     extension UnixMoment {
         /// Bridges a Foundation `Date` (truncates sub-nanosecond precision).
         @inlinable

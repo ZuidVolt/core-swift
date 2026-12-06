@@ -31,3 +31,19 @@ void CRArena::reset() noexcept {
 usize CRArena::remaining() const noexcept {
     return (offset <= capacity) ? (capacity - offset) : 0;
 }
+
+extern "C" {
+
+void* _Nullable core_arena_alloc(CRArena* _Nonnull arena, usize size, usize alignment) noexcept {
+    return arena->alloc(size, alignment);
+}
+
+void core_arena_reset(CRArena* _Nonnull arena) noexcept {
+    arena->reset();
+}
+
+usize core_arena_remaining(const CRArena* _Nonnull arena) noexcept {
+    return arena->remaining();
+}
+
+} // extern "C"

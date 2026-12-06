@@ -94,3 +94,32 @@ bool CRPool::owns(const void* _Nonnull ptr) const noexcept {
 usize CRPool::remaining_blocks() const noexcept {
     return (allocated_count <= total_blocks) ? (total_blocks - allocated_count) : 0;
 }
+
+extern "C" {
+
+void core_pool_init(CRPool* _Nonnull pool, u8* _Nullable mem, usize cap, usize block_sz,
+                    usize block_aln) noexcept {
+    pool->init(mem, cap, block_sz, block_aln);
+}
+
+void* _Nullable core_pool_alloc(CRPool* _Nonnull pool) noexcept {
+    return pool->alloc();
+}
+
+void core_pool_dealloc(CRPool* _Nonnull pool, void* _Nonnull ptr) noexcept {
+    pool->dealloc(ptr);
+}
+
+void core_pool_reset(CRPool* _Nonnull pool) noexcept {
+    pool->reset();
+}
+
+bool core_pool_owns(const CRPool* _Nonnull pool, const void* _Nonnull ptr) noexcept {
+    return pool->owns(ptr);
+}
+
+usize core_pool_remaining_blocks(const CRPool* _Nonnull pool) noexcept {
+    return pool->remaining_blocks();
+}
+
+} // extern "C"

@@ -4,4 +4,5 @@
 -fno-rtti
 -nostdinc++
 -Iinclude
+-Ipriv
 -DCORE_FREESTANDING=1

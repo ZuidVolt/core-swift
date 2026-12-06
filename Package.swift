@@ -38,7 +38,6 @@ let baseSwiftSettings: [SwiftSetting] = [
     .enableUpcomingFeature("NonescapableTypes"),
     .enableExperimentalFeature("Lifetimes"),
     .enableExperimentalFeature("BorrowingSequence"),
-    .interoperabilityMode(.Cxx),
     .treatAllWarnings(as: .error),
 ]
 
@@ -74,14 +73,23 @@ let package = Package(
             targets: ["CorePico"]
         ),
     ],
+    traits: [
+        .trait(
+            name: "FoundationInterop",
+            description:
+                "Enables Foundation Data, Date, and TimeInterval convenience bridges on ByteBuffer, ByteSpan, UnixMoment, and Duration."
+        ),
+        .default(enabledTraits: []),
+    ],
     dependencies: [
-        .package(url: "https://github.com/x-sheep/swift-property-based.git", from: "2.0.0"),
+        .package(url: "https://github.com/x-sheep/swift-property-based.git", from: "2.0.0")
     ],
     targets: [
         .target(
             name: "CoreCxx",
             cxxSettings: [
-                .headerSearchPath("include")
+                .headerSearchPath("include"),
+                .headerSearchPath("priv"),
             ] + capabilityCxxSettings
         ),
         .target(

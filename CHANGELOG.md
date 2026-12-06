@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `Core` standard library foundation targeting Swift 6.4 (`~Copyable`, `~Escapable`, typed throws, C++20 interop, zero Foundation dependency in `Sources/`).
+- `Core` standard library foundation targeting Swift 6.4 (`~Copyable`, `~Escapable`, typed throws, freestanding C++20 backend over a pure C11 ABI, zero default Foundation dependency).
+- Opt-in `FoundationInterop` Swift 6.4 package trait (off by default) for `Data`, `Date`, and `TimeInterval` bridges on `ByteBuffer`, `ByteSpan`, `UnixMoment`, and `Duration`.
 - Memory subsystem: `Arena`, `BufferArena`, `PoolAllocator`, `GenerationalPool`, `FixedGenerationalPool`, and C-convention procedural `Allocator`.
 - Data structures: `ByteSpan`, `MutableByteSpan`, `StringSpan`, `ByteBuffer`, `InlineByteBuffer`, `ByteReader`, `ByteWriter`, `List`, `FixedList`, `InlineList`, `InlineString`, `StringBuilder`, SIMD SwissTable `HashMap`/`HashSet`/`InlineHashMap`/`InlineHashSet`, and lock-free `SPSCRingBuffer`.
 - Parsers and algorithms: zero-allocation SIMD `MicroJSONReader`, `PureJson` value/reader/writer, edit distance, and streaming statistics.
@@ -23,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped `.swift-version` to `6.4.3`.
 - Updated `justfile` for Swift 6.4's default `swiftbuild` output layout (`.build/debug` and `.build/release`) and C++20 `clang-tidy` flags.
 - Decoupled unused transitive `#include` directives from `Sources/CoreCxx/include/core_arena.hpp`.
+- Exposed `CoreCxx` through a pure C11 freestanding ABI header (`Sources/CoreCxx/include/core_cxx_abi.h`), moving internal C++20 headers to `Sources/CoreCxx/priv/` and dropping `.interoperabilityMode(.Cxx)` from `Core` and downstream consumers. This also unblocks Swift 6.4 local CAS compilation caching (`-cache-compile-job -cas-path`).
+- Split `Sources/Core/OS/IO/VirtualIO.swift` and `Tests/Core/OS/FS/FSTests.swift` into smaller focused files for faster incremental and parallel compilation.
+- Fixed arm64/arm Linux `O_DIRECTORY` flag value (`16_384` vs `65_536` on x86_64) in `Sources/Core/OS/FS/Flags.swift`.
 - Pruned 289 `@inlinable` annotations from public non-generic OS syscall wrappers to reduce `.swiftmodule` size without changing the public API.
 
 ### Removed

@@ -61,7 +61,7 @@ public struct PoolAllocator: ~Copyable {
             alignment > 0 && (alignment & (alignment - 1)) == 0,
             "PoolAllocator alignment must be a non-zero power of two (C++ mask math assumes it)"
         )
-        let totalBytes = Int(CRPool.required_buffer_size(usize(blockCount), usize(blockSize), usize(alignment)))
+        let totalBytes = Int(core_pool_required_buffer_size(usize(blockCount), usize(blockSize), usize(alignment)))
 
         guard let rawPtr = arena.pointee.allocateRaw(bytes: totalBytes, alignment: alignment) else {
             panic("Failed to allocate backing memory for PoolAllocator in Arena")
@@ -91,7 +91,9 @@ public struct PoolAllocator: ~Copyable {
         let align = max(alignment, MemoryLayout<UnsafeRawPointer>.size)
 
         self.isHeapAllocated = false
-        self.cxxPool = CRPool(
+        self.cxxPool = CRPool()
+        core_pool_init(
+            &self.cxxPool,
             buffer.baseAddress!.assumingMemoryBound(to: UInt8.self),
             usize(buffer.count),
             usize(blockSize),
@@ -115,7 +117,9 @@ public struct PoolAllocator: ~Copyable {
         let rawPtr = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: align)
 
         self.isHeapAllocated = true
-        self.cxxPool = CRPool(
+        self.cxxPool = CRPool()
+        core_pool_init(
+            &self.cxxPool,
             rawPtr.assumingMemoryBound(to: UInt8.self),
             usize(size),
             usize(blockSize),
@@ -133,7 +137,7 @@ public struct PoolAllocator: ~Copyable {
     /// Returns `nil` when all blocks in the pool are currently allocated.
     @inlinable
     public mutating func allocate() -> UnsafeMutableRawPointer? {
-        cxxPool.alloc()
+        core_pool_alloc(&cxxPool)
     }
 
     /// Allocates an uninitialized block typed as `Element`.
@@ -155,7 +159,7 @@ public struct PoolAllocator: ~Copyable {
     /// Deallocates a single block back to the pool in O(1) time, prepending it to the free-list.
     @inlinable
     public mutating func deallocate(_ pointer: UnsafeMutableRawPointer) {
-        cxxPool.dealloc(pointer)
+        core_pool_dealloc(&cxxPool, pointer)
     }
 
     /// Deallocates a typed block back to the pool in O(1) time.
@@ -167,13 +171,14 @@ public struct PoolAllocator: ~Copyable {
     /// Resets the pool free-list to initial state, reclaiming all blocks instantly.
     @inlinable
     public mutating func reset() {
-        cxxPool.reset()
+        core_pool_reset(&cxxPool)
     }
 
     /// Validates whether the given pointer belongs to a valid block inside this pool.
     @inlinable
     public func owns(_ pointer: UnsafeRawPointer) -> Bool {
-        cxxPool.owns(pointer)
+        var pool = cxxPool
+        return core_pool_owns(&pool, pointer)
     }
 
     /// Usable payload size of each block in bytes (aligned to block alignment).
@@ -203,7 +208,8 @@ public struct PoolAllocator: ~Copyable {
     /// Number of blocks remaining and available for allocation.
     @inlinable
     public var remainingBlocks: Int {
-        Int(cxxPool.remaining_blocks())
+        var pool = cxxPool
+        return Int(core_pool_remaining_blocks(&pool))
     }
 
     /// Whether all blocks in the pool are currently free.
@@ -215,7 +221,8 @@ public struct PoolAllocator: ~Copyable {
     /// Whether all blocks in the pool are currently allocated.
     @inlinable
     public var isFull: Bool {
-        cxxPool.remaining_blocks() == 0
+        var pool = cxxPool
+        return core_pool_remaining_blocks(&pool) == 0
     }
 
     /// Executes a closure with a unified procedural Allocator handle pointing to this PoolAllocator.

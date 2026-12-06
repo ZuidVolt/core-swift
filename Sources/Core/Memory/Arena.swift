@@ -46,8 +46,9 @@ public struct Arena: ~Copyable {
         }
         self.memory = UnsafeMutableRawBufferPointer(start: pointer, count: size)
         self.cxxArena = CRArena(
-            pointer.assumingMemoryBound(to: UInt8.self),
-            usize(size)
+            buffer: pointer.assumingMemoryBound(to: UInt8.self),
+            capacity: usize(size),
+            offset: 0
         )
     }
 
@@ -58,8 +59,9 @@ public struct Arena: ~Copyable {
         precondition(buffer.baseAddress != nil, "Arena buffer baseAddress cannot be nil")
         self.memory = buffer
         self.cxxArena = CRArena(
-            buffer.baseAddress!.assumingMemoryBound(to: UInt8.self),
-            usize(buffer.count)
+            buffer: buffer.baseAddress!.assumingMemoryBound(to: UInt8.self),
+            capacity: usize(buffer.count),
+            offset: 0
         )
         self.backing = .borrowed
     }
@@ -98,7 +100,8 @@ public struct Arena: ~Copyable {
     /// Remaining available bytes in the arena.
     @inlinable
     public var remainingBytes: Int {
-        Int(cxxArena.remaining())
+        var arena = cxxArena
+        return Int(core_arena_remaining(&arena))
     }
 
     /// Allocates an uninitialized contiguous raw buffer of `bytes` with specified power-of-two alignment.
@@ -116,7 +119,7 @@ public struct Arena: ~Copyable {
             alignment > 0 && (alignment & (alignment - 1)) == 0,
             "Arena alignment must be a non-zero power of two"
         )
-        guard let ptr = cxxArena.alloc(usize(bytes), usize(alignment)) else {
+        guard let ptr = core_arena_alloc(&cxxArena, usize(bytes), usize(alignment)) else {
             return nil
         }
         return ptr
@@ -125,7 +128,7 @@ public struct Arena: ~Copyable {
     /// Resets the bump pointer to zero without releasing underlying virtual memory.
     @inlinable
     public mutating func reset() {
-        cxxArena.reset()
+        core_arena_reset(&cxxArena)
     }
 
     /// Rewinds the bump pointer to a previous checkpoint.

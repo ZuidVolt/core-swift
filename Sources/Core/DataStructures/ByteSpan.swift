@@ -1,7 +1,7 @@
 // Sources/Core/DataStructures/ByteSpan.swift
 public import CoreCxx
 
-#if !Embedded
+#if FoundationInterop && !Embedded
     public import Foundation
 #endif
 
@@ -540,7 +540,11 @@ extension ByteSpan: Hashable {
             }
             return s
         }
+    }
+#endif
 
+#if FoundationInterop && !Embedded
+    extension ByteSpan {
         /// Zero-copy bridging to Foundation Data.
         public var asData: Foundation.Data {
             withUnsafeBufferPointer { buf in

@@ -7,7 +7,9 @@ CompileFlags:
     - -fno-rtti
     - -nostdinc++
     - -Iinclude
+    - -Ipriv
     - -ISources/CoreCxx/include
+    - -ISources/CoreCxx/priv
     - -DCORE_FREESTANDING=1
     - -Wconversion
     - -Wsign-conversion
