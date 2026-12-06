@@ -1,7 +1,7 @@
 export CLICOLOR_FORCE := "1"
 
 SOURCE := "Sources/"
-BUILD_DIR := ".build/arm64-apple-macosx"
+BUILD_DIR := ".build"
 EXE_NAME := "CoreBenchmarks"
 
 SWIFT := "./Scripts/SwiftFilter swift"
@@ -24,7 +24,7 @@ clang-tidy:
     clang-tidy Sources/CoreCxx/*.cpp \
         --header-filter='Sources/CoreCxx/.*' \
         -- \
-        -std=c++2b \
+        -std=c++20 \
         -ffreestanding \
         -fno-exceptions \
         -fno-rtti \
