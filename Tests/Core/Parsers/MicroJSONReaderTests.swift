@@ -113,6 +113,12 @@ struct MicroJSONReaderTests {
         "-1024".withStringSpan { #expect($0.toInt() == -1024) }
         "9223372036854775807".withStringSpan { #expect($0.toInt64() == Int64.max) }
         "-9223372036854775808".withStringSpan { #expect($0.toInt64() == Int64.min) }
+        "0".withStringSpan { #expect($0.toUInt64() == 0) }
+        "42".withStringSpan { #expect($0.toUInt64() == 42) }
+        "18446744073709551615".withStringSpan { #expect($0.toUInt64() == UInt64.max) }
+        "18446744073709551616".withStringSpan { #expect($0.toUInt64() == nil) }
+        "-1".withStringSpan { #expect($0.toUInt64() == nil) }
+        "".withStringSpan { #expect($0.toUInt64() == nil) }
 
         // Floating point
         "3.1415".withStringSpan {

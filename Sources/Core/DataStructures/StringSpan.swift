@@ -383,13 +383,13 @@ extension StringSpan {
             guard let ptr = buf.baseAddress else {
                 return nil
             }
-            var val: Int64 = 0
+            var val: i64 = 0
             let ok = core_json_parse_i64(
                 UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
                 usize(buf.count),
                 &val
             )
-            return ok ? val : nil
+            return ok ? Int64(val) : nil
         }
     }
 
@@ -409,13 +409,13 @@ extension StringSpan {
             guard let ptr = buf.baseAddress else {
                 return nil
             }
-            var val: UInt64 = 0
+            var val: u64 = 0
             let ok = core_json_parse_u64(
                 UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self),
                 usize(buf.count),
                 &val
             )
-            return ok ? val : nil
+            return ok ? UInt64(val) : nil
         }
     }
 

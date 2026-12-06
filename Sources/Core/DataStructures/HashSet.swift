@@ -125,7 +125,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     @inlinable
     internal func findReadSlot(forElement element: Element) -> Int {
         let hash = UInt64(bitPattern: Int64(element.hashValue))
-        var seq = core_probe_init(usize(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), u64(hash))
         let hasTombstones = _tombstones > 0
 
         while true {
@@ -151,7 +151,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     /// Finds the slot index for a given element, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forElement element: Element, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(usize(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), u64(hash))
         let hasTombstones = _tombstones > 0
         var firstTombstone: Int = -1
 
@@ -204,7 +204,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             if _ctrl[i] < 0x80 {
                 let el = _elements.advanced(by: i).move()
                 let hash = UInt64(bitPattern: Int64(el.hashValue))
-                var seq = core_probe_init(usize(newCap), hash)
+                var seq = core_probe_init(usize(newCap), u64(hash))
                 var inserted = false
 
                 while !inserted {

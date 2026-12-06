@@ -144,7 +144,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     @inlinable
     internal func findReadSlot(forKey key: Key) -> Int {
         let hash = UInt64(bitPattern: Int64(key.hashValue))
-        var seq = core_probe_init(usize(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), u64(hash))
         let hasTombstones = _tombstones > 0
 
         while true {
@@ -170,7 +170,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     /// Finds the slot index for a given key, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forKey key: Key, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(usize(_capacity), hash)
+        var seq = core_probe_init(usize(_capacity), u64(hash))
         let hasTombstones = _tombstones > 0
         var firstTombstone: Int = -1
 
@@ -225,7 +225,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
                 let k = _keys.advanced(by: i).move()
                 let v = _values.advanced(by: i).move()
                 let hash = UInt64(bitPattern: Int64(k.hashValue))
-                var seq = core_probe_init(usize(newCap), hash)
+                var seq = core_probe_init(usize(newCap), u64(hash))
                 var inserted = false
 
                 while !inserted {
