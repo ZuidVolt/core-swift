@@ -25,13 +25,13 @@
         ) -> Int32 {
             handle.pointee = 0
             #if CORE_HAS_THREADS || ((!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
-                #if canImport(Darwin)
+                #if canImport(Darwin) || (os(Linux) && canImport(Musl))
                     var thread: pthread_t?
                     let error = pthread_create(&thread, nil, entry, context)
                     if error == 0, let thread {
                         handle.pointee = UInt(bitPattern: thread)
                     }
-                #else
+                #elseif os(Linux) && canImport(Glibc)
                     var thread: pthread_t = 0
                     let error = pthread_create(&thread, nil, entry, context)
                     if error == 0 {
@@ -63,9 +63,9 @@
         static func join(_ handle: UInt) -> Int32 {
             #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
                 guard handle != 0 else { return 22 }
-                #if canImport(Darwin)
+                #if canImport(Darwin) || (os(Linux) && canImport(Musl))
                     guard let thread = pthread_t(bitPattern: handle) else { return 22 }
-                #else
+                #elseif os(Linux) && canImport(Glibc)
                     let thread = pthread_t(handle)
                 #endif
                 return pthread_join(thread, nil)
@@ -77,9 +77,9 @@
         static func detach(_ handle: UInt) -> Int32 {
             #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
                 guard handle != 0 else { return 22 }
-                #if canImport(Darwin)
+                #if canImport(Darwin) || (os(Linux) && canImport(Musl))
                     guard let thread = pthread_t(bitPattern: handle) else { return 22 }
-                #else
+                #elseif os(Linux) && canImport(Glibc)
                     let thread = pthread_t(handle)
                 #endif
                 return pthread_detach(thread)
