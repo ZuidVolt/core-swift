@@ -560,11 +560,10 @@
             public static var current: Driver?
 
             /// Single-entry cache for the process-wide host driver below.
-            /// `Mutex.withLock` does not propagate typed throws on this
-            /// toolchain (boxes to `any Error`), so construction happens
-            /// outside the lock (double-checked): two first-ever racers may
-            /// both construct, the loser is discarded (its deinit joins its
-            /// thread — correct, one-time, negligible).
+            /// An explicitly-typed `throws(IO.Error)` closure propagates
+            /// through `Mutex.withLock` on this toolchain, so construction
+            /// happens once under the lock: first-race losers block and
+            /// share the winner instead of constructing a discarded spare.
             private static let hostCache = Mutex<Driver?>(nil)
 
             /// The active driver: task-local `current` when installed, else
@@ -576,9 +575,9 @@
                 #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
                     if let current { return current }
                     if let hit = hostCache.withLock({ $0 }) { return hit }
-                    let fresh = try Driver(backend: .host)
-                    return hostCache.withLock { cached in
+                    return try hostCache.withLock { (cached: inout Driver?) throws(IO.Error) -> Driver in
                         if let winner = cached { return winner }
+                        let fresh = try Driver(backend: .host)
                         cached = fresh
                         return fresh
                     }
