@@ -8,7 +8,6 @@ public enum FS {
     // MARK: - Freestanding One-Shot Helpers
 
     /// Opens or creates a file at the specified path.
-    @inlinable
     public static func open(
         path: PathSpan,
         flags: Flags = .readOnly,
@@ -18,7 +17,6 @@ public enum FS {
     }
 
     /// Opens or creates a file using fluent `FS.Options`.
-    @inlinable
     public static func open(
         path: PathSpan,
         options: Options
@@ -45,7 +43,6 @@ public enum FS {
     }
 
     /// Reads the entire contents of a file at `path` into a `List<UInt8>`.
-    @inlinable
     public static func read(
         from path: PathSpan,
         allocator: Allocator = .default
@@ -54,7 +51,6 @@ public enum FS {
     }
 
     /// Writes raw `bytes` to the file at `path`, creating or truncating it atomically.
-    @inlinable
     public static func write(
         to path: PathSpan,
         bytes: ByteSpan,
@@ -65,7 +61,6 @@ public enum FS {
     }
 
     /// Writes `contents` to the file at `path`, creating or truncating it atomically.
-    @inlinable
     public static func write(
         to path: PathSpan,
         contents: borrowing List<UInt8>,
@@ -75,7 +70,6 @@ public enum FS {
     }
 
     /// Writes `contents` string span to the file at `path`, creating or truncating it atomically.
-    @inlinable
     public static func write(
         to path: PathSpan,
         contents: StringSpan,
@@ -233,7 +227,6 @@ public enum FS {
 
     #if !Embedded
         /// Opens a file at the specified hosted String path.
-        @inlinable
         public static func open(
             _ path: String,
             flags: Flags = .readOnly,
@@ -243,7 +236,6 @@ public enum FS {
         }
 
         /// Opens a file at the specified hosted String path.
-        @inlinable
         public static func open(
             path: String,
             flags: Flags = .readOnly,
@@ -253,7 +245,6 @@ public enum FS {
         }
 
         /// Opens a file at the specified hosted String path using fluent `FS.Options`.
-        @inlinable
         public static func open(
             _ path: String,
             options: Options
@@ -262,7 +253,6 @@ public enum FS {
         }
 
         /// Opens a file at the specified hosted String path using fluent `FS.Options`.
-        @inlinable
         public static func open(
             path: String,
             options: Options
@@ -271,20 +261,17 @@ public enum FS {
         }
 
         /// Reads the entire contents of a file at `path` into a byte array.
-        @inlinable
         @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
         public static func read(from path: String) throws(IO.Error) -> [UInt8] {
             try File.read(from: path)
         }
 
         /// Reads the entire contents of a file at `path` into a UTF-8 String.
-        @inlinable
         public static func readString(from path: String) throws(IO.Error) -> String {
             try File.readString(from: path)
         }
 
         /// Writes raw bytes to the file at `path`, creating or truncating it atomically.
-        @inlinable
         public static func write(
             to path: String,
             bytes: ByteSpan,
@@ -295,7 +282,6 @@ public enum FS {
         }
 
         /// Writes a UTF-8 string to the file at `path`, creating or truncating it atomically.
-        @inlinable
         public static func write(
             to path: String,
             contents: String,
@@ -305,7 +291,6 @@ public enum FS {
         }
 
         /// Writes bytes to the file at `path`, creating or truncating it atomically.
-        @inlinable
         public static func write(
             to path: String,
             contents: [UInt8],
@@ -326,19 +311,16 @@ public enum FS {
 
         /// Whether anything exists at `path`. Backend-routed open probe
         /// (see the `PathSpan` spelling); false on any failure.
-        @inlinable
         public static func exists(at path: String) -> Bool {
             (try? File.open(path: path, flags: .readOnly)) != nil
         }
 
         /// Metadata for the file at `path`, via open + fstat.
-        @inlinable
         public static func metadata(at path: String) throws(IO.Error) -> Metadata {
             try File.open(path: path, flags: .readOnly).metadata()
         }
 
         /// Copies `src` to `dst` (see the `PathSpan` spelling for semantics).
-        @inlinable
         public static func copy(from src: String, to dst: String) throws(IO.Error) {
             do {
                 try src.withStringSpan { s in

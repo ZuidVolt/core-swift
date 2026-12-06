@@ -78,7 +78,6 @@ extension FS {
         ///
         /// When executing within a `withBackend` scope, returns the scoped Task-local
         /// backend. Otherwise, returns the process-wide `defaultBackend`.
-        @inlinable
         public static var backend: IO.Backend {
             get {
                 #if !Embedded
@@ -174,7 +173,6 @@ extension FS {
         }
 
         /// Opens or creates a file at the specified path using fluent `Options`.
-        @inlinable
         public static func open(
             path: PathSpan,
             options: Options
@@ -183,7 +181,6 @@ extension FS {
         }
 
         /// Opens or creates a file at the specified zero-copy `StringSpan` path using `Flags`.
-        @inlinable
         public static func open(
             path: StringSpan,
             flags: Flags = .readOnly,
@@ -193,7 +190,6 @@ extension FS {
         }
 
         /// Opens or creates a file at the specified zero-copy `StringSpan` path using fluent `Options`.
-        @inlinable
         public static func open(
             path: StringSpan,
             options: Options
@@ -218,7 +214,6 @@ extension FS {
         }
 
         /// Opens or creates a file using a compile-time static string literal.
-        @inlinable
         public static func open(
             path: StaticString,
             flags: Flags = .readOnly,
@@ -230,7 +225,6 @@ extension FS {
         }
 
         /// Shorthand to create or truncate a file for read-write access.
-        @inlinable
         public static func create(
             path: PathSpan,
             permissions: Permissions = .defaultFile
@@ -239,7 +233,6 @@ extension FS {
         }
 
         /// Shorthand to create or truncate a file using a zero-copy `StringSpan` path.
-        @inlinable
         public static func create(
             path: StringSpan,
             permissions: Permissions = .defaultFile
@@ -248,7 +241,6 @@ extension FS {
         }
 
         /// Shorthand to create or truncate a file using a compile-time static string literal.
-        @inlinable
         public static func create(
             path: StaticString,
             permissions: Permissions = .defaultFile
@@ -274,7 +266,6 @@ extension FS {
             }
 
             /// Opens or creates a file at the specified hosted String path with fluent `Options`.
-            @inlinable
             public static func open(
                 path: String,
                 options: Options
@@ -283,7 +274,6 @@ extension FS {
             }
 
             /// Shorthand to create or truncate a file at a hosted String path.
-            @inlinable
             public static func create(
                 path: String,
                 permissions: Permissions = .defaultFile
@@ -337,7 +327,6 @@ extension FS {
         // MARK: - Static One-Shot Read / Write Shorthands
 
         /// Reads all bytes from the file at `path` into an owned `List<UInt8>` using `allocator`.
-        @inlinable
         public static func read(
             from path: PathSpan,
             allocator: Allocator = .default
@@ -347,7 +336,6 @@ extension FS {
         }
 
         /// Reads all bytes from the file at `path` into an owned `List<UInt8>` using `allocator`.
-        @inlinable
         public static func read(
             from path: StaticString,
             allocator: Allocator = .default
@@ -357,7 +345,6 @@ extension FS {
         }
 
         /// Reads all bytes from the file at `path` into an owned `List<UInt8>` using `allocator`.
-        @inlinable
         public static func read(
             from path: StringSpan,
             allocator: Allocator = .default
@@ -366,7 +353,6 @@ extension FS {
         }
 
         /// Writes all `contents` to the file at `path`, creating or truncating it.
-        @inlinable
         public static func write(
             to path: PathSpan,
             contents: borrowing List<UInt8>,
@@ -377,7 +363,6 @@ extension FS {
         }
 
         /// Writes UTF-8 `contents` to the file at `path`, creating or truncating it.
-        @inlinable
         public static func write(
             to path: PathSpan,
             contents: StringSpan,
@@ -388,7 +373,6 @@ extension FS {
         }
 
         /// Writes all `contents` to the file at `path`, creating or truncating it.
-        @inlinable
         public static func write(
             to path: StaticString,
             contents: StaticString,
@@ -399,7 +383,6 @@ extension FS {
         }
 
         /// Writes all `contents` to the file at `path`, creating or truncating it.
-        @inlinable
         public static func write(
             to path: StaticString,
             contents: borrowing List<UInt8>,
@@ -410,7 +393,6 @@ extension FS {
         }
 
         /// Writes all UTF-8 `contents` to the file at `path`, creating or truncating it.
-        @inlinable
         public static func write(
             to path: StringSpan,
             contents: StringSpan,
@@ -421,7 +403,6 @@ extension FS {
         }
 
         /// Writes all `contents` to the file at `path`, creating or truncating it.
-        @inlinable
         public static func write(
             to path: StringSpan,
             contents: borrowing List<UInt8>,
@@ -432,7 +413,6 @@ extension FS {
         }
 
         /// Writes all `contents` to the file at `path`, creating or truncating it.
-        @inlinable
         public static func write(
             to path: StringSpan,
             contents: StaticString,
@@ -444,7 +424,6 @@ extension FS {
 
         #if !Embedded
             /// Reads all bytes from the file at `path` into a Swift standard `[UInt8]` array.
-            @inlinable
             @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public static func read(from path: String) throws(IO.Error) -> [UInt8] {
                 let fd = try open(path: path, flags: .readOnly)
@@ -452,7 +431,6 @@ extension FS {
             }
 
             /// Reads all bytes from the file at `path` into an owned `List<UInt8>` using `allocator`.
-            @inlinable
             public static func read(
                 from path: String,
                 allocator: Allocator = .default
@@ -462,21 +440,18 @@ extension FS {
             }
 
             /// Reads the file at `path` entirely as a UTF-8 `String`.
-            @inlinable
             public static func readString(from path: String) throws(IO.Error) -> String {
                 let fd = try open(path: path, flags: .readOnly)
                 return try fd.readString()
             }
 
             /// Reads the file at `path` entirely as a UTF-8 `String`.
-            @inlinable
             public static func readString(from path: StaticString) throws(IO.Error) -> String {
                 let fd = try open(path: path, flags: .readOnly)
                 return try fd.readString()
             }
 
             /// Writes a `String` to the file at `path`, creating or truncating it.
-            @inlinable
             public static func write(
                 to path: String,
                 contents: String,
@@ -487,7 +462,6 @@ extension FS {
             }
 
             /// Writes an array of bytes to the file at `path`, creating or truncating it.
-            @inlinable
             public static func write(
                 to path: String,
                 contents: [UInt8],
@@ -498,7 +472,6 @@ extension FS {
             }
 
             /// Writes a `List<UInt8>` to the file at `path`, creating or truncating it.
-            @inlinable
             public static func write(
                 to path: String,
                 contents: borrowing List<UInt8>,
@@ -509,7 +482,6 @@ extension FS {
             }
 
             /// Writes a `String` to the file at `path`, creating or truncating it.
-            @inlinable
             public static func write(
                 to path: StringSpan,
                 contents: String,
@@ -520,7 +492,6 @@ extension FS {
             }
 
             /// Writes an array of bytes to the file at `path`, creating or truncating it.
-            @inlinable
             public static func write(
                 to path: StringSpan,
                 contents: [UInt8],
@@ -534,14 +505,12 @@ extension FS {
         // MARK: - Lifecycle & Ownership
 
         /// Lends a borrow-checked, non-escapable view (`FS.BorrowedFile`) over this descriptor.
-        @inlinable
         @_lifetime(borrow self)
         public func asBorrowed() -> FS.BorrowedFile {
             FS.BorrowedFile(self)
         }
 
         /// Relinquishes ownership of the descriptor without closing it.
-        @inlinable
         public consuming func release() -> Int32 {
             let fd = rawFd
             discard self
@@ -566,49 +535,41 @@ extension FS {
         // MARK: - Core Span I/O
 
         /// Reads up to `buffer.count` bytes into the provided mutable byte span.
-        @inlinable
         public func read(into buffer: inout MutableByteSpan) throws(IO.Error) -> Int {
             try asBorrowed().read(into: &buffer)
         }
 
         /// Hot-path non-throwing read returning a `Result<Int, IO.Error>`.
-        @inlinable
         public func tryRead(into buffer: inout MutableByteSpan) -> Result<Int, IO.Error> {
             asBorrowed().tryRead(into: &buffer)
         }
 
         /// Writes bytes from `buffer` to the descriptor.
-        @inlinable
         public func write(from buffer: ByteSpan) throws(IO.Error) -> Int {
             try asBorrowed().write(from: buffer)
         }
 
         /// Hot-path non-throwing write returning a `Result<Int, IO.Error>`.
-        @inlinable
         public func tryWrite(from buffer: ByteSpan) -> Result<Int, IO.Error> {
             asBorrowed().tryWrite(from: buffer)
         }
 
         /// Writes all bytes from `buffer`, looping until the entire slice is transmitted.
-        @inlinable
         public func writeAll(from buffer: ByteSpan) throws(IO.Error) {
             try asBorrowed().writeAll(from: buffer)
         }
 
         /// Reads up to `buffer.count` bytes at `offset` without mutating the file pointer.
-        @inlinable
         public func pread(into buffer: inout MutableByteSpan, offset: Int64) throws(IO.Error) -> Int {
             try asBorrowed().pread(into: &buffer, offset: offset)
         }
 
         /// Writes bytes from `buffer` at `offset` without mutating the file pointer.
-        @inlinable
         public func pwrite(from buffer: ByteSpan, offset: Int64) throws(IO.Error) -> Int {
             try asBorrowed().pwrite(from: buffer, offset: offset)
         }
 
         /// Reads exact bytes until `buffer` is completely filled.
-        @inlinable
         public func readExact(into buffer: inout MutableByteSpan) throws(IO.Error) {
             try asBorrowed().readExact(into: &buffer)
         }
@@ -616,26 +577,22 @@ extension FS {
         // MARK: - Kernel Metadata & Manipulation
 
         /// Queries kernel metadata for this descriptor (size, file type, permissions, mtime).
-        @inlinable
         public func metadata() throws(IO.Error) -> Metadata {
             try asBorrowed().metadata()
         }
 
         /// Truncates or extends the file to the specified size in bytes.
-        @inlinable
         public func truncate(to size: Int64) throws(IO.Error) {
             try asBorrowed().truncate(to: size)
         }
 
         /// Duplicates this file descriptor with close-on-exec (`F_DUPFD_CLOEXEC`),
         /// returning a new owning `File` sharing the open file description and offset.
-        @inlinable
         public func duplicate() throws(IO.Error) -> Self {
             try asBorrowed().duplicate()
         }
 
         /// Whether non-blocking I/O (`O_NONBLOCK`) is enabled on this descriptor.
-        @inlinable
         public var isNonBlocking: Bool {
             get throws(IO.Error) {
                 try asBorrowed().isNonBlocking
@@ -643,7 +600,6 @@ extension FS {
         }
 
         /// Enables or disables non-blocking I/O mode at runtime via `fcntl`.
-        @inlinable
         public func setNonBlocking(_ enable: Bool) throws(IO.Error) {
             try asBorrowed().setNonBlocking(enable)
         }
@@ -651,25 +607,21 @@ extension FS {
         // MARK: - Direct Raw Buffer Pointer Overloads
 
         /// Reads up to `buffer.count` bytes directly into an `UnsafeMutableRawBufferPointer`.
-        @inlinable
         public func read(into buffer: UnsafeMutableRawBufferPointer) throws(IO.Error) -> Int {
             try asBorrowed().read(into: buffer)
         }
 
         /// Reads exact bytes until `buffer` is completely filled.
-        @inlinable
         public func readExact(into buffer: UnsafeMutableRawBufferPointer) throws(IO.Error) {
             try asBorrowed().readExact(into: buffer)
         }
 
         /// Writes bytes directly from an `UnsafeRawBufferPointer`.
-        @inlinable
         public func write(from buffer: UnsafeRawBufferPointer) throws(IO.Error) -> Int {
             try asBorrowed().write(from: buffer)
         }
 
         /// Writes all bytes directly from an `UnsafeRawBufferPointer`.
-        @inlinable
         public func writeAll(from buffer: UnsafeRawBufferPointer) throws(IO.Error) {
             try asBorrowed().writeAll(from: buffer)
         }
@@ -677,37 +629,31 @@ extension FS {
         // MARK: - List<UInt8> Overloads
 
         /// Reads up to `maxBytes` from this descriptor and appends them to `list`.
-        @inlinable
         public func read(into list: inout List<UInt8>, maxBytes: Int) throws(IO.Error) -> Int {
             try asBorrowed().read(into: &list, maxBytes: maxBytes)
         }
 
         /// Reads exact bytes until `count` bytes have been appended to `list`.
-        @inlinable
         public func readExact(into list: inout List<UInt8>, count: Int) throws(IO.Error) {
             try asBorrowed().readExact(into: &list, count: count)
         }
 
         /// Writes bytes directly from a `List<UInt8>`.
-        @inlinable
         public func write(from list: borrowing List<UInt8>) throws(IO.Error) -> Int {
             try asBorrowed().write(from: list)
         }
 
         /// Writes all bytes directly from a `List<UInt8>`.
-        @inlinable
         public func writeAll(from list: borrowing List<UInt8>) throws(IO.Error) {
             try asBorrowed().writeAll(from: list)
         }
 
         /// Reads up to `maxBytes` at `offset` without moving the descriptor offset, appending to `list`.
-        @inlinable
         public func pread(into list: inout List<UInt8>, maxBytes: Int, offset: Int64) throws(IO.Error) -> Int {
             try asBorrowed().pread(into: &list, maxBytes: maxBytes, offset: offset)
         }
 
         /// Positional write of bytes from `list` at `offset` without moving the file offset.
-        @inlinable
         public func pwrite(from list: borrowing List<UInt8>, offset: Int64) throws(IO.Error) -> Int {
             try asBorrowed().pwrite(from: list, offset: offset)
         }
@@ -715,19 +661,16 @@ extension FS {
         // MARK: - StaticString Overloads
 
         /// Writes bytes directly from a `StaticString` (zero dynamic allocation).
-        @inlinable
         public func write(from string: StaticString) throws(IO.Error) -> Int {
             try asBorrowed().write(from: string)
         }
 
         /// Writes all bytes directly from a `StaticString` (zero dynamic allocation).
-        @inlinable
         public func writeAll(from string: StaticString) throws(IO.Error) {
             try asBorrowed().writeAll(from: string)
         }
 
         /// Positional write of bytes from a `StaticString` at `offset` without moving the file offset.
-        @inlinable
         public func pwrite(from string: StaticString, offset: Int64) throws(IO.Error) -> Int {
             try asBorrowed().pwrite(from: string, offset: offset)
         }
@@ -735,19 +678,16 @@ extension FS {
         // MARK: - StringSpan Overloads
 
         /// Writes UTF-8 bytes directly from a zero-copy `StringSpan`.
-        @inlinable
         public func write(from span: StringSpan) throws(IO.Error) -> Int {
             try asBorrowed().write(from: span)
         }
 
         /// Writes all UTF-8 bytes from a zero-copy `StringSpan`.
-        @inlinable
         public func writeAll(from span: StringSpan) throws(IO.Error) {
             try asBorrowed().writeAll(from: span)
         }
 
         /// Positional write of UTF-8 bytes from a zero-copy `StringSpan` at `offset` without moving the file offset.
-        @inlinable
         public func pwrite(from span: StringSpan, offset: Int64) throws(IO.Error) -> Int {
             try asBorrowed().pwrite(from: span, offset: offset)
         }
@@ -763,68 +703,57 @@ extension FS {
             // MARK: - Hosted Array, String & Outcome Conveniences
 
             /// Reads up to `array.count` bytes directly into an array.
-            @inlinable
             public func read(into array: inout [UInt8]) throws(IO.Error) -> Int {
                 try asBorrowed().read(into: &array)
             }
 
             /// Reads exact bytes until `array` is completely filled.
-            @inlinable
             public func readExact(into array: inout [UInt8]) throws(IO.Error) {
                 try asBorrowed().readExact(into: &array)
             }
 
             /// Writes bytes directly from an array.
-            @inlinable
             public func write(from array: [UInt8]) throws(IO.Error) -> Int {
                 try asBorrowed().write(from: array)
             }
 
             /// Writes all bytes directly from an array.
-            @inlinable
             public func writeAll(from array: [UInt8]) throws(IO.Error) {
                 try asBorrowed().writeAll(from: array)
             }
 
             /// Writes bytes directly from a hosted `String`.
-            @inlinable
             public func write(from string: String) throws(IO.Error) -> Int {
                 try asBorrowed().write(from: string)
             }
 
             /// Writes all bytes directly from a hosted `String`.
-            @inlinable
             public func writeAll(from string: String) throws(IO.Error) {
                 try asBorrowed().writeAll(from: string)
             }
 
             /// Reads up to `array.count` bytes at `offset` directly into an array without modifying the file offset.
-            @inlinable
             public func pread(into array: inout [UInt8], offset: Int64) throws(IO.Error) -> Int {
                 try asBorrowed().pread(into: &array, offset: offset)
             }
 
             /// Writes bytes directly from an array at `offset` without modifying the file offset.
-            @inlinable
             public func pwrite(from array: [UInt8], offset: Int64) throws(IO.Error) -> Int {
                 try asBorrowed().pwrite(from: array, offset: offset)
             }
 
             /// Writes bytes directly from a hosted `String` at `offset` without modifying the file offset.
-            @inlinable
             public func pwrite(from string: String, offset: Int64) throws(IO.Error) -> Int {
                 try asBorrowed().pwrite(from: string, offset: offset)
             }
 
             /// Reads all remaining bytes directly into a Swift standard `[UInt8]` array.
-            @inlinable
             @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public func readAll() throws(IO.Error) -> [UInt8] {
                 try asBorrowed().readAll()
             }
 
             /// Vectored write of an arbitrary list of raw buffer pointers using atomic kernel `writev(2)` via `IO.Backend`.
-            @inlinable
             public func writev(_ buffers: [UnsafeRawBufferPointer]) throws(IO.Error) -> Int {
                 try asBorrowed().writev(buffers)
             }
@@ -832,40 +761,34 @@ extension FS {
             // MARK: - Fault-Tolerant Outcome Variants
 
             /// Reads into `buffer`, returning an `Outcome` containing bytes read alongside any fault.
-            @inlinable
             public func readOutcome(into buffer: inout MutableByteSpan) -> Outcome<Int, IO.Error> {
                 asBorrowed().readOutcome(into: &buffer)
             }
 
             /// Reads exact bytes into `buffer`, returning an `Outcome` containing partial bytes read
             /// alongside any fatal error (e.g. `.brokenPipe`, `.wouldBlock`), preserving partial data.
-            @inlinable
             public func readExactOutcome(into buffer: inout MutableByteSpan) -> Outcome<Int, IO.Error> {
                 asBorrowed().readExactOutcome(into: &buffer)
             }
 
             /// Reads into `list`, returning an `Outcome` containing bytes read alongside any fault.
-            @inlinable
             public func readOutcome(into list: inout List<UInt8>, maxBytes: Int) -> Outcome<Int, IO.Error> {
                 asBorrowed().readOutcome(into: &list, maxBytes: maxBytes)
             }
 
             /// Reads exact bytes into `list`, returning an `Outcome` containing partial bytes read
             /// alongside any fatal error (e.g. `.brokenPipe`, `.wouldBlock`), preserving partial data in `list`.
-            @inlinable
             public func readExactOutcome(into list: inout List<UInt8>, count: Int) -> Outcome<Int, IO.Error> {
                 asBorrowed().readExactOutcome(into: &list, count: count)
             }
 
             /// Reads into `array`, returning an `Outcome` containing bytes read alongside any fault.
-            @inlinable
             public func readOutcome(into array: inout [UInt8]) -> Outcome<Int, IO.Error> {
                 asBorrowed().readOutcome(into: &array)
             }
 
             /// Reads exact bytes into `array`, returning an `Outcome` containing partial bytes read
             /// alongside any fatal error.
-            @inlinable
             public func readExactOutcome(into array: inout [UInt8]) -> Outcome<Int, IO.Error> {
                 asBorrowed().readExactOutcome(into: &array)
             }
@@ -874,31 +797,26 @@ extension FS {
         // MARK: - Vectored I/O (readv / writev)
 
         /// Vectored write of two byte spans using atomic kernel `writev(2)` routed through `IO.Backend`.
-        @inlinable
         public func writev(_ b1: ByteSpan, _ b2: ByteSpan) throws(IO.Error) -> Int {
             try asBorrowed().writev(b1, b2)
         }
 
         /// Vectored write of three byte spans using atomic kernel `writev(2)` routed through `IO.Backend`.
-        @inlinable
         public func writev(_ b1: ByteSpan, _ b2: ByteSpan, _ b3: ByteSpan) throws(IO.Error) -> Int {
             try asBorrowed().writev(b1, b2, b3)
         }
 
         /// Vectored write of four byte spans using atomic kernel `writev(2)` routed through `IO.Backend`.
-        @inlinable
         public func writev(_ b1: ByteSpan, _ b2: ByteSpan, _ b3: ByteSpan, _ b4: ByteSpan) throws(IO.Error) -> Int {
             try asBorrowed().writev(b1, b2, b3, b4)
         }
 
         /// Vectored read into two mutable byte spans using atomic kernel `readv(2)` routed through `IO.Backend`.
-        @inlinable
         public func readv(into b1: inout MutableByteSpan, _ b2: inout MutableByteSpan) throws(IO.Error) -> Int {
             try asBorrowed().readv(into: &b1, &b2)
         }
 
         /// Vectored read into three mutable byte spans using atomic kernel `readv(2)` routed through `IO.Backend`.
-        @inlinable
         public func readv(into b1: inout MutableByteSpan, _ b2: inout MutableByteSpan, _ b3: inout MutableByteSpan)
             throws(IO.Error) -> Int {
             try asBorrowed().readv(into: &b1, &b2, &b3)
@@ -907,13 +825,11 @@ extension FS {
         // MARK: - Whole-Buffer Convenience Suite
 
         /// Reads all remaining bytes into an owned `List<UInt8>` using any procedural `Allocator`.
-        @inlinable
         public func readAll(allocator: Allocator = .default) throws(IO.Error) -> List<UInt8> {
             try asBorrowed().readAll(allocator: allocator)
         }
 
         /// Reads the entire remaining file contents into an explicit linear `Arena`.
-        @inlinable
         public func readAll(into arena: inout Arena) throws(IO.Error) -> UnsafeBufferPointer<UInt8> {
             try asBorrowed().readAll(into: &arena)
         }
@@ -927,7 +843,6 @@ extension FS {
         }
 
         /// Reads all remaining file contents into an existing `List<UInt8>`.
-        @inlinable
         public func readAll(into list: inout List<UInt8>) throws(IO.Error) -> Int {
             try asBorrowed().readAll(into: &list)
         }
@@ -940,7 +855,6 @@ extension FS {
 
         #if !Embedded
             /// Reads the entire remaining contents of this file descriptor as a UTF-8 `String`.
-            @inlinable
             public func readString() throws(IO.Error) -> String {
                 try asBorrowed().readString()
             }
@@ -949,13 +863,11 @@ extension FS {
         // MARK: - Seeking, Syncing, Locking
 
         /// Repositions the file offset for subsequent sequential reads and writes.
-        @inlinable
         public func seek(offset: Int64, whence: SeekOrigin = .start) throws(IO.Error) -> Int64 {
             try asBorrowed().seek(offset: offset, whence: whence)
         }
 
         /// The current byte offset within the file (`stream_position` in Rust, `offsetInFile` in Foundation).
-        @inlinable
         public var position: Int64 {
             get throws(IO.Error) {
                 try asBorrowed().position
@@ -966,7 +878,6 @@ extension FS {
         ///
         /// Matches Rust `std::io::Seek::rewind` and Foundation's `fileHandle.seek(toOffset: 0)`.
         @discardableResult
-        @inlinable
         public func rewind() throws(IO.Error) -> Int64 {
             try asBorrowed().rewind()
         }
@@ -975,7 +886,6 @@ extension FS {
         ///
         /// Matches Foundation's `fileHandle.seekToEnd()` and Rust's `file.seek(SeekFrom::End(0))`.
         @discardableResult
-        @inlinable
         public func seekToEnd() throws(IO.Error) -> Int64 {
             try asBorrowed().seekToEnd()
         }
@@ -984,19 +894,16 @@ extension FS {
         ///
         /// Symmetrical parity alias for Apple Foundation's `fileHandle.seek(toOffset:)`.
         @discardableResult
-        @inlinable
         public func seek(toOffset offset: Int64) throws(IO.Error) -> Int64 {
             try asBorrowed().seek(toOffset: offset)
         }
 
         /// Barrier-synchronizes file data to persistent storage.
-        @inlinable
         public func sync() throws(IO.Error) {
             try asBorrowed().sync()
         }
 
         /// Applies an advisory file lock, returning a move-only RAII guard.
-        @inlinable
         @_lifetime(borrow self)
         public func lock(operation: Lock.Operation) throws(IO.Error) -> Lock {
             if Self.backend.flock(rawFd, operation.rawValue) != 0 {

@@ -18,12 +18,10 @@ extension Net {
     public struct TcpListener: ~Copyable {
         public var socket: Socket
 
-        @inlinable
         public init(socket: consuming Socket) {
             self.socket = socket
         }
 
-        @inlinable
         public consuming func intoSocket() -> Socket {
             socket
         }
@@ -51,7 +49,6 @@ extension Net {
         }
 
         /// Non-blocking attempt to accept an incoming TCP connection.
-        @inlinable
         public func tryAccept(nonBlocking: Bool = true) throws(IO.Error) -> IO.AsyncResult<TcpStream> {
             switch try socket.tryAccept(nonBlocking: nonBlocking) {
             case .ready(let client):
@@ -74,7 +71,6 @@ extension Net {
         }
 
         /// Non-blocking attempt to accept an incoming TCP connection capturing its peer address.
-        @inlinable
         public func tryAcceptWithAddress(nonBlocking: Bool = true) throws(IO.Error) -> IO.AsyncResult<Accepted> {
             switch try socket.tryAcceptWithAddress(nonBlocking: nonBlocking) {
             case .ready(let accepted):
@@ -85,7 +81,6 @@ extension Net {
         }
 
         /// Returns the locally bound address of this listener.
-        @inlinable
         public func localAddress() throws(IO.Error) -> Address {
             try socket.localAddress()
         }
@@ -108,12 +103,10 @@ extension Net {
                 @usableFromInline
                 var incoming: Net.IncomingSockets
 
-                @inlinable
                 public init(rawFd: Int32) {
                     self.incoming = Net.IncomingSockets(rawFd: rawFd)
                 }
 
-                @inlinable
                 public mutating func next() async throws(IO.Error) -> TcpStream? {
                     guard let s = try await incoming.next() else { return nil }
                     return TcpStream(socket: s)
@@ -121,13 +114,11 @@ extension Net {
             }
 
             /// Consumes this listener and returns an asynchronous stream yielding incoming connections.
-            @inlinable
             public consuming func incoming() -> IntoIncoming {
                 intoIncoming()
             }
 
             /// Consumes this listener and returns an asynchronous stream owning the underlying descriptor.
-            @inlinable
             public consuming func intoIncoming() -> IntoIncoming {
                 IntoIncoming(rawFd: socket.release())
             }
@@ -139,12 +130,10 @@ extension Net {
     public struct TcpStream: ~Copyable {
         public var socket: Socket
 
-        @inlinable
         public init(socket: consuming Socket) {
             self.socket = socket
         }
 
-        @inlinable
         public consuming func intoSocket() -> Socket {
             socket
         }
@@ -161,7 +150,6 @@ extension Net {
         }
 
         /// Configures `TCP_NODELAY` to disable Nagle's algorithm for low-latency streaming.
-        @inlinable
         public func setTcpNoDelay(_ enable: Bool) throws(IO.Error) {
             try socket.setTcpNoDelay(enable)
         }
@@ -172,43 +160,36 @@ extension Net {
         }
 
         /// Non-blocking read into a `MutableByteSpan`.
-        @inlinable
         public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             try socket.tryRead(into: &buffer)
         }
 
         /// Non-blocking write from a `ByteSpan`.
-        @inlinable
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             try socket.tryWrite(from: buffer)
         }
 
         /// Non-blocking read returning a Result rather than throwing.
-        @inlinable
         public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             socket.pollRead(into: &buffer)
         }
 
         /// Non-blocking write returning a Result rather than throwing.
-        @inlinable
         public func pollWrite(from buffer: ByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             socket.pollWrite(from: buffer)
         }
 
         /// Shuts down transmission and/or reception.
-        @inlinable
         public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
             try socket.shutdown(how: mode)
         }
 
         /// Returns the remote peer address of this stream.
-        @inlinable
         public func peerAddress() throws(IO.Error) -> Address {
             try socket.peerAddress()
         }
 
         /// Returns the locally bound address of this stream.
-        @inlinable
         public func localAddress() throws(IO.Error) -> Address {
             try socket.localAddress()
         }
@@ -223,37 +204,31 @@ extension Net {
             }
 
             /// Reads asynchronously into `buffer`, suspending on `.wouldBlock`.
-            @inlinable
             public func read(into buffer: inout MutableByteSpan) async throws(IO.Error) -> Int {
                 try await socket.read(into: &buffer)
             }
 
             /// Writes asynchronously from `buffer`, suspending on `.wouldBlock`.
-            @inlinable
             public func write(from buffer: ByteSpan) async throws(IO.Error) -> Int {
                 try await socket.write(from: buffer)
             }
 
             /// Reads asynchronously into a Swift standard `[UInt8]` array.
-            @inlinable
             public func read(into array: inout [UInt8]) async throws(IO.Error) -> Int {
                 try await socket.read(into: &array)
             }
 
             /// Writes asynchronously from a Swift standard `[UInt8]` array.
-            @inlinable
             public func write(from array: [UInt8]) async throws(IO.Error) -> Int {
                 try await socket.write(from: array)
             }
 
             /// Non-blocking read into an array slice.
-            @inlinable
             public func tryRead(into array: inout [UInt8]) throws(IO.Error) -> IO.AsyncResult<Int> {
                 try socket.tryRead(into: &array)
             }
 
             /// Non-blocking write from an array slice.
-            @inlinable
             public func tryWrite(from array: [UInt8]) throws(IO.Error) -> IO.AsyncResult<Int> {
                 try socket.tryWrite(from: array)
             }

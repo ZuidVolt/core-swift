@@ -10,12 +10,10 @@
         public struct FileStream: TextOutputStream, Sendable {
             public let rawFd: Int32
 
-            @inlinable
             public init(raw: Int32) {
                 self.rawFd = raw
             }
 
-            @inlinable
             public mutating func write(_ string: String) {
                 guard !string.isEmpty else { return }
                 var str = string
@@ -43,19 +41,16 @@
 
     extension FS.File {
         /// Returns a `TextOutputStream` handle targeting this file descriptor.
-        @inlinable
         public var stream: FS.FileStream {
             FS.FileStream(raw: rawFd)
         }
 
         /// Appends string directly to this file, discarding any errors.
-        @inlinable
         public mutating func write(_ string: String) {
             _ = try? writeAll(from: string)
         }
 
         /// Appends string followed by a newline directly to this file.
-        @inlinable
         public mutating func printLine(_ string: String = "") {
             _ = try? writeAll(from: string)
             _ = try? writeAll(from: "\n")
@@ -64,19 +59,16 @@
 
     extension FS.BorrowedFile {
         /// Returns a `TextOutputStream` handle targeting this borrowed file descriptor.
-        @inlinable
         public var stream: FS.FileStream {
             FS.FileStream(raw: rawFd)
         }
 
         /// Appends string directly to this borrowed file, discarding any errors.
-        @inlinable
         public func write(_ string: String) {
             _ = try? writeAll(from: string)
         }
 
         /// Appends string followed by a newline directly to this borrowed file.
-        @inlinable
         public func printLine(_ string: String = "") {
             _ = try? writeAll(from: string)
             _ = try? writeAll(from: "\n")
@@ -86,14 +78,12 @@
 
 extension FS.File {
     /// Appends static string followed by a newline directly to this file.
-    @inlinable
     public mutating func printLine(_ string: StaticString) {
         _ = try? writeAll(from: string)
         _ = try? writeAll(from: "\n")
     }
 
     /// Appends string span followed by a newline directly to this file.
-    @inlinable
     public mutating func printLine(_ span: StringSpan) {
         _ = try? writeAll(from: span)
         _ = try? writeAll(from: "\n")
@@ -102,14 +92,12 @@ extension FS.File {
 
 extension FS.BorrowedFile {
     /// Appends static string followed by a newline directly to this borrowed file.
-    @inlinable
     public func printLine(_ string: StaticString) {
         _ = try? writeAll(from: string)
         _ = try? writeAll(from: "\n")
     }
 
     /// Appends string span followed by a newline directly to this borrowed file.
-    @inlinable
     public func printLine(_ span: StringSpan) {
         _ = try? writeAll(from: span)
         _ = try? writeAll(from: "\n")

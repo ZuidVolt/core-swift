@@ -3,14 +3,6 @@
 #include "core_concepts.hpp"
 #include "core_freestanding.hpp"
 
-// this is kept, even though that's not used, so that swift clang can find this headerfile
-#include "core_platform.hpp"
-#include "core_string_simd.hpp"
-#include "core_pool.hpp"
-#include "core_hash.hpp"
-#include "core_table.hpp"
-#include "core_bytes.hpp"
-
 struct CRArena {
     u8* _Nullable buffer;
     usize capacity;

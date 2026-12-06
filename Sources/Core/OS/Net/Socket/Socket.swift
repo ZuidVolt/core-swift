@@ -9,7 +9,6 @@ extension Net {
         case ipv4
         case ipv6
 
-        @inlinable
         public func rawValue(for platform: IO.Platform = .current) -> Int32 {
             switch self {
             case .unix: return 1
@@ -57,12 +56,10 @@ extension Net {
             /// out: joint lifetime ends here, and the survivor is
             /// independently owned. (A tuple return is impossible —
             /// tuples cannot hold noncopyable elements.)
-            @inlinable
             public consuming func intoFirst() -> Socket { self.first }
 
             /// Surrenders one side of the pair, closing the other on the way
             /// out. See `intoFirst`.
-            @inlinable
             public consuming func intoSecond() -> Socket { self.second }
         }
 
@@ -355,13 +352,11 @@ extension Net {
         // MARK: - Swift 6.4 Explicit Result Overloads
 
         /// Explicit Result-returning overload for non-throwing hot polling loops.
-        @inlinable
         public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             borrow().pollRead(into: &buffer)
         }
 
         /// Explicit Result-returning overload for non-throwing hot polling loops.
-        @inlinable
         public func pollWrite(from buffer: ByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             borrow().pollWrite(from: buffer)
         }
@@ -378,14 +373,12 @@ extension Net {
         // MARK: - Control & Metadata
 
         /// Shuts down all or part of a full-duplex socket connection.
-        @inlinable
         public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
             try borrow().shutdown(mode)
         }
 
         /// Shuts down all or part of a full-duplex socket connection.
         @_disfavoredOverload
-        @inlinable
         public func shutdown(how mode: ShutdownMode = .both) throws(IO.Error) {
             try shutdown(mode)
         }

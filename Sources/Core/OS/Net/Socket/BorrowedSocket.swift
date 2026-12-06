@@ -9,14 +9,12 @@ extension Net {
         public let rawFd: Int32
 
         /// Borrows the socket descriptor from an owning `Net.Socket`.
-        @inlinable
         @_lifetime(borrow owner)
         public init(_ owner: borrowing Net.Socket) {
             self.rawFd = owner.rawFd
         }
 
         /// Creates an immortal borrowed socket descriptor.
-        @inlinable
         @_lifetime(immortal)
         public init(immortalRaw: Int32) {
             self.rawFd = immortalRaw
@@ -24,7 +22,6 @@ extension Net {
 
         /// Non-blocking read into a `MutableByteSpan`. Retries `EINTR`:
         /// a signal delivered mid-syscall is not a read failure.
-        @inlinable
         public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
             let backend = FS.File.backend
@@ -51,7 +48,6 @@ extension Net {
         }
 
         /// Non-blocking write from a `ByteSpan`. Retries `EINTR`.
-        @inlinable
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
             let backend = FS.File.backend
@@ -78,7 +74,6 @@ extension Net {
         }
 
         /// Non-blocking read returning a Result rather than throwing.
-        @inlinable
         public func pollRead(into buffer: inout MutableByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             do throws(IO.Error) {
                 return .success(try tryRead(into: &buffer))
@@ -88,7 +83,6 @@ extension Net {
         }
 
         /// Non-blocking write returning a Result rather than throwing.
-        @inlinable
         public func pollWrite(from buffer: ByteSpan) -> Result<IO.AsyncResult<Int>, IO.Error> {
             do throws(IO.Error) {
                 return .success(try tryWrite(from: buffer))
@@ -103,7 +97,6 @@ extension Net {
         /// no per-call flag: `nosignal` is accepted but ignored — call
         /// `setNoSigpipe()` once (per-fd `SO_NOSIGPIPE`) instead. Retries
         /// `EINTR` like `tryWrite`.
-        @inlinable
         public func send(from buffer: ByteSpan, nosignal: Bool) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
             let backend = FS.File.backend
@@ -136,7 +129,6 @@ extension Net {
         }
 
         /// Shuts down all or part of a full-duplex socket connection.
-        @inlinable
         public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
             let backend = FS.File.backend
             if backend.shutdown(rawFd, mode.rawValue) != 0 {
@@ -149,7 +141,6 @@ extension Net {
 
         /// Shuts down all or part of a full-duplex socket connection.
         @_disfavoredOverload
-        @inlinable
         public func shutdown(how mode: ShutdownMode = .both) throws(IO.Error) {
             try shutdown(mode)
         }
@@ -158,7 +149,6 @@ extension Net {
 
 extension Net.Socket {
     /// Borrows this socket handle.
-    @inlinable
     @_lifetime(borrow self)
     public func borrow() -> Net.BorrowedSocket {
         Net.BorrowedSocket(self)

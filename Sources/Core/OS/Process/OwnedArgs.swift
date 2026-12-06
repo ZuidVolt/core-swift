@@ -23,26 +23,21 @@
         @usableFromInline
         internal var offsets: List<Int>
 
-        @inlinable
         public init(argumentCapacity: Int = 16, byteCapacity: Int = 256, allocator: Allocator = .default) {
             self.blob = List<UInt8>(capacity: max(byteCapacity, 1), allocator: allocator)
             self.offsets = List<Int>(capacity: max(argumentCapacity, 1), allocator: allocator)
         }
 
-        @inlinable
         public init(in arena: inout Arena, argumentCapacity: Int = 16, byteCapacity: Int = 256) {
             self.blob = List<UInt8>(in: &arena, capacity: max(byteCapacity, 1))
             self.offsets = List<Int>(in: &arena, capacity: max(argumentCapacity, 1))
         }
 
-        @inlinable
         public var count: Int { offsets.count }
 
-        @inlinable
         public var isEmpty: Bool { offsets.isEmpty }
 
         /// Appends a raw argument, copying its bytes plus a NUL terminator. Traps on OOM.
-        @inlinable
         public mutating func append(_ span: borrowing Span<UInt8>) {
             let start = blob.count
             for i in 0..<span.count {
@@ -52,19 +47,16 @@
             offsets.append(start)
         }
 
-        @inlinable
         public mutating func append(_ span: borrowing ByteSpan) {
             append(span.asSpan())
         }
 
-        @inlinable
         public mutating func append(_ span: borrowing StringSpan) {
             append(span.asSpan())
         }
 
         /// Fallible append: returns `false` without recording the entry when the
         /// backing allocator is exhausted. Rolls back any partial bytes.
-        @inlinable
         @discardableResult
         public mutating func tryAppend(_ span: borrowing Span<UInt8>) -> Bool {
             let start = blob.count
@@ -85,13 +77,11 @@
             return true
         }
 
-        @inlinable
         @discardableResult
         public mutating func tryAppend(_ span: borrowing ByteSpan) -> Bool {
             tryAppend(span.asSpan())
         }
 
-        @inlinable
         @discardableResult
         public mutating func tryAppend(_ span: borrowing StringSpan) -> Bool {
             tryAppend(span.asSpan())
@@ -109,7 +99,6 @@
 
         /// Returns the value of the first `KEY=VALUE` entry matching `key`, or nil.
         /// Decodes straight from the blob slice — no intermediate staging allocation.
-        @inlinable
         public func firstValue(forKey key: borrowing Span<UInt8>) -> String? {
             withSpans { blob, offsets in
                 for i in 0..<offsets.count {
@@ -175,42 +164,34 @@
         @usableFromInline
         internal var vec: OwnedArgs
 
-        @inlinable
         public init(entryCapacity: Int = 16, byteCapacity: Int = 512, allocator: Allocator = .default) {
             self.vec = OwnedArgs(argumentCapacity: entryCapacity, byteCapacity: byteCapacity, allocator: allocator)
         }
 
-        @inlinable
         public init(in arena: inout Arena, entryCapacity: Int = 16, byteCapacity: Int = 512) {
             self.vec = OwnedArgs(in: &arena, argumentCapacity: entryCapacity, byteCapacity: byteCapacity)
         }
 
-        @inlinable
         public var count: Int { vec.count }
 
-        @inlinable
         public var isEmpty: Bool { vec.isEmpty }
 
         /// Appends a pre-formed `KEY=VALUE` entry. Traps on OOM.
-        @inlinable
         public mutating func append(_ span: borrowing Span<UInt8>) {
             vec.append(span)
         }
 
         /// Appends a pre-formed `KEY=VALUE` entry from borrowed bytes. Traps on OOM.
-        @inlinable
         public mutating func append(_ span: borrowing ByteSpan) {
             vec.append(span)
         }
 
         /// Appends a pre-formed `KEY=VALUE` entry from a borrowed UTF-8 slice. Traps on OOM.
-        @inlinable
         public mutating func append(_ span: borrowing StringSpan) {
             vec.append(span)
         }
 
         /// Appends `key=value` from two spans, inserting the `=` separator. Traps on OOM.
-        @inlinable
         public mutating func append(key: borrowing Span<UInt8>, value: borrowing Span<UInt8>) {
             let start = vec.byteCount
             for i in 0..<key.count {
@@ -224,25 +205,21 @@
             vec.recordEntry(at: start)
         }
 
-        @inlinable
         @discardableResult
         public mutating func tryAppend(_ span: borrowing Span<UInt8>) -> Bool {
             vec.tryAppend(span)
         }
 
-        @inlinable
         @discardableResult
         public mutating func tryAppend(_ span: borrowing ByteSpan) -> Bool {
             vec.tryAppend(span)
         }
 
-        @inlinable
         @discardableResult
         public mutating func tryAppend(_ span: borrowing StringSpan) -> Bool {
             vec.tryAppend(span)
         }
 
-        @inlinable
         @discardableResult
         public mutating func tryAppend(key: borrowing Span<UInt8>, value: borrowing Span<UInt8>) -> Bool {
             let start = vec.byteCount
@@ -280,7 +257,6 @@
         }
 
         /// Returns the value of the first `KEY=VALUE` entry matching `key`, or nil.
-        @inlinable
         public func firstValue(forKey key: borrowing Span<UInt8>) -> String? {
             vec.firstValue(forKey: key)
         }

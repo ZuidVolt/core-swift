@@ -220,7 +220,6 @@ extension IO {
             }
         #endif
 
-        @inlinable
         public init(
             open: OpenHook,
             close: CloseHook,
@@ -463,12 +462,10 @@ extension IO {
 
         // MARK: - Inlinable Forwarding Helpers
 
-        @inlinable
         public func open(_ path: UnsafePointer<CChar>?, _ flags: Int32, _ mode: UInt32) -> Int32 {
             openHook(context, path, flags, mode)
         }
 
-        @inlinable
         public func openat(_ dirfd: Int32, _ path: UnsafePointer<CChar>?, _ flags: Int32, _ mode: UInt32) -> Int32 {
             openatHook(context, dirfd, path, flags, mode)
         }
@@ -476,7 +473,6 @@ extension IO {
         /// Opens a path with FS.Flags, translating to this backend's platform
         /// ABI. Prefer over passing raw flag integers: the translation cannot
         /// mismatch the backend the way host-encoded bits can.
-        @inlinable
         public func openFile(
             _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
         ) -> Int32 {
@@ -484,24 +480,20 @@ extension IO {
         }
 
         /// openat with FS.Flags translated for this backend's platform.
-        @inlinable
         public func openFile(
             at dirfd: Int32, _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
         ) -> Int32 {
             openat(dirfd, path, flags.posixFlags(for: platform), mode)
         }
 
-        @inlinable
         public func close(_ fd: Int32) -> Int32 {
             closeHook(context, fd)
         }
 
-        @inlinable
         public func read(_ fd: Int32, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int {
             readHook(context, fd, buf, count)
         }
 
-        @inlinable
         public func write(_ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int) -> Int {
             writeHook(context, fd, buf, count)
         }
@@ -509,42 +501,34 @@ extension IO {
         /// `send(2)` with explicit flags (e.g. `MSG_NOSIGNAL` on Linux, so a
         /// write to a dead peer surfaces `EPIPE` instead of killing the
         /// process with `SIGPIPE`). `flags: 0` is `write(2)`.
-        @inlinable
         public func send(_ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int, _ flags: Int32) -> Int {
             sendHook(context, fd, buf, count, flags)
         }
 
-        @inlinable
         public func pread(_ fd: Int32, _ buf: UnsafeMutableRawPointer?, _ count: Int, _ offset: Int64) -> Int {
             preadHook(context, fd, buf, count, offset)
         }
 
-        @inlinable
         public func pwrite(_ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int, _ offset: Int64) -> Int {
             pwriteHook(context, fd, buf, count, offset)
         }
 
-        @inlinable
         public func seek(_ fd: Int32, _ offset: Int64, _ whence: Int32) -> Int64 {
             seekHook(context, fd, offset, whence)
         }
 
-        @inlinable
         public func sync(_ fd: Int32) -> Int32 {
             syncHook(context, fd)
         }
 
-        @inlinable
         public func pipe(_ fds: UnsafeMutablePointer<Int32>?, _ flags: Int32) -> Int32 {
             pipeHook(context, fds, flags)
         }
 
-        @inlinable
         public func flock(_ fd: Int32, _ operation: Int32) -> Int32 {
             flockHook(context, fd, operation)
         }
 
-        @inlinable
         public func stat(
             _ fd: Int32,
             _ size: UnsafeMutablePointer<UInt64>?,
@@ -554,52 +538,42 @@ extension IO {
             statHook(context, fd, size, mode, mtime)
         }
 
-        @inlinable
         public func truncate(_ fd: Int32, _ length: Int64) -> Int32 {
             truncateHook(context, fd, length)
         }
 
-        @inlinable
         public func duplicate(_ fd: Int32) -> Int32 {
             duplicateHook(context, fd)
         }
 
-        @inlinable
         public func isNonBlocking(_ fd: Int32) -> Int32 {
             isNonBlockingHook(context, fd)
         }
 
-        @inlinable
         public func setNonBlocking(_ fd: Int32, _ enable: Int32) -> Int32 {
             setNonBlockingHook(context, fd, enable)
         }
 
-        @inlinable
         public func writev(_ fd: Int32, _ iov: UnsafeRawPointer?, _ count: Int32) -> Int {
             writevHook(context, fd, iov, count)
         }
 
-        @inlinable
         public func readv(_ fd: Int32, _ iov: UnsafeMutableRawPointer?, _ count: Int32) -> Int {
             readvHook(context, fd, iov, count)
         }
 
-        @inlinable
         public func unlink(_ path: UnsafePointer<CChar>?) -> Int32 {
             unlinkHook(context, path)
         }
 
-        @inlinable
         public func mkdir(_ path: UnsafePointer<CChar>?, _ mode: UInt32) -> Int32 {
             mkdirHook(context, path, mode)
         }
 
-        @inlinable
         public func rmdir(_ path: UnsafePointer<CChar>?) -> Int32 {
             rmdirHook(context, path)
         }
 
-        @inlinable
         public func listdir(
             _ path: UnsafePointer<CChar>?,
             _ visitCtx: UnsafeMutableRawPointer?,
@@ -608,44 +582,36 @@ extension IO {
             listDirHook(context, path, visitCtx, visit)
         }
 
-        @inlinable
         public func getcwd(_ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32 {
             getcwdHook(context, buf, count)
         }
 
-        @inlinable
         public func terminalWidth() -> Int32 {
             terminalWidthHook(context)
         }
 
-        @inlinable
         public func isTerminal(_ fd: Int32) -> Int32 {
             isTerminalHook(context, fd)
         }
 
-        @inlinable
         public func realpath(_ path: UnsafePointer<CChar>?, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32 {
             realpathHook(context, path, buf, count)
         }
 
-        @inlinable
         public func rename(_ oldPath: UnsafePointer<CChar>?, _ newPath: UnsafePointer<CChar>?) -> Int32 {
             renameHook(context, oldPath, newPath)
         }
 
-        @inlinable
         public func getErrno() -> Int32 {
             getErrnoHook(context)
         }
 
-        @inlinable
         public func socket(_ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32)
             -> Int32
         {
             socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
         }
 
-        @inlinable
         public func socketpair(
             _ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32,
             _ fds: UnsafeMutablePointer<Int32>?
@@ -653,17 +619,14 @@ extension IO {
             socketPairHook(context, domain, type, `protocol`, nonblocking, cloexec, fds)
         }
 
-        @inlinable
         public func bind(_ fd: Int32, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> Int32 {
             bindHook(context, fd, addr, addrlen)
         }
 
-        @inlinable
         public func listen(_ fd: Int32, _ backlog: Int32) -> Int32 {
             listenHook(context, fd, backlog)
         }
 
-        @inlinable
         public func accept(
             _ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?,
             _ nonblocking: Int32,
@@ -672,38 +635,32 @@ extension IO {
             acceptHook(context, fd, addr, addrlen, nonblocking, cloexec)
         }
 
-        @inlinable
         public func connect(_ fd: Int32, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> Int32 {
             connectHook(context, fd, addr, addrlen)
         }
 
-        @inlinable
         public func shutdown(_ fd: Int32, _ how: Int32) -> Int32 {
             shutdownHook(context, fd, how)
         }
 
-        @inlinable
         public func getsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
             -> Int32
         {
             getSockNameHook(context, fd, addr, addrlen)
         }
 
-        @inlinable
         public func getpeername(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
             -> Int32
         {
             getPeerNameHook(context, fd, addr, addrlen)
         }
 
-        @inlinable
         public func setsockopt(
             _ fd: Int32, _ level: Int32, _ optname: Int32, _ optval: UnsafeRawPointer?, _ optlen: UInt32
         ) -> Int32 {
             setSockOptHook(context, fd, level, optname, optval, optlen)
         }
 
-        @inlinable
         public func getsockopt(
             _ fd: Int32, _ level: Int32, _ optname: Int32, _ optval: UnsafeMutableRawPointer?,
             _ optlen: UnsafeMutablePointer<UInt32>?
@@ -711,26 +668,22 @@ extension IO {
             getSockOptHook(context, fd, level, optname, optval, optlen)
         }
 
-        @inlinable
         public func reactorCreate(_ cloexec: Int32) -> Int32 {
             reactorCreateHook(context, cloexec)
         }
 
-        @inlinable
         public func reactorCtl(_ reactorFd: Int32, _ op: Int32, _ targetFd: Int32, _ interests: UInt32, _ token: UInt64)
             -> Int32
         {
             reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
         }
 
-        @inlinable
         public func reactorPoll(
             _ reactorFd: Int32, _ events: UnsafeMutableRawPointer?, _ maxEvents: Int32, _ timeoutNanos: Int64
         ) -> Int32 {
             reactorPollHook(context, reactorFd, events, maxEvents, timeoutNanos)
         }
 
-        @inlinable
         public func processSpawn(
             outPid: UnsafeMutablePointer<Int32>?,
             outPidFd: UnsafeMutablePointer<Int32>?,
@@ -742,26 +695,22 @@ extension IO {
             processSpawnHook(context, outPid, outPidFd, path, argv, envp, actions)
         }
 
-        @inlinable
         public func processWaitPid(
             _ pid: Int32, _ pidfd: Int32, _ outStatus: UnsafeMutablePointer<Int32>?, _ options: Int32
         ) -> Int32 {
             processWaitPidHook(context, pid, pidfd, outStatus, options)
         }
 
-        @inlinable
         public func processKill(
             _ pid: Int32, _ pidfd: Int32, _ signal: Int32, _ toProcessGroup: Int32
         ) -> Int32 {
             processKillHook(context, pid, pidfd, signal, toProcessGroup)
         }
 
-        @inlinable
         public func processPeekExited(_ pid: Int32) -> Bool {
             processPeekExitedHook(context, pid) != 0
         }
 
-        @inlinable
         public func lastError() -> IO.Error {
             let code = getErrno()
             return IO.Error.fromErrno(code, platform: platform)
