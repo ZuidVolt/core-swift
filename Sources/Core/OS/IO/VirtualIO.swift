@@ -592,8 +592,7 @@
                     let maxToRead = maxChunkSize.map { min(count, $0) } ?? count
                     if sock.rxBuffer.isEmpty {
                         if sock.isRxShutdown
-                            || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true))
-                        {
+                            || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true)) {
                             return 0  // EOF
                         }
                         // Empty with the peer still open is not EOF: a blocking
@@ -1311,8 +1310,7 @@
         }
 
         public func socket(domain: Int32, type: Int32, protocolNumber: Int32, nonblocking: Int32, cloexec: Int32)
-            -> Int32
-        {
+            -> Int32 {
             stateLock.withLock { _ in
                 _socketLocked(
                     domain: domain, type: type, protocolNumber: protocolNumber, nonblocking: nonblocking,
@@ -1498,8 +1496,7 @@
         }
 
         public func getsockname(fd: Int32, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32
-        {
+            -> Int32 {
             stateLock.withLock { _ in
                 guard case .socket(let sock)? = descriptors[fd], let addr, let addrlen else {
                     lastErrno = 9
@@ -1517,8 +1514,7 @@
         }
 
         public func getpeername(fd: Int32, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32
-        {
+            -> Int32 {
             stateLock.withLock { _ in
                 guard case .socket(let sock)? = descriptors[fd], let addr, let addrlen else {
                     lastErrno = 9
@@ -1540,8 +1536,7 @@
         }
 
         public func setsockopt(fd: Int32, level: Int32, optname: Int32, optval: UnsafeRawPointer?, optlen: UInt32)
-            -> Int32
-        {
+            -> Int32 {
             stateLock.withLock { _ in
                 guard case .socket? = descriptors[fd] else {
                     lastErrno = 9
@@ -1590,8 +1585,7 @@
             }
         }
 
-        public func reactorCtl(reactorFd: Int32, op: Int32, targetFd: Int32, interests: UInt32, token: UInt64) -> Int32
-        {
+        public func reactorCtl(reactorFd: Int32, op: Int32, targetFd: Int32, interests: UInt32, token: UInt64) -> Int32 {
             stateLock.withLock { _ in
                 guard case .reactor(let reactor)? = descriptors[reactorFd] else {
                     lastErrno = 9
@@ -1624,8 +1618,7 @@
         public func reactorPoll(
             reactorFd: Int32, events: UnsafeMutableRawPointer?, maxEvents: Int32, timeoutNanos: Int64
         )
-            -> Int32
-        {
+            -> Int32 {
             // Compute under the lock; the bounded sleep below runs unlocked so
             // background poll loops never serialize all backend traffic.
             let triggered: Int32 = stateLock.withLock { _ in
@@ -1649,8 +1642,7 @@
                                         flags |= 1
                                     }
                                 } else if !sock.rxBuffer.isEmpty || sock.isRxShutdown
-                                    || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true))
-                                {
+                                    || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true)) {
                                     flags |= 1
                                 }
                             }
@@ -1853,8 +1845,7 @@
                 if stdinFd >= 0,
                     let fixture = stagedStdin[path] ?? stagedStdin[basename],
                     !fixture.isEmpty,
-                    descriptors[stdinFd]?.file?.isPipe == true
-                {
+                    descriptors[stdinFd]?.file?.isPipe == true {
                     descriptors[stdinFd]?.file?.pipeBuffer.append(contentsOf: fixture)
                 }
 
@@ -2103,8 +2094,7 @@
         Unmanaged<VirtualIO>.fromOpaque(ctx!).takeUnretainedValue()
     }
 
-    private func vOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: Int32, mode: UInt32) -> Int32
-    {
+    private func vOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: Int32, mode: UInt32) -> Int32 {
         guard let path else { return -1 }
         return vSelf(ctx).open(path: String(cString: path), flags: flags, mode: mode)
     }
@@ -2144,8 +2134,7 @@
     }
 
     private func vPWrite(ctx: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeRawPointer?, count: Int, offset: Int64)
-        -> Int
-    {
+        -> Int {
         vSelf(ctx).pwrite(fd: fd, buf: buf, count: count, offset: offset)
     }
 
@@ -2209,8 +2198,7 @@
     }
 
     private func vRename(ctx: UnsafeMutableRawPointer?, oldPath: UnsafePointer<CChar>?, newPath: UnsafePointer<CChar>?)
-        -> Int32
-    {
+        -> Int32 {
         guard let oldPath, let newPath else { return -1 }
         return vSelf(ctx).rename(oldPath: String(cString: oldPath), newPath: String(cString: newPath))
     }
@@ -2544,8 +2532,7 @@
         Unmanaged<MockBackend>.fromOpaque(ctx!).takeUnretainedValue()
     }
 
-    private func mbOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: Int32, mode: UInt32) -> Int32
-    {
+    private func mbOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: Int32, mode: UInt32) -> Int32 {
         let mb = mbSelf(ctx)
         if let onOpen = mb.onOpen {
             guard let path else { return -1 }
@@ -2757,8 +2744,7 @@
         return mb.base.writev(fd, iovs, count)
     }
 
-    private func mbReadv(ctx: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32) -> Int
-    {
+    private func mbReadv(ctx: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32) -> Int {
         let mb = mbSelf(ctx)
         if let onReadv = mb.onReadv {
             return onReadv(fd, iovs, count)
@@ -2965,8 +2951,7 @@
         return mb.base.accept(fd, addr, addrlen, nonblocking, cloexec)
     }
 
-    private func mbConnect(ctx: UnsafeMutableRawPointer?, fd: Int32, addr: UnsafeRawPointer?, addrlen: UInt32) -> Int32
-    {
+    private func mbConnect(ctx: UnsafeMutableRawPointer?, fd: Int32, addr: UnsafeRawPointer?, addrlen: UInt32) -> Int32 {
         let mb = mbSelf(ctx)
         if let onConnect = mb.onConnect {
             return onConnect(fd, addr, addrlen)

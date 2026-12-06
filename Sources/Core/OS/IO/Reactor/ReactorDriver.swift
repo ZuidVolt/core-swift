@@ -15,9 +15,13 @@
                 /// At most one waiter per fd per direction (enforced with
                 /// `.busy` at registration): a second slot would silently
                 /// orphan the first continuation.
-                @diagnose(ExistentialType, as: ignored, reason: "Heterogeneous waiters must type-erase; stdlib continuations are any Error")
+                @diagnose(
+                    ExistentialType, as: ignored,
+                    reason: "Heterogeneous waiters must type-erase; stdlib continuations are any Error")
                 var readWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
-                @diagnose(ExistentialType, as: ignored, reason: "Heterogeneous waiters must type-erase; stdlib continuations are any Error")
+                @diagnose(
+                    ExistentialType, as: ignored,
+                    reason: "Heterogeneous waiters must type-erase; stdlib continuations are any Error")
                 var writeWakers: [Int32: UnsafeContinuation<Void, any Swift.Error>] = [:]
             }
 
@@ -250,9 +254,16 @@
             /// directions are tracked independently.
             @diagnose(ExistentialType, as: ignored, reason: "Structured-concurrency handles fixed by stdlib API shape")
             func waitForRead(fd: Int32) async throws(IO.Error) {
+                if Task.isCancelled {
+                    throw IO.Error.interrupted
+                }
                 do {
                     try await withTaskCancellationHandler {
                         try await withUnsafeThrowingContinuation { (cont: UnsafeContinuation<Void, any Swift.Error>) in
+                            if Task.isCancelled {
+                                cont.resume(throwing: IO.Error.interrupted)
+                                return
+                            }
                             let ctlRes: Int32? = state.withLock { s -> Int32? in
                                 if s.readWakers[fd] != nil {
                                     return nil
@@ -326,9 +337,16 @@
             /// directions are tracked independently.
             @diagnose(ExistentialType, as: ignored, reason: "Structured-concurrency handles fixed by stdlib API shape")
             func waitForWrite(fd: Int32) async throws(IO.Error) {
+                if Task.isCancelled {
+                    throw IO.Error.interrupted
+                }
                 do {
                     try await withTaskCancellationHandler {
                         try await withUnsafeThrowingContinuation { (cont: UnsafeContinuation<Void, any Swift.Error>) in
+                            if Task.isCancelled {
+                                cont.resume(throwing: IO.Error.interrupted)
+                                return
+                            }
                             let ctlRes: Int32? = state.withLock { s -> Int32? in
                                 if s.writeWakers[fd] != nil {
                                     return nil

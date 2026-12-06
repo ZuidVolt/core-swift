@@ -48,8 +48,14 @@ extension Terminal {
                 while i < count {
                     let c = span[i]
                     if c == 0x1B { break }  // restart: reprocess as fresh introducer
-                    if c == 0x6D { i += 1; break }  // 'm': dropped
-                    if c == 0x5B || c == 0x3B || (c >= 0x30 && c <= 0x39) { i += 1; continue }
+                    if c == 0x6D {
+                        i += 1
+                        break
+                    }  // 'm': dropped
+                    if c == 0x5B || c == 0x3B || (c >= 0x30 && c <= 0x39) {
+                        i += 1
+                        continue
+                    }
                     kept = true
                     break
                 }
@@ -105,8 +111,14 @@ extension Terminal {
                 while i < count {
                     let c = span[i]
                     if c == 0x1B { break }  // restart: reprocess as fresh introducer
-                    if c == 0x6D { i += 1; break }  // 'm': dropped
-                    if c == 0x5B || c == 0x3B || (c >= 0x30 && c <= 0x39) { i += 1; continue }
+                    if c == 0x6D {
+                        i += 1
+                        break
+                    }  // 'm': dropped
+                    if c == 0x5B || c == 0x3B || (c >= 0x30 && c <= 0x39) {
+                        i += 1
+                        continue
+                    }
                     kept = true
                     break
                 }

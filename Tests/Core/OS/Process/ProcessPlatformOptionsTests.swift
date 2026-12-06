@@ -20,7 +20,7 @@
     #elseif canImport(Musl)
         import Musl
     #endif
-    @Suite("Process PlatformOptions & Teardown Integration Tests")
+    @Suite("Process PlatformOptions & Teardown Integration Tests", .timeLimit(.minutes(1)))
     struct ProcessPlatformOptionsTests {
 
         // MARK: - Process Group & Session Tests
@@ -182,6 +182,7 @@
                     }
 
                     group.addTask {
+                        defer { readyContinuation.finish() }
                         var outputs: [String] = []
                         for try await line in subprocess.standardOutput.lines {
                             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -237,6 +238,7 @@
                 returning: Swift.Duration.self
             ) { group in
                 group.addTask {
+                    defer { readyContinuation.finish() }
                     var options = PlatformOptions()
                     options.createSession = true
                     options.teardownSequence = teardownSequence

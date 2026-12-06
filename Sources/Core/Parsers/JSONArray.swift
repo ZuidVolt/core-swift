@@ -16,14 +16,14 @@
 /// Returns nil unless the slice is exactly one array (whitespace aside).
 public func splitJSONArray(_ span: StringSpan) -> [Range<Int>]? {
     var i = 0
-    while i < span.count && isJSONArraySpace(span[i]) { i += 1 }
-    guard i < span.count && span[i] == 0x5B else { return nil }  // '['
+    while i < span.count, isJSONArraySpace(span[i]) { i += 1 }
+    guard i < span.count, span[i] == 0x5B else { return nil }  // '['
     i += 1
     var out: [Range<Int>] = []
     var depth = 0
     var inStr = false
     var esc = false
-    var elemStart: Int? = nil
+    var elemStart: Int?
     while i < span.count {
         let c = span[i]
         if inStr {
@@ -32,7 +32,7 @@ public func splitJSONArray(_ span: StringSpan) -> [Range<Int>]? {
             if elemStart == nil { elemStart = i }
             inStr = true
         } else if c == 0x5B || c == 0x7B {
-            if depth == 0 && elemStart == nil { elemStart = i }
+            if depth == 0, elemStart == nil { elemStart = i }
             depth += 1
         } else if c == 0x5D || c == 0x7D {
             if depth == 0 {
@@ -40,10 +40,10 @@ public func splitJSONArray(_ span: StringSpan) -> [Range<Int>]? {
                 return trailingOnlySpace(span, from: i + 1) ? out : nil
             }
             depth -= 1
-        } else if c == 0x2C && depth == 0 {
+        } else if c == 0x2C, depth == 0 {
             if let s = elemStart { out.append(s..<i) }
             elemStart = nil
-        } else if depth == 0 && elemStart == nil && !isJSONArraySpace(c) {
+        } else if depth == 0, elemStart == nil, !isJSONArraySpace(c) {
             elemStart = i
         }
         i += 1
@@ -62,8 +62,8 @@ public func splitJSONArray(_ text: String) -> [Range<Int>]? {
 public func isJSONObject(_ span: StringSpan) -> Bool {
     var a = 0
     var b = span.count
-    while a < b && isJSONArraySpace(span[a]) { a += 1 }
-    while b > a && isJSONArraySpace(span[b - 1]) { b -= 1 }
+    while a < b, isJSONArraySpace(span[a]) { a += 1 }
+    while b > a, isJSONArraySpace(span[b - 1]) { b -= 1 }
     return b - a >= 2 && span[a] == 0x7B && span[b - 1] == 0x7D
 }
 

@@ -596,7 +596,9 @@
         }
 
         /// Returns an updated environment with the given overrides applied.
-        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Small local key-prefix table; clarity over micro-optimizing a cold merge path")
+        @diagnose(
+            ReturnTypeImplicitCopy, as: ignored,
+            reason: "Small local key-prefix table; clarity over micro-optimizing a cold merge path")
         public func updating(_ newValue: [Key: String?]) -> Self {
             switch config {
             case .inherit(var overrides):
@@ -737,7 +739,9 @@
         public var createSession: Bool = false
         public var teardownSequence: [TeardownStep] = []
         #if canImport(Darwin)
-            @diagnose(UntypedThrows, as: ignored, reason: "Stored heterogeneous spawn hook; cannot genericize the owning config")
+            @diagnose(
+                UntypedThrows, as: ignored,
+                reason: "Stored heterogeneous spawn hook; cannot genericize the owning config")
             public var preSpawnProcessConfigurator:
                 (
                     @Sendable (

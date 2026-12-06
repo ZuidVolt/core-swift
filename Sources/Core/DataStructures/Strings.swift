@@ -26,18 +26,18 @@ extension String {
     /// embedded stdlib does not ship (verified: linking an embedded binary
     /// that calls this fails on undefined `__swift_stdlib_getGrapheme*`
     /// symbols). Embedded callers trim spans or use `trimmedWhitespace()`.
-#if !Embedded
-    public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
-        // Bounds first, single slice: removeFirst in a loop is O(n^2).
-        // Spelled with guard-let: `}?? endIndex` (no space before `??`)
-        // lexes as postfix `?` + prefix `?`, not `??`, on every toolchain —
-        // always space `??` after a closure brace. Guard-let sidesteps it.
-        guard let start = firstIndex(where: { !isTrim($0) }) else { return "" }
-        let end = lastIndex(where: { !isTrim($0) }).map { index(after: $0) } ?? start
-        guard start < end else { return "" }
-        return String(self[start..<end])
-    }
-#endif
+    #if !Embedded
+        public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
+            // Bounds first, single slice: removeFirst in a loop is O(n^2).
+            // Spelled with guard-let: `}?? endIndex` (no space before `??`)
+            // lexes as postfix `?` + prefix `?`, not `??`, on every toolchain —
+            // always space `??` after a closure brace. Guard-let sidesteps it.
+            guard let start = firstIndex(where: { !isTrim($0) }) else { return "" }
+            let end = lastIndex { !isTrim($0) }.map { index(after: $0) } ?? start
+            guard start < end else { return "" }
+            return String(self[start..<end])
+        }
+    #endif
 
     /// ASCII whitespace trim via Core spans (space, tab, CR, LF, FF).
     /// Zero-copy scan; allocates only the result.
@@ -66,14 +66,14 @@ extension String {
 }
 
 #if !Embedded
-extension Substring {
-    /// Same predicate trim for `split()` output (Foundation covered both via
-    /// `StringProtocol`; without it each concrete type needs its own).
-    /// Hosted-only with the `String` twin it delegates to.
-    public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
-        String(self).trimmingCharacters(where: isTrim)
+    extension Substring {
+        /// Same predicate trim for `split()` output (Foundation covered both via
+        /// `StringProtocol`; without it each concrete type needs its own).
+        /// Hosted-only with the `String` twin it delegates to.
+        public func trimmingCharacters(where isTrim: (Character) -> Bool) -> String {
+            String(self).trimmingCharacters(where: isTrim)
+        }
     }
-}
 #endif
 
 // MARK: - Literal replacement
@@ -140,7 +140,9 @@ extension String {
     /// decoded per piece (each piece is char-boundary aligned by
     /// construction). Collects via `forEachLine`, so there is exactly one
     /// tested walk.
-    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Scripting convenience; forEachLine scoped walker is the hot-path twin")
+    @diagnose(
+        ReturnTypeImplicitCopy, as: ignored,
+        reason: "Scripting convenience; forEachLine scoped walker is the hot-path twin")
     public func splitLines() -> [(line: String, byteOffset: Int)] {
         // Labeled element type throughout: converting between labeled and
         // unlabeled tuples is a cast Embedded Swift cannot do.
@@ -196,30 +198,30 @@ public func strContains(_ haystack: String, needle: String) -> Bool {
 /// `contains("")` is true; ours agrees with our `strContains` instead
 /// (same-module coherence beats cross-framework mimicry). Pinned by test.
 #if !Embedded
-/// Hosted-only: the scan walks `Character`s, which links grapheme-break
-/// tables the embedded stdlib does not ship (same verified failure as
-/// `trimmingCharacters`). Embedded callers use `strContains` for existence
-/// or `StringSpan.firstIndex(of:)` for byte positions.
-public func rangeOfString(
-    _ needle: String, in haystack: String, from start: String.Index? = nil
-) -> Range<String.Index>? {
-    if needle.isEmpty {
-        let s = start ?? haystack.startIndex
-        return s..<s
-    }
-    var from = start ?? haystack.startIndex
-    while from < haystack.endIndex {
-        var hi = from
-        var ni = needle.startIndex
-        while hi < haystack.endIndex, ni < needle.endIndex, haystack[hi] == needle[ni] {
-            hi = haystack.index(after: hi)
-            ni = needle.index(after: ni)
+    /// Hosted-only: the scan walks `Character`s, which links grapheme-break
+    /// tables the embedded stdlib does not ship (same verified failure as
+    /// `trimmingCharacters`). Embedded callers use `strContains` for existence
+    /// or `StringSpan.firstIndex(of:)` for byte positions.
+    public func rangeOfString(
+        _ needle: String, in haystack: String, from start: String.Index? = nil
+    ) -> Range<String.Index>? {
+        if needle.isEmpty {
+            let s = start ?? haystack.startIndex
+            return s..<s
         }
-        if ni == needle.endIndex { return from..<hi }
-        from = haystack.index(after: from)
+        var from = start ?? haystack.startIndex
+        while from < haystack.endIndex {
+            var hi = from
+            var ni = needle.startIndex
+            while hi < haystack.endIndex, ni < needle.endIndex, haystack[hi] == needle[ni] {
+                hi = haystack.index(after: hi)
+                ni = needle.index(after: ni)
+            }
+            if ni == needle.endIndex { return from..<hi }
+            from = haystack.index(after: from)
+        }
+        return nil
     }
-    return nil
-}
 #endif
 
 // MARK: - ASCII + decoding + tail

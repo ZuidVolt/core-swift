@@ -121,8 +121,10 @@ extension FS {
             /// the previous backend on exit. Also installs a matching `IO.Reactor.Driver` bound to the backend
             /// for async socket/reactor operations.
             @inlinable
-            public static func withBackend<R, E: Error>(_ newBackend: IO.Backend, _ body: () async throws(E) -> R) async rethrows
-                -> R {
+            public static func withBackend<R, E: Error>(_ newBackend: IO.Backend, _ body: () async throws(E) -> R)
+                async rethrows
+                -> R
+            {
                 let driver = try? IO.Reactor.Driver(backend: newBackend)
                 return try await $localBackend.withValue(newBackend) {
                     try await IO.Reactor.Driver.$current.withValue(driver) {
@@ -694,7 +696,9 @@ extension FS {
 
         /// Reads the entire remaining file contents into an explicit linear `Arena`, borrowing as a validated UTF-8 `StringSpan`.
         @inlinable
-        @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
+        @diagnose(
+            UntypedThrows, as: ignored,
+            reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
         public func readStringSpan<R>(into arena: inout Arena, _ body: (StringSpan) throws -> R) throws -> R {
             try asBorrowed().readStringSpan(into: &arena, body)
         }
@@ -818,7 +822,8 @@ extension FS {
 
         /// Vectored read into three mutable byte spans using atomic kernel `readv(2)` routed through `IO.Backend`.
         public func readv(into b1: inout MutableByteSpan, _ b2: inout MutableByteSpan, _ b3: inout MutableByteSpan)
-            throws(IO.Error) -> Int {
+            throws(IO.Error) -> Int
+        {
             try asBorrowed().readv(into: &b1, &b2, &b3)
         }
 
@@ -837,7 +842,9 @@ extension FS {
         /// Reads the entire remaining file contents into an explicit linear `Arena`,
         /// borrowing the resulting bytes as a zero-copy `ByteSpan` inside `body`.
         @inlinable
-        @diagnose(UntypedThrows, as: ignored, reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
+        @diagnose(
+            UntypedThrows, as: ignored,
+            reason: "Throws its own IO errors in addition to the body's; cannot unify into one typed throws")
         public func readAll<R>(into arena: inout Arena, _ body: (ByteSpan) throws -> R) throws -> R {
             try asBorrowed().readAll(into: &arena, body)
         }
@@ -914,7 +921,9 @@ extension FS {
 
         /// Executes `body` while holding an advisory file lock, automatically unlocking on exit.
         @inlinable
-        @diagnose(UntypedThrows, as: ignored, reason: "Lock acquisition itself can fail; cannot unify lock errors with body errors")
+        @diagnose(
+            UntypedThrows, as: ignored,
+            reason: "Lock acquisition itself can fail; cannot unify lock errors with body errors")
         public func withLock<R>(operation: Lock.Operation, _ body: () throws -> R) throws -> R {
             try asBorrowed().withLock(operation: operation, body)
         }

@@ -364,8 +364,7 @@ public enum FS {
         }
 
         /// Creates the directory at `path` (see the `PathSpan` spelling).
-        public static func makeDirectory(at path: String, permissions: Permissions = .defaultDirectory) throws(IO.Error)
-        {
+        public static func makeDirectory(at path: String, permissions: Permissions = .defaultDirectory) throws(IO.Error) {
             let res = path.withCString { cPath in
                 File.backend.mkdir(cPath, permissions.rawValue)
             }

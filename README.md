@@ -1,32 +1,43 @@
-# core-swift
+# Core
 
-An embedded-safe, Foundation-free systems standard library for Swift 6.4, backed by freestanding C++20 (`CoreCxx`).
+A standard library for Swift 6.4 that scales from microcontrollers to servers without making you rewrite your algorithms.
 
-## Overview
+`Core has zero Foundation dependency, so it runs standalone on bare-metal and embedded targets. On macOS and Linux, it works alongside Foundation without fighting it. You can drop it into an existing app, write quick CLI scripts with it, or compile the same data structures and parsers for an RP2040.
 
-`core-swift` provides deterministic memory allocators, zero-copy span types, SIMD data structures, JSON parsing, and virtualizable OS/I/O primitives that compile under strict Embedded Swift restrictions (`EmbeddedRestrictions` and `PerformanceHints` treated as build errors).
+## The performance dial
 
-### Products
+Most libraries force a choice up front: either write ergonomic high-level code and accept the allocations, or drop to raw pointers and give up readability. `core-swift` takes a different stance. It has strong opinions about performance, and it keeps the dial in your hands.
 
-- **`Core`**: The main standard library (`Sources/Core` + `Sources/CoreCxx`). Zero Foundation dependency in `Sources/`.
-- **`CorePico`**: RP2040/RP2350 register and peripheral abstractions built on `Core` (`Sources/CorePico`).
+**Opt in when the hot path matters.** Use bump `Arena` and `PoolAllocator` regions, ABA-safe `GenerationalPool`, move-only `~Copyable` file and socket handles, non-escapable `~Escapable` spans (`ByteSpan`, `StringSpan`, `PathSpan`), SIMD SwissTable `HashMap` and `HashSet`, or zero-allocation `MicroJSONReader`. Every `Core` target compiles with `EmbeddedRestrictions` and `PerformanceHints` set as build errors, so accidental heap copies, existential boxes, and untyped throws fail at compile time instead of showing up in a profiler later.
 
-### Key subsystems
+**Opt out when you just want to get something done.** Reach for owned `String` conveniences (`replacingOccurrences`, `splitLines`, `trimmedWhitespace`), `PureJson`, `FS.open` and `readAll`, or `Subprocess.run` and `Subprocess.runSync`. Write Swift like a scripting language at the edges of your program, and tighten only the loops that actually need it.
 
-- **Memory**: Bump `Arena` (virtual-memory or fixed buffer), `PoolAllocator`, ABA-safe `GenerationalPool` / `FixedGenerationalPool`, and C-convention procedural `Allocator`.
-- **Data structures**: `ByteSpan`, `MutableByteSpan`, `StringSpan`, `ByteBuffer`, `InlineByteBuffer`, `ByteReader`, `ByteWriter`, `List`, `FixedList`, `InlineList`, `InlineString`, `StringBuilder`, SIMD SwissTable `HashMap` / `HashSet` / `InlineHashMap` / `InlineHashSet`, and lock-free `SPSCRingBuffer`.
-- **Parsers and algorithms**: Zero-allocation SIMD `MicroJSONReader`, `PureJson`, edit distance, and streaming statistics.
-- **OS and I/O**: `FS` (`File`, `BorrowedFile`, `Dir`), `IO` (`Backend`, `Pipe`, `BufferedReader`, kqueue/epoll `Reactor.Driver`, deterministic `VirtualIO` double), `Net` (`Socket`, `Tcp`, `Unix`, `URL`, `URLComponents`), `Process` (`Subprocess` sync/async/streaming), `Paths` (`PathSpan`, `PathBuffer`), `Time` (`Duration`, `Instant`, `Stopwatch`, `WallClock`), and `Terminal` (`ANSI`, `Width`, `Progress`).
+The point is one vocabulary across the whole stack. A parser written over `ByteSpan` or `StringSpan`, or a subprocess pipeline written against `IO.Backend`, runs the same logic on a multi-core Linux host, a macOS desktop app, a deterministic `VirtualIO` test double, or a constrained embedded target.
+
+## Products
+
+- **`Core`**: The standard library (`Sources/Core`) backed by freestanding C++20 (`Sources/CoreCxx`). No Foundation dependency.
+- **`CorePico`**: RP2040 and RP2350 register and peripheral abstractions (`Sources/CorePico`) built on `Core`.
+
+## What is inside
+
+**Memory.** Virtual-memory and fixed-buffer bump `Arena`, `BufferArena`, intrusive free-list `PoolAllocator`, ABA-safe `GenerationalPool` and `FixedGenerationalPool`, and C-convention procedural `Allocator` hooks.
+
+**Data structures.** `ByteSpan`, `MutableByteSpan`, `StringSpan`, `ByteBuffer`, `InlineByteBuffer`, `ByteReader`, `ByteWriter`, `List`, `FixedList`, `InlineList`, `InlineString`, `StringBuilder`, SIMD SwissTable `HashMap`, `HashSet`, `InlineHashMap`, `InlineHashSet`, and lock-free `SPSCRingBuffer`.
+
+**Parsers and algorithms.** Zero-allocation SIMD `MicroJSONReader`, `PureJson` value/reader/writer, edit distance, and streaming statistics.
+
+**OS, I/O, and testing doubles.** `FS` (`File`, `BorrowedFile`, `Dir`, `Metadata`, `Flags`), `IO` (`Backend`, `Pipe`, `BufferedReader`, `AsyncLineSequence`, kqueue/epoll `Reactor.Driver`), `Net` (`Socket`, `Tcp`, `Unix`, `URL`, `URLComponents`), `Process` (`Subprocess` sync, async, and streaming execution), `Paths` (`PathSpan`, `PathBuffer`, `PathComponent`), `Time` (`Duration`, `Instant`, `Stopwatch`, `WallClock`, `ClockBackend`), and `Terminal` (`ANSI`, `Width`, `Progress`, `Query`). Host I/O routes through `IO.Backend`, so `VirtualIO` lets you test filesystem, socket, and subprocess edge cases deterministically without touching the real OS.
+
+**Verification.** `Tests/Core` and `Tests/CorePico` include property-based tests, MC/DC coverage gates, and `VirtualIO` fault injection. `Proofs/` holds Z3 SMT proofs for core invariants, and `Benchmarks/` tracks release numbers for allocators, JSON parsing, hash tables, file I/O, and string operations.
 
 ## Requirements
 
 - **Swift**: 6.4.3+ (`swift-tools-version: 6.4`, see `.swift-version`)
-- **Platforms**: macOS 27+, iOS/tvOS/watchOS 27+, Linux (glibc; musl support is in progress), and freestanding/embedded targets (`CORE_FREESTANDING=1`)
-- **Optional tooling**: `just`, `clang-format`, `clang-tidy`, `swift-format`, `swiftlint`
+- **Platforms**: macOS 27+, iOS/tvOS/watchOS 27+, Linux glibc (musl support is in progress), and freestanding builds (`CORE_FREESTANDING=1`)
+- **Optional local tools**: `just`, `clang-format`, `clang-tidy`, `swift-format`, `swiftlint`
 
-## Usage
-
-Add `core-swift` to your `Package.swift` dependencies:
+## Adding to your package
 
 ```swift
 dependencies: [
@@ -34,7 +45,7 @@ dependencies: [
 ]
 ```
 
-Then add `Core` (or `CorePico`) to your target dependencies:
+Then depend on `Core` (or `CorePico`) in your target:
 
 ```swift
 .target(
@@ -48,26 +59,26 @@ Then add `Core` (or `CorePico`) to your target dependencies:
 ## Building and testing
 
 ```bash
-# Build debug / release
+# Build debug or release
 swift build
 swift build -c release
 
-# Run the full test suite (CoreTests + CorePicoTests)
+# Run the test suite (CoreTests + CorePicoTests)
 swift test
 
-# Verify freestanding build
+# Check freestanding compilation
 CORE_FREESTANDING=1 swift build --target Core
 
 # Run release benchmarks
 swift run -c release CoreBenchmarks
 ```
 
-If you have `just` installed, see `justfile` for shortcuts (`just test`, `just run`, `just clang-tidy`, `just clang-format-check`, `just proofs`, `just check-cxx-embedded`).
+If you use `just`, see `justfile` for shortcuts (`just test`, `just run`, `just clang-tidy`, `just clang-format-check`, `just proofs`, `just check-cxx-embedded`).
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for notable changes.
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-This project is licensed under a modified read-only variant of the PolyForm Noncommercial License 1.0.0. See [LICENSE](LICENSE) for the exact terms before using, modifying, or distributing this software.
+This repository uses a modified read-only variant of the PolyForm Noncommercial License 1.0.0. Read [LICENSE](LICENSE) before using, modifying, or distributing this code.

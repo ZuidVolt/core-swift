@@ -78,7 +78,8 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
 
     /// The accumulated array of faults. Fast O(1) amortized appends.
     @inlinable
-    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
+    @diagnose(
+        ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
     public var faults: [E] { _faults }
 
     /// Returns `true` if no faults have been accumulated.

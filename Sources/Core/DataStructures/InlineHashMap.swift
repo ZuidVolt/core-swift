@@ -295,7 +295,8 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
 
     /// An array containing all keys in this map.
     @inlinable
-    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
+    @diagnose(
+        ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
     public var keys: [Key] {
         var result: [Key] = []
         result.reserveCapacity(_count)
@@ -309,7 +310,8 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
 
     /// An array containing all values in this map.
     @inlinable
-    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
+    @diagnose(
+        ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
     public var values: [Value] {
         var result: [Value] = []
         result.reserveCapacity(_count)
@@ -323,7 +325,8 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
 
     /// Returns an array of all key-value pairs stored in the table.
     @inlinable
-    @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
+    @diagnose(
+        ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
     public func elements() -> [(key: Key, value: Value)] {
         var result: [(key: Key, value: Value)] = []
         result.reserveCapacity(_count)

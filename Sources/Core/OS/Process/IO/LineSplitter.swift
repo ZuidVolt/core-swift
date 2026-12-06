@@ -24,10 +24,11 @@
         /// Throws `.noSpace` when the unterminated pending line exceeds
         /// `maxLineLength` — the caller tears the child down rather than
         /// growing without bound on a newline-hostile stream.
-        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Bounded collection is the contract; maxLineLength caps growth")
+        @diagnose(
+            ReturnTypeImplicitCopy, as: ignored, reason: "Bounded collection is the contract; maxLineLength caps growth"
+        )
         public mutating func append(_ bytes: UnsafeRawBufferPointer, maxLineLength: Int) throws(IO.Error)
-            -> [String]
-        {
+            -> [String] {
             pending.append(contentsOf: bytes)
             var lines: [String] = []
             while let nl = pending.firstIndex(of: 10) {

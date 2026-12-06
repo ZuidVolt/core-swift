@@ -23,13 +23,17 @@ import CoreCxx
         public var maxSize: Int { 128 * 1_024 }  // 128 KiB default, matching upstream
 
         /// Backward compatibility helper for [UInt8].
-        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
+        @diagnose(
+            UntypedThrows, as: ignored,
+            reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public func output(from bytes: [UInt8]) throws -> OutputType {
             try bytes.withByteSpan { try self.output(from: $0) }
         }
 
         /// Captures output from a descriptor using the swappable I/O backend and reactor driver.
-        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
+        @diagnose(
+            UntypedThrows, as: ignored,
+            reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public func captureOutput(
             fromFd rawFd: Int32,
             backend: IO.Backend = FS.File.backend
@@ -41,7 +45,9 @@ import CoreCxx
         ///
         /// The byte staging buffer lives in `allocator` (e.g. an arena); only the
         /// final `OutputType` conversion may heap-allocate (e.g. `BytesOutput`).
-        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
+        @diagnose(
+            UntypedThrows, as: ignored,
+            reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public func captureOutput(
             fromFd rawFd: Int32,
             backend: IO.Backend = FS.File.backend,

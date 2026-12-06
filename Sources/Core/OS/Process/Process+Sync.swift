@@ -152,8 +152,7 @@
         /// check is host-only. Threaded through every direct-spawning sync
         /// overload; the config funnels share it.
         static func resolveSyncStdin(_ stdin: consuming Redirection, backend: IO.Backend) throws(IO.Error)
-            -> Redirection
-        {
+            -> Redirection {
             switch consume stdin {
             case .pipe where backend.usesHostReactor:
                 throw IO.Error.invalidArgument
@@ -221,8 +220,7 @@
                         guard let base = chunk.baseAddress else { return false }
                         switch Self.drainOnceSync(
                             outFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
+                            backend: backend) {
                         case .bytes(let n):
                             if let err = onOutBytes(UnsafeRawBufferPointer(start: base, count: n)) {
                                 stepErr = err
@@ -251,8 +249,7 @@
                         guard let base = chunk.baseAddress else { return false }
                         switch Self.drainOnceSync(
                             errFd, into: UnsafeMutableRawBufferPointer(start: base, count: chunk.count),
-                            backend: backend)
-                        {
+                            backend: backend) {
                         case .bytes(let n):
                             if let err = onErrBytes(UnsafeRawBufferPointer(start: base, count: n)) {
                                 stepErr = err

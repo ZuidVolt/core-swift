@@ -173,10 +173,11 @@
         /// sync `wait()` (or `waitAsync()`) fully functional. A kqueue
         /// `EVFILT_PROC` / pidfd fast path may replace the poll loop behind
         /// this signature later.
-        @diagnose(UntypedThrows, as: ignored, reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
+        @diagnose(
+            UntypedThrows, as: ignored,
+            reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public mutating func waitAsync(pollInterval: Duration = .milliseconds(10)) async throws
-            -> TerminationStatus
-        {
+            -> TerminationStatus {
             try await backend.waitForExit(pid: pid, pollInterval: pollInterval)
             return try wait()
         }
@@ -268,7 +269,9 @@
             ///
             /// Untyped for the same reason as `Clock.sleep`: the only
             /// throwing call is the untyped stdlib `Task.sleep` underneath.
-            @diagnose(UntypedThrows, as: ignored, reason: "Transitively untyped via stdlib Task.sleep; narrowing needs as! (a trap)")
+            @diagnose(
+                UntypedThrows, as: ignored,
+                reason: "Transitively untyped via stdlib Task.sleep; narrowing needs as! (a trap)")
             func waitForExit(pid: Int32, pollInterval: Duration) async throws {
                 while !processPeekExited(pid) {
                     try await Clock.sleep(for: pollInterval)
@@ -412,8 +415,7 @@
             ///   `wait(reapedElsewhere:)` instead.
             @discardableResult
             public func teardown(using sequence: some Sequence<TeardownStep> & Sendable) async
-                -> TerminationStatus?
-            {
+                -> TerminationStatus? {
                 await withUncancelledTask {
                     await withTaskGroup(of: TeardownGroupResult.self) { group in
                         group.addTask {

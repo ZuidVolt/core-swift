@@ -121,7 +121,8 @@ private func editDistanceUnits<H: Hashable & Equatable>(_ a: [H], _ b: [H]) -> I
 
 // Scalar decode shared with Terminal's measuring walks (single
 // implementation — decode once, never fork the transition table).
-@diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Caller needs two owned buffers; no cross-call reuse to amortize")
+@diagnose(
+    ReturnTypeImplicitCopy, as: ignored, reason: "Caller needs two owned buffers; no cross-call reuse to amortize")
 private func decodeScalars(_ text: String) -> [UInt32] {
     text.withStringSpan { span in
         var out = [UInt32]()

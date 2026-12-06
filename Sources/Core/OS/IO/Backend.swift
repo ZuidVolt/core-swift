@@ -211,7 +211,9 @@ extension IO {
         /// the `context` pointer valid for as long as any copy of this backend
         /// — including copies held by reactor worker threads — is alive.
         /// `nil` for ownerless (host/unconfigured) backends: no ARC traffic.
-        @diagnose(ExistentialType, as: ignored, reason: "Type-erased owner handle; must retain VirtualIO or MockBackend uniformly")
+        @diagnose(
+            ExistentialType, as: ignored,
+            reason: "Type-erased owner handle; must retain VirtualIO or MockBackend uniformly")
         public var owner: AnyObject?
 
         #if !Embedded
@@ -607,8 +609,7 @@ extension IO {
         }
 
         public func socket(_ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32)
-            -> Int32
-        {
+            -> Int32 {
             socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
         }
 
@@ -644,14 +645,12 @@ extension IO {
         }
 
         public func getsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32
-        {
+            -> Int32 {
             getSockNameHook(context, fd, addr, addrlen)
         }
 
         public func getpeername(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32
-        {
+            -> Int32 {
             getPeerNameHook(context, fd, addr, addrlen)
         }
 
@@ -673,8 +672,7 @@ extension IO {
         }
 
         public func reactorCtl(_ reactorFd: Int32, _ op: Int32, _ targetFd: Int32, _ interests: UInt32, _ token: UInt64)
-            -> Int32
-        {
+            -> Int32 {
             reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
         }
 
@@ -771,8 +769,7 @@ extension IO {
 
     @usableFromInline
     internal func hostRead(_ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeMutableRawPointer?, count: Int)
-        -> Int
-    {
+        -> Int {
         guard let buf else { return -1 }
         #if canImport(Darwin)
             return Darwin.read(fd, buf, count)
@@ -863,8 +860,7 @@ extension IO {
 
     @usableFromInline
     internal func hostPipe(_ context: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<Int32>?, flags: Int32)
-        -> Int32
-    {
+        -> Int32 {
         guard let fds else { return -1 }
         return core_pipe2(fds, flags)
     }
@@ -940,8 +936,7 @@ extension IO {
 
     @usableFromInline
     internal func hostWritev(_ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeRawPointer?, count: Int32)
-        -> Int
-    {
+        -> Int {
         Int(core_writev(fd, iovs, count))
     }
 
@@ -949,8 +944,7 @@ extension IO {
     internal func hostReadv(
         _ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32
     )
-        -> Int
-    {
+        -> Int {
         Int(core_readv(fd, iovs, count))
     }
 
@@ -1654,8 +1648,7 @@ extension IO {
     }
     @usableFromInline
     internal func unconfiguredReactorCtl(_: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UInt32, _: UInt64)
-        -> CInt
-    {
+        -> CInt {
         panic("IO.Backend unconfigured")
     }
     @usableFromInline

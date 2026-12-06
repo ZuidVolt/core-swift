@@ -1,7 +1,7 @@
 ---
 BasedOnStyle: LLVM
 Language: Cpp
-Standard: c++23
+Standard: Auto
 IndentWidth: 4
 TabWidth: 4
 UseTab: Never
@@ -14,5 +14,3 @@ AllowShortIfStatementsOnASingleLine: Never
 AllowShortLambdasOnASingleLine: Inline
 BreakBeforeBraces: Attach
 IncludeBlocks: Preserve
-SortIncludes: Never
----

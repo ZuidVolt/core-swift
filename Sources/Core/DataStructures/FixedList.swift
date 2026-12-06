@@ -163,7 +163,9 @@ extension FixedList: Equatable where Element: Equatable {
     extension FixedList {
         /// Converts the `BoundedList` into a standard Swift `Array`.
         @inlinable
-        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
+        @diagnose(
+            ReturnTypeImplicitCopy, as: ignored,
+            reason: "Snapshot accessor by contract; iteration twins cover hot paths")
         public func toArray() -> [Element] {
             storage.toArray()
         }
