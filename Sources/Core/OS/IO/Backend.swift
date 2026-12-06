@@ -916,7 +916,7 @@ extension IO {
 
     @usableFromInline
     internal func hostTruncate(_ context: UnsafeMutableRawPointer?, fd: Int32, length: Int64) -> Int32 {
-        core_ftruncate(fd, length)
+        core_ftruncate(fd, i64(length))
     }
 
     @usableFromInline
@@ -962,10 +962,11 @@ extension IO {
             // TIOCGWINSZ imports as Int32 there (Darwin accepts either).
             guard ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &ws) == 0, ws.ws_col > 0 else { return 0 }
             return Int32(ws.ws_col)
-        #elseif canImport(Glibc)
+        #elseif canImport(Glibc) || canImport(Musl)
             var ws = winsize()
             // Explicit UInt: Glibc's ioctl takes an unsigned request while
             // TIOCGWINSZ imports as Int32 there (Darwin accepts either).
+            // Musl matches the Glibc spelling exactly (verified by musl-probe).
             guard ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &ws) == 0, ws.ws_col > 0 else { return 0 }
             return Int32(ws.ws_col)
         #else
@@ -1322,7 +1323,7 @@ extension IO {
         interests: UInt32,
         token: UInt64
     ) -> Int32 {
-        core_reactor_ctl(reactorFd, op, targetFd, interests, token)
+        core_reactor_ctl(reactorFd, op, targetFd, interests, u64(token))
     }
 
     @usableFromInline
@@ -1335,7 +1336,7 @@ extension IO {
     ) -> Int32 {
         guard let events else { return -1 }
         return core_reactor_poll(
-            reactorFd, events.assumingMemoryBound(to: core_reactor_event_t.self), maxEvents, timeoutNanos)
+            reactorFd, events.assumingMemoryBound(to: core_reactor_event_t.self), maxEvents, i64(timeoutNanos))
     }
 
     @usableFromInline
