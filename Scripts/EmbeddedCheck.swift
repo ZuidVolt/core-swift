@@ -700,6 +700,7 @@ checkSelfRecompile()
 let fileManager = FileManager.default
 let cxxSourceDir = "Sources/CoreCxx"
 let cxxIncludeDir = "Sources/CoreCxx/include"
+let cxxPrivDir = "Sources/CoreCxx/priv"
 let cacheBaseDir = "Scripts/.cache/embedded-check"
 let cxxCacheDir = "\(cacheBaseDir)/cxx"
 let swiftCacheDir = "\(cacheBaseDir)/swift"
@@ -723,9 +724,12 @@ guard !cppFiles.isEmpty else {
 }
 
 let headerFiles =
-    (try? fileManager.contentsOfDirectory(atPath: cxxIncludeDir))?
+    ((try? fileManager.contentsOfDirectory(atPath: cxxIncludeDir))?
     .filter { $0.hasSuffix(".hpp") || $0.hasSuffix(".h") }
-    .map { "\(cxxIncludeDir)/\($0)" } ?? []
+    .map { "\(cxxIncludeDir)/\($0)" } ?? [])
+    + ((try? fileManager.contentsOfDirectory(atPath: cxxPrivDir))?
+    .filter { $0.hasSuffix(".hpp") || $0.hasSuffix(".h") }
+    .map { "\(cxxPrivDir)/\($0)" } ?? [])
 
 var newestHeaderMTime = mtime(of: "Scripts/EmbeddedCheck.swift") ?? .distantFuture
 for h in headerFiles {
@@ -780,7 +784,7 @@ let cxxResults = await withTaskGroup(of: BuildUnitResult.self) { group in
 
                 let clangArgs =
                     [
-                        "-std=c++2b",
+                        "-std=c++20",
                         "-ffreestanding",
                         "-fno-exceptions",
                         "-fno-rtti",
@@ -788,6 +792,7 @@ let cxxResults = await withTaskGroup(of: BuildUnitResult.self) { group in
                         "-ffunction-sections",
                         "-fdata-sections",
                         "-I\(cxxIncludeDir)",
+                        "-I\(cxxPrivDir)",
                         "-DCORE_FREESTANDING=1",
                         "-Wnullability",
                         "-Wnullability-completeness",
@@ -826,7 +831,7 @@ for res in cxxResults where res.exitCode != 0 {
         ],
         suggestions: [
             "Ensure the source file does not include standard library headers (e.g. <vector>, <string>, <iostream>).",
-            "Verify all types satisfy -std=c++2b -ffreestanding -fno-exceptions -fno-rtti.",
+            "Verify all types satisfy -std=c++20 -ffreestanding -fno-exceptions -fno-rtti.",
             "Inspect compiler diagnostics below to locate the syntax or semantic error.",
         ],
         rawOutput: res.output
@@ -1050,7 +1055,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 args += ["-Xfrontend", "-function-sections"]
                 if target.isFreestanding {
                     args += [
-                        "-Xcc", "-std=c++2b",
+                        "-Xcc", "-std=c++20",
                         "-Xcc", "-ffreestanding",
                         "-Xcc", "-DCORE_FREESTANDING=1",
                         "-Xcc", "-fno-exceptions",
@@ -1059,7 +1064,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                     ]
                 } else {
                     // Hosted targets compile against the host libc headers.
-                    args += ["-Xcc", "-std=c++2b"]
+                    args += ["-Xcc", "-std=c++20"]
                 }
                 args += ["-wmo", "-Osize"]
                 for define in target.swiftDefines { args += ["-D", define] }
@@ -1188,7 +1193,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             picoArgs +=
                 [
                     "-Xfrontend", "-function-sections",
-                    "-Xcc", "-std=c++2b",
+                    "-Xcc", "-std=c++20",
                     "-Xcc", "-ffreestanding",
                     "-Xcc", "-DCORE_FREESTANDING=1",
                     "-Xcc", "-fno-exceptions",
@@ -1274,8 +1279,8 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             if needsRebuild(output: objPath, inputs: ["\(cxxSourceDir)/\(cpp)"], dependencyMTime: newestHeaderMTime) {
                 let res = runCommand(
                     "/usr/bin/xcrun",
-                    ["clang++", "-std=c++2b", "-fno-exceptions", "-fno-rtti", "-O2",
-                     "-DCORE_HAS_HOST_OS=1", "-I\(cxxIncludeDir)",
+                    ["clang++", "-std=c++20", "-fno-exceptions", "-fno-rtti", "-O2",
+                     "-DCORE_HAS_HOST_OS=1", "-I\(cxxIncludeDir)", "-I\(cxxPrivDir)",
                      "-c", "\(cxxSourceDir)/\(cpp)", "-o", objPath])
                 guard res.exitCode == 0 else {
                     reportFailure(
@@ -1335,7 +1340,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 "-module-name", "Core",
                 "-package-name", "Core",
                 "-cxx-interoperability-mode=default",
-                "-Xcc", "-std=c++2b",
+                "-Xcc", "-std=c++20",
                 "-Xcc", "-fmodule-map-file=\(modulemap)",
                 "-I\(cxxIncludeDir)",
                 "-o", smokeSwiftObj, "-c",
@@ -1507,7 +1512,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             "-I\(cxxIncludeDir)",
             "-I\(swiftCacheDir)/\(board.matrixTarget.rawValue)",
             "-o", fwObj, "-c", qemuFirmware,
-            "-Xcc", "-std=c++2b", "-Xcc", "-ffreestanding", "-Xcc", "-DCORE_FREESTANDING=1",
+            "-Xcc", "-std=c++20", "-Xcc", "-ffreestanding", "-Xcc", "-DCORE_FREESTANDING=1",
             "-Xcc", "-fno-exceptions", "-Xcc", "-fno-rtti", "-Xcc", "-nostdinc++",
         ]
         let fwInputs = [qemuFirmware, coreObj, coreArchive]
