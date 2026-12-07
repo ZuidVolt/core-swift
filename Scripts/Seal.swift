@@ -498,22 +498,40 @@ func cmdLink(_ inv: Invocation) {
 // MARK: - Verb: qemu (timeout-bounded run, serial verdict grep)
 
 func runWithTimeout(exe: String, args: [String], seconds: Double, earlyExitMarker: String? = nil) -> CommandResult {
-    let tmp = FileManager.default.temporaryDirectory
-        .appendingPathComponent("seal-qemu-\(Int(Date().timeIntervalSince1970)).log")
-    FileManager.default.createFile(atPath: tmp.path, contents: nil)
-    guard let fh = try? FileHandle(forWritingTo: tmp) else {
-        return CommandResult(exitCode: -1, output: "cannot open temp log")
-    }
+    let outPipe = Pipe()
+    let errPipe = Pipe()
+    let lock = NSLock()
+    var buffer = Data()
+
     let process = Process()
     process.executableURL = URL(fileURLWithPath: exe)
     process.arguments = args
-    process.standardOutput = fh
-    process.standardError = fh
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = outPipe
+    process.standardError = errPipe
     do {
         try process.run()
     } catch {
         return CommandResult(exitCode: -1, output: "\(error)")
     }
+    try? outPipe.fileHandleForWriting.close()
+    try? errPipe.fileHandleForWriting.close()
+
+    let group = DispatchGroup()
+    for fh in [outPipe.fileHandleForReading, errPipe.fileHandleForReading] {
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { group.leave() }
+            while true {
+                let chunk = fh.availableData
+                if chunk.isEmpty { break }
+                lock.lock()
+                buffer.append(chunk)
+                lock.unlock()
+            }
+        }
+    }
+
     let deadline = Date().addingTimeInterval(seconds)
     var timedOut = false
     var earlyExit = false
@@ -523,27 +541,30 @@ func runWithTimeout(exe: String, args: [String], seconds: Double, earlyExitMarke
             process.terminate()
             // Give it a beat, then force.
             Thread.sleep(forTimeInterval: 0.5)
-            if process.isRunning { process.interrupt() }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
             break
         }
-        if let marker = earlyExitMarker,
-            let data = try? Data(contentsOf: tmp),
-            String(data: data, encoding: .utf8)?.contains(marker) == true
-        {
-            // Verdict already on serial (e.g. a guest that halts instead of
-            // exiting QEMU): stop waiting, not a timeout.
-            earlyExit = true
-            process.terminate()
-            Thread.sleep(forTimeInterval: 0.5)
-            if process.isRunning { process.interrupt() }
-            break
+        if let marker = earlyExitMarker {
+            lock.lock()
+            let current = String(data: buffer, encoding: .utf8)
+            lock.unlock()
+            if current?.contains(marker) == true {
+                // Verdict already on serial (e.g. a guest that halts instead of
+                // exiting QEMU): stop waiting, not a timeout.
+                earlyExit = true
+                process.terminate()
+                Thread.sleep(forTimeInterval: 0.5)
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                break
+            }
         }
         Thread.sleep(forTimeInterval: 0.05)
     }
-    // Drain: the process has exited or been killed; read the log file.
-    try? fh.close()
-    let data = (try? Data(contentsOf: tmp)) ?? Data()
-    try? FileManager.default.removeItem(at: tmp)
+    process.waitUntilExit()
+    _ = group.wait(timeout: .now() + 2.0)
+    lock.lock()
+    let data = buffer
+    lock.unlock()
     var output = String(data: data, encoding: .utf8) ?? ""
     if timedOut { output += "\nSEAL TIMEOUT after \(seconds)s (expected for halt-loop firmware)\n" }
     if earlyExit { output += "\nSEAL EARLY EXIT on verdict (guest halts instead of exiting QEMU)\n" }
