@@ -34,8 +34,17 @@ The point is one vocabulary across the whole stack. A parser written over `ByteS
 ## Requirements
 
 - **Swift**: 6.4.3+ (`swift-tools-version: 6.4`, see `.swift-version`)
-- **Platforms**: macOS 27+, iOS/tvOS/watchOS 27+, Linux glibc (musl support is in progress), and freestanding builds (`CORE_FREESTANDING=1`)
+- **Platforms**: macOS 27+, iOS/tvOS/watchOS 27+, Linux glibc, Static Linux musl (`x86_64` and ARMv8.1+ `aarch64`; see note below), and freestanding builds (`CORE_FREESTANDING=1`)
 - **Optional local tools**: `just`, `clang-format`, `clang-tidy`, `swift-format`, `swiftlint`
+
+### Static Linux (musl)
+
+`Core` compiles and links cleanly with the Swift 6.4.3 Static Linux SDK (`swift-6.4.3-RELEASE_static-linux-0.1.0`):
+
+- **`x86_64-swift-linux-musl`**: supported (downstream static executables build and run).
+- **`aarch64-swift-linux-musl` (ARMv8.1+ with LSE)**: supported (verified under `qemu-aarch64 -cpu max`).
+- **`aarch64-swift-linux-musl` (ARMv8.0 without LSE, e.g. Raspberry Pi Zero 2W / Cortex-A53)**: blocked upstream. The Swift 6.4.3 Static Linux SDK compiles its bundled `mimalloc.o` member inside `libc.a` with unconditional ARMv8.1 LSE atomics (`ldaddal` in `_mi_options_init`), so every Swift static-musl `aarch64` binary terminates with `SIGILL` (exit 132) before `main` on Cortex-A53.
+- **`swift test`**: the Static Linux SDK does not ship `swift-testing` (`Testing.swiftmodule`), so `swift test` runs on macOS and Linux glibc while musl is verified via downstream executables.
 
 ## Adding to your package
 
