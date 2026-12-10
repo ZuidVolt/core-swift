@@ -128,8 +128,5 @@ let package = Package(
             swiftSettings: testSettings
         ),
     ],
-    // C++20, not 2b: the static musl SDK's libc++ cannot build its `std`
-    // module under C++2b (`is_unsigned must be imported...`, SDK 0.1.0);
-    // our C++ uses no post-20 features, so 20 is honest everywhere.
     cxxLanguageStandard: .cxx20
 )
