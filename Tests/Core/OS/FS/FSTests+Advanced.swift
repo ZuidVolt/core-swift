@@ -485,7 +485,8 @@ internal func mockStat(
     _: Int32,
     _: UnsafeMutablePointer<UInt64>?,
     _: UnsafeMutablePointer<UInt32>?,
-    _: UnsafeMutablePointer<Int64>?
+    _: UnsafeMutablePointer<Int64>?,
+    _: UnsafeMutablePointer<UInt64>?
 ) -> Int32 { 0 }
 internal func mockTruncate(_: UnsafeMutableRawPointer?, _: Int32, _: Int64) -> Int32 { 0 }
 internal func mockDuplicate(_: UnsafeMutableRawPointer?, _: Int32) -> Int32 { 43 }

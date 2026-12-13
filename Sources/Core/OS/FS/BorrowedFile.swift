@@ -186,6 +186,20 @@ extension FS {
             return Lock(self)
         }
 
+        /// Attempts to acquire an advisory file lock without blocking (`LOCK_NB`).
+        /// Returns `nil` if the lock is already held (`.wouldBlock`), or throws on any other I/O error.
+        @inlinable
+        @_lifetime(borrow self)
+        public func tryLock(operation: LockOperation) throws(IO.Error) -> Lock? {
+            let op = operation.rawValue | LockOperation.nonBlocking.rawValue
+            if File.backend.flock(rawFd, op) != 0 {
+                let err = IO.Error.fromErrno()
+                if err == .wouldBlock { return nil }
+                throw err
+            }
+            return Lock(self)
+        }
+
         /// Executes `body` while holding an advisory file lock, automatically unlocking on scope exit.
         @inlinable
         @diagnose(
@@ -299,13 +313,14 @@ extension FS {
 
         // MARK: - Kernel Metadata & Manipulation
 
-        /// Queries kernel metadata for this descriptor (size, file type, permissions, mtime).
+        /// Queries kernel metadata for this descriptor (size, file type, permissions, mtime, device).
         @inlinable
         public func metadata() throws(IO.Error) -> Metadata {
             var size: UInt64 = 0
             var mode: UInt32 = 0
             var mtime: Int64 = 0
-            let res = File.backend.stat(rawFd, &size, &mode, &mtime)
+            var device: UInt64 = 0
+            let res = File.backend.stat(rawFd, &size, &mode, &mtime, &device)
             if res != 0 {
                 throw IO.Error.fromErrno()
             }
@@ -313,7 +328,8 @@ extension FS {
                 size: Int64(size),
                 fileType: FileType(mode: mode),
                 permissions: Permissions(rawValue: mode & 0o777),
-                modifiedNanos: mtime
+                modifiedNanos: mtime,
+                device: device
             )
         }
 
@@ -321,6 +337,16 @@ extension FS {
         @inlinable
         public func truncate(to size: Int64) throws(IO.Error) {
             if File.backend.truncate(rawFd, size) != 0 {
+                throw IO.Error.fromErrno()
+            }
+        }
+
+        /// Ensures at least `bytes` of storage are allocated and the file size is at least `bytes`.
+        /// Does not shrink a larger file. `bytes == 0` is a no-op.
+        @inlinable
+        public func preallocate(bytes: UInt64) throws(IO.Error) {
+            guard bytes > 0 else { return }
+            if File.backend.preallocate(rawFd, bytes) != 0 {
                 throw IO.Error.fromErrno()
             }
         }

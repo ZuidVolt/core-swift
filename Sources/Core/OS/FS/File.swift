@@ -588,6 +588,12 @@ extension FS {
             try asBorrowed().truncate(to: size)
         }
 
+        /// Ensures at least `bytes` of storage are allocated and the file size is at least `bytes`.
+        /// Does not shrink a larger file. `bytes == 0` is a no-op.
+        public func preallocate(bytes: UInt64) throws(IO.Error) {
+            try asBorrowed().preallocate(bytes: bytes)
+        }
+
         /// Duplicates this file descriptor with close-on-exec (`F_DUPFD_CLOEXEC`),
         /// returning a new owning `File` sharing the open file description and offset.
         public func duplicate() throws(IO.Error) -> Self {
@@ -915,6 +921,20 @@ extension FS {
         public func lock(operation: Lock.Operation) throws(IO.Error) -> Lock {
             if Self.backend.flock(rawFd, operation.rawValue) != 0 {
                 throw IO.Error.fromErrno()
+            }
+            return Lock(self)
+        }
+
+        /// Attempts to acquire an advisory file lock without blocking (`LOCK_NB`).
+        /// Returns `nil` if the lock is already held (`.wouldBlock`), or throws on any other I/O error.
+        @inlinable
+        @_lifetime(borrow self)
+        public func tryLock(operation: Lock.Operation) throws(IO.Error) -> Lock? {
+            let op = operation.rawValue | Lock.Operation.nonBlocking.rawValue
+            if Self.backend.flock(rawFd, op) != 0 {
+                let err = IO.Error.fromErrno()
+                if err == .wouldBlock { return nil }
+                throw err
             }
             return Lock(self)
         }

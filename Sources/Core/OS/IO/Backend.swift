@@ -50,7 +50,8 @@ public typealias StatHook =
         Int32,
         UnsafeMutablePointer<UInt64>?,
         UnsafeMutablePointer<UInt32>?,
-        UnsafeMutablePointer<Int64>?
+        UnsafeMutablePointer<Int64>?,
+        UnsafeMutablePointer<UInt64>?
     ) -> Int32
 public typealias TruncateHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Int64) -> Int32
 public typealias DuplicateHook = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
@@ -135,6 +136,35 @@ public typealias ProcessPeekExitedHook =
         UnsafeMutableRawPointer?,
         Int32
     ) -> Int32
+public typealias AccessHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        Int32
+    ) -> Int32
+public typealias VolumeInfoHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        UnsafeMutablePointer<UInt64>?,
+        UnsafeMutablePointer<UInt64>?,
+        UnsafeMutablePointer<UInt64>?,
+        UnsafeMutablePointer<UInt64>?
+    ) -> Int32
+public typealias PollHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        Int32,
+        UInt32,
+        Int32,
+        UnsafeMutablePointer<UInt32>?
+    ) -> Int32
+public typealias PreallocateHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        Int32,
+        UInt64
+    ) -> Int32
 
 /// Portable vector descriptor matching POSIX `struct iovec` memory layout (16 bytes on 64-bit platforms).
 @usableFromInline
@@ -205,6 +235,10 @@ extension IO {
         public var processWaitPidHook: ProcessWaitPidHook
         public var processKillHook: ProcessKillHook
         public var processPeekExitedHook: ProcessPeekExitedHook
+        public var accessHook: AccessHook
+        public var volumeInfoHook: VolumeInfoHook
+        public var pollHook: PollHook
+        public var preallocateHook: PreallocateHook
         public var platform: Platform
         public var context: UnsafeMutableRawPointer?
         /// Retains the hook owner (e.g. a `VirtualIO` or `MockBackend`), keeping
@@ -270,6 +304,10 @@ extension IO {
             processWaitPid: ProcessWaitPidHook? = nil,
             processKill: ProcessKillHook? = nil,
             processPeekExited: ProcessPeekExitedHook? = nil,
+            access: AccessHook? = nil,
+            volumeInfo: VolumeInfoHook? = nil,
+            poll: PollHook? = nil,
+            preallocate: PreallocateHook? = nil,
             platform: Platform = .current,
             context: UnsafeMutableRawPointer? = nil
         ) {
@@ -321,6 +359,10 @@ extension IO {
                 self.processWaitPidHook = processWaitPid ?? hostProcessWaitPid
                 self.processKillHook = processKill ?? hostProcessKill
                 self.processPeekExitedHook = processPeekExited ?? hostProcessPeekExited
+                self.accessHook = access ?? hostAccess
+                self.volumeInfoHook = volumeInfo ?? hostVolumeInfo
+                self.pollHook = poll ?? hostPoll
+                self.preallocateHook = preallocate ?? hostPreallocate
             #else
                 self.openatHook = openat ?? unconfiguredOpenAt
                 self.unlinkHook = unlink ?? unconfiguredUnlink
@@ -352,6 +394,10 @@ extension IO {
                 self.processWaitPidHook = processWaitPid ?? unconfiguredProcessWaitPid
                 self.processKillHook = processKill ?? unconfiguredProcessKill
                 self.processPeekExitedHook = processPeekExited ?? unconfiguredProcessPeekExited
+                self.accessHook = access ?? unconfiguredAccess
+                self.volumeInfoHook = volumeInfo ?? unconfiguredVolumeInfo
+                self.pollHook = poll ?? unconfiguredPoll
+                self.preallocateHook = preallocate ?? unconfiguredPreallocate
             #endif
             self.platform = platform
             self.context = context
@@ -406,6 +452,10 @@ extension IO {
             processWaitPid: ProcessWaitPidHook? = nil,
             processKill: ProcessKillHook? = nil,
             processPeekExited: ProcessPeekExitedHook? = nil,
+            access: AccessHook? = nil,
+            volumeInfo: VolumeInfoHook? = nil,
+            poll: PollHook? = nil,
+            preallocate: PreallocateHook? = nil,
             platform: Platform? = nil,
             context: UnsafeMutableRawPointer? = nil
         ) -> Self {
@@ -457,6 +507,10 @@ extension IO {
             if let processWaitPid { copy.processWaitPidHook = processWaitPid }
             if let processKill { copy.processKillHook = processKill }
             if let processPeekExited { copy.processPeekExitedHook = processPeekExited }
+            if let access { copy.accessHook = access }
+            if let volumeInfo { copy.volumeInfoHook = volumeInfo }
+            if let poll { copy.pollHook = poll }
+            if let preallocate { copy.preallocateHook = preallocate }
             if let platform { copy.platform = platform }
             if let context { copy.context = context }
             return copy
@@ -535,9 +589,10 @@ extension IO {
             _ fd: Int32,
             _ size: UnsafeMutablePointer<UInt64>?,
             _ mode: UnsafeMutablePointer<UInt32>?,
-            _ mtime: UnsafeMutablePointer<Int64>?
+            _ mtime: UnsafeMutablePointer<Int64>?,
+            _ device: UnsafeMutablePointer<UInt64>? = nil
         ) -> Int32 {
-            statHook(context, fd, size, mode, mtime)
+            statHook(context, fd, size, mode, mtime, device)
         }
 
         public func truncate(_ fd: Int32, _ length: Int64) -> Int32 {
@@ -609,7 +664,8 @@ extension IO {
         }
 
         public func socket(_ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32)
-            -> Int32 {
+            -> Int32
+        {
             socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
         }
 
@@ -645,12 +701,14 @@ extension IO {
         }
 
         public func getsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             getSockNameHook(context, fd, addr, addrlen)
         }
 
         public func getpeername(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             getPeerNameHook(context, fd, addr, addrlen)
         }
 
@@ -672,7 +730,8 @@ extension IO {
         }
 
         public func reactorCtl(_ reactorFd: Int32, _ op: Int32, _ targetFd: Int32, _ interests: UInt32, _ token: UInt64)
-            -> Int32 {
+            -> Int32
+        {
             reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
         }
 
@@ -707,6 +766,33 @@ extension IO {
 
         public func processPeekExited(_ pid: Int32) -> Bool {
             processPeekExitedHook(context, pid) != 0
+        }
+
+        public func access(_ path: UnsafePointer<CChar>?, _ mode: Int32) -> Int32 {
+            accessHook(context, path, mode)
+        }
+
+        public func volumeInfo(
+            _ path: UnsafePointer<CChar>?,
+            _ outTotal: UnsafeMutablePointer<UInt64>?,
+            _ outFree: UnsafeMutablePointer<UInt64>?,
+            _ outAvailable: UnsafeMutablePointer<UInt64>?,
+            _ outBlockSize: UnsafeMutablePointer<UInt64>?
+        ) -> Int32 {
+            volumeInfoHook(context, path, outTotal, outFree, outAvailable, outBlockSize)
+        }
+
+        public func poll(
+            _ fd: Int32,
+            _ interestRaw: UInt32,
+            _ timeoutMs: Int32,
+            _ outFlags: UnsafeMutablePointer<UInt32>?
+        ) -> Int32 {
+            pollHook(context, fd, interestRaw, timeoutMs, outFlags)
+        }
+
+        public func preallocate(_ fd: Int32, _ bytes: UInt64) -> Int32 {
+            preallocateHook(context, fd, bytes)
         }
 
         public func lastError() -> IO.Error {
@@ -769,7 +855,8 @@ extension IO {
 
     @usableFromInline
     internal func hostRead(_ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeMutableRawPointer?, count: Int)
-        -> Int {
+        -> Int
+    {
         guard let buf else { return -1 }
         #if canImport(Darwin)
             return Darwin.read(fd, buf, count)
@@ -860,7 +947,8 @@ extension IO {
 
     @usableFromInline
     internal func hostPipe(_ context: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<Int32>?, flags: Int32)
-        -> Int32 {
+        -> Int32
+    {
         guard let fds else { return -1 }
         return core_pipe2(fds, flags)
     }
@@ -876,7 +964,8 @@ extension IO {
         fd: Int32,
         outSize: UnsafeMutablePointer<UInt64>?,
         outMode: UnsafeMutablePointer<UInt32>?,
-        outMTimeNanos: UnsafeMutablePointer<Int64>?
+        outMTimeNanos: UnsafeMutablePointer<Int64>?,
+        outDevice: UnsafeMutablePointer<UInt64>?
     ) -> Int32 {
         #if canImport(Darwin)
             var st = Darwin.stat()
@@ -888,6 +977,7 @@ extension IO {
             let (scaled, mulOverflow) = sec.multipliedReportingOverflow(by: 1_000_000_000)
             let (stamped, addOverflow) = scaled.addingReportingOverflow(nsec)
             outMTimeNanos?.pointee = (mulOverflow || addOverflow) ? (sec < 0 ? .min : .max) : stamped
+            outDevice?.pointee = UInt64(bitPattern: Int64(st.st_dev))
             return 0
         #elseif canImport(Glibc)
             var st = Glibc.stat()
@@ -899,6 +989,7 @@ extension IO {
             let (scaled, mulOverflow) = sec.multipliedReportingOverflow(by: 1_000_000_000)
             let (stamped, addOverflow) = scaled.addingReportingOverflow(nsec)
             outMTimeNanos?.pointee = (mulOverflow || addOverflow) ? (sec < 0 ? .min : .max) : stamped
+            outDevice?.pointee = UInt64(st.st_dev)
             return 0
         #elseif canImport(Musl)
             var st = Musl.stat()
@@ -910,6 +1001,7 @@ extension IO {
             let (scaled, mulOverflow) = sec.multipliedReportingOverflow(by: 1_000_000_000)
             let (stamped, addOverflow) = scaled.addingReportingOverflow(nsec)
             outMTimeNanos?.pointee = (mulOverflow || addOverflow) ? (sec < 0 ? .min : .max) : stamped
+            outDevice?.pointee = UInt64(st.st_dev)
             return 0
         #endif
     }
@@ -936,7 +1028,8 @@ extension IO {
 
     @usableFromInline
     internal func hostWritev(_ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeRawPointer?, count: Int32)
-        -> Int {
+        -> Int
+    {
         Int(core_writev(fd, iovs, count))
     }
 
@@ -944,7 +1037,8 @@ extension IO {
     internal func hostReadv(
         _ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32
     )
-        -> Int {
+        -> Int
+    {
         Int(core_readv(fd, iovs, count))
     }
 
@@ -1392,6 +1486,147 @@ extension IO {
         core_process_peek_exited(pid)
     }
 
+    @usableFromInline
+    internal func hostAccess(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        mode: Int32
+    ) -> Int32 {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.faccessat(AT_FDCWD, path, mode, AT_EACCESS)
+        #elseif canImport(Glibc)
+            return Glibc.faccessat(AT_FDCWD, path, mode, AT_EACCESS)
+        #elseif canImport(Musl)
+            return Musl.faccessat(AT_FDCWD, path, mode, AT_EACCESS)
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostVolumeInfo(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        outTotal: UnsafeMutablePointer<UInt64>?,
+        outFree: UnsafeMutablePointer<UInt64>?,
+        outAvailable: UnsafeMutablePointer<UInt64>?,
+        outBlockSize: UnsafeMutablePointer<UInt64>?
+    ) -> Int32 {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            var fs = Darwin.statfs()
+            guard statfs(path, &fs) == 0 else { return -1 }
+            let blockSize = UInt64(fs.f_bsize)
+            outTotal?.pointee = UInt64(fs.f_blocks) &* blockSize
+            outFree?.pointee = UInt64(fs.f_bfree) &* blockSize
+            outAvailable?.pointee = UInt64(fs.f_bavail) &* blockSize
+            outBlockSize?.pointee = blockSize
+            return 0
+        #elseif canImport(Glibc)
+            var vfs = Glibc.statvfs()
+            guard statvfs(path, &vfs) == 0 else { return -1 }
+            let blockSize = vfs.f_frsize != 0 ? UInt64(vfs.f_frsize) : UInt64(vfs.f_bsize)
+            outTotal?.pointee = UInt64(vfs.f_blocks) &* blockSize
+            outFree?.pointee = UInt64(vfs.f_bfree) &* blockSize
+            outAvailable?.pointee = UInt64(vfs.f_bavail) &* blockSize
+            outBlockSize?.pointee = blockSize
+            return 0
+        #elseif canImport(Musl)
+            var vfs = Musl.statvfs()
+            guard statvfs(path, &vfs) == 0 else { return -1 }
+            let blockSize = vfs.f_frsize != 0 ? UInt64(vfs.f_frsize) : UInt64(vfs.f_bsize)
+            outTotal?.pointee = UInt64(vfs.f_blocks) &* blockSize
+            outFree?.pointee = UInt64(vfs.f_bfree) &* blockSize
+            outAvailable?.pointee = UInt64(vfs.f_bavail) &* blockSize
+            outBlockSize?.pointee = blockSize
+            return 0
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostPoll(
+        _ context: UnsafeMutableRawPointer?,
+        fd: Int32,
+        interestRaw: UInt32,
+        timeoutMs: Int32,
+        outFlags: UnsafeMutablePointer<UInt32>?
+    ) -> Int32 {
+        guard let outFlags else { return -1 }
+        var events: Int16 = 0
+        if interestRaw & 1 != 0 { events |= 0x0001 }  // POLLIN
+        if interestRaw & 2 != 0 { events |= 0x0004 }  // POLLOUT
+        #if canImport(Darwin)
+            var pfd = Darwin.pollfd(fd: fd, events: events, revents: 0)
+            var rc: Int32 = -1
+            while true {
+                rc = Darwin.poll(&pfd, 1, timeoutMs)
+                if rc >= 0 || core_host_errno() != EINTR { break }
+            }
+            if rc < 0 { return -1 }
+            let revents = pfd.revents
+        #elseif canImport(Glibc)
+            var pfd = Glibc.pollfd(fd: fd, events: events, revents: 0)
+            var rc: Int32 = -1
+            while true {
+                rc = Glibc.poll(&pfd, 1, timeoutMs)
+                if rc >= 0 || Glibc.errno != EINTR { break }
+            }
+            if rc < 0 { return -1 }
+            let revents = pfd.revents
+        #elseif canImport(Musl)
+            var pfd = Musl.pollfd(fd: fd, events: events, revents: 0)
+            var rc: Int32 = -1
+            while true {
+                rc = Musl.poll(&pfd, 1, timeoutMs)
+                if rc >= 0 || core_host_errno() != 4 { break }
+            }
+            if rc < 0 { return -1 }
+            let revents = pfd.revents
+        #else
+            return -1
+        #endif
+        var flags: UInt32 = 0
+        if revents & 0x0001 != 0 { flags |= 1 }  // POLLIN  -> .readable
+        if revents & 0x0004 != 0 { flags |= 2 }  // POLLOUT -> .writable
+        if revents & 0x0010 != 0 { flags |= 4 }  // POLLHUP -> .hangup
+        if revents & 0x0008 != 0 { flags |= 8 }  // POLLERR -> .error
+        outFlags.pointee = flags
+        return rc
+    }
+
+    #if canImport(Glibc) || canImport(Musl)
+        @_silgen_name("fallocate")
+        private func core_linux_fallocate(_ fd: Int32, _ mode: Int32, _ offset: Int64, _ len: Int64) -> Int32
+    #endif
+
+    @usableFromInline
+    internal func hostPreallocate(
+        _ context: UnsafeMutableRawPointer?,
+        fd: Int32,
+        bytes: UInt64
+    ) -> Int32 {
+        #if canImport(Darwin)
+            var st = Darwin.stat()
+            guard Darwin.fstat(fd, &st) == 0 else { return -1 }
+            let currentAlloc = UInt64(max(0, Int64(st.st_blocks))) &* 512
+            if bytes > currentAlloc {
+                let delta = bytes - currentAlloc
+                if core_host_preallocate_darwin(fd, delta) != 0 { return -1 }
+            }
+            if bytes > UInt64(max(0, st.st_size)) {
+                if Darwin.ftruncate(fd, off_t(bytes)) != 0 { return -1 }
+            }
+            return 0
+        #elseif canImport(Glibc) || canImport(Musl)
+            return core_linux_fallocate(fd, 0, 0, Int64(bytes))
+        #else
+            return -1
+        #endif
+    }
+
 #else
     @usableFromInline
     internal func unconfiguredOpen(
@@ -1553,7 +1788,8 @@ extension IO {
         _: CInt,
         _: UnsafeMutablePointer<UInt64>?,
         _: UnsafeMutablePointer<UInt32>?,
-        _: UnsafeMutablePointer<Int64>?
+        _: UnsafeMutablePointer<Int64>?,
+        _: UnsafeMutablePointer<UInt64>?
     ) -> CInt {
         panic("IO.Backend unconfigured")
     }
@@ -1649,7 +1885,8 @@ extension IO {
     }
     @usableFromInline
     internal func unconfiguredReactorCtl(_: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UInt32, _: UInt64)
-        -> CInt {
+        -> CInt
+    {
         panic("IO.Backend unconfigured")
     }
     @usableFromInline
@@ -1694,6 +1931,43 @@ extension IO {
     internal func unconfiguredProcessPeekExited(
         _: UnsafeMutableRawPointer?,
         _: CInt
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredAccess(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: CInt
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredVolumeInfo(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafeMutablePointer<UInt64>?,
+        _: UnsafeMutablePointer<UInt64>?,
+        _: UnsafeMutablePointer<UInt64>?,
+        _: UnsafeMutablePointer<UInt64>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredPoll(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: UInt32,
+        _: CInt,
+        _: UnsafeMutablePointer<UInt32>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredPreallocate(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: UInt64
     ) -> CInt {
         panic("IO.Backend unconfigured")
     }

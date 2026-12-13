@@ -592,7 +592,8 @@
                     let maxToRead = maxChunkSize.map { min(count, $0) } ?? count
                     if sock.rxBuffer.isEmpty {
                         if sock.isRxShutdown
-                            || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true)) {
+                            || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true))
+                        {
                             return 0  // EOF
                         }
                         // Empty with the peer still open is not EOF: a blocking
@@ -958,7 +959,8 @@
             fd: Int32,
             size: UnsafeMutablePointer<UInt64>?,
             mode: UnsafeMutablePointer<UInt32>?,
-            mtime: UnsafeMutablePointer<Int64>?
+            mtime: UnsafeMutablePointer<Int64>?,
+            device: UnsafeMutablePointer<UInt64>? = nil
         ) -> Int32 {
             stateLock.withLock { _ in
                 guard case .file(let entry)? = descriptors[fd] else {
@@ -974,6 +976,49 @@
                 }
                 mode?.pointee = stMode
                 mtime?.pointee = entry.file.mtimeNanos
+                device?.pointee = 0
+                return 0
+            }
+        }
+
+        public func access(path: UnsafePointer<CChar>?, mode: Int32) -> Int32 {
+            guard let path else {
+                lastErrno = 22
+                return -1
+            }
+            let norm = String(cString: path)
+            return stateLock.withLock { _ in
+                if let file = files[norm] {
+                    if mode == 0 || (mode & 1 != 0 && (file.permissions.rawValue & 0o111) != 0)
+                        || (mode & 1 == 0)
+                    {
+                        return 0
+                    }
+                    lastErrno = 13
+                    return -1
+                }
+                if directories.contains(norm) {
+                    return 0
+                }
+                lastErrno = 2
+                return -1
+            }
+        }
+
+        public func preallocate(fd: Int32, bytes: UInt64) -> Int32 {
+            stateLock.withLock { _ in
+                guard case .file(let entry)? = descriptors[fd] else {
+                    lastErrno = 9
+                    return -1
+                }
+                if entry.file.isPipe {
+                    lastErrno = 22
+                    return -1
+                }
+                let target = Int(min(bytes, UInt64(Int.max)))
+                if target > entry.file.data.count {
+                    entry.file.data.append(contentsOf: repeatElement(0, count: target - entry.file.data.count))
+                }
                 return 0
             }
         }

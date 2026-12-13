@@ -23,7 +23,8 @@
         }
 
         public func socket(domain: Int32, type: Int32, protocolNumber: Int32, nonblocking: Int32, cloexec: Int32)
-            -> Int32 {
+            -> Int32
+        {
             stateLock.withLock { _ in
                 _socketLocked(
                     domain: domain, type: type, protocolNumber: protocolNumber, nonblocking: nonblocking,
@@ -209,7 +210,8 @@
         }
 
         public func getsockname(fd: Int32, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             stateLock.withLock { _ in
                 guard case .socket(let sock)? = descriptors[fd], let addr, let addrlen else {
                     lastErrno = 9
@@ -227,7 +229,8 @@
         }
 
         public func getpeername(fd: Int32, addr: UnsafeMutableRawPointer?, addrlen: UnsafeMutablePointer<UInt32>?)
-            -> Int32 {
+            -> Int32
+        {
             stateLock.withLock { _ in
                 guard case .socket(let sock)? = descriptors[fd], let addr, let addrlen else {
                     lastErrno = 9
@@ -249,7 +252,8 @@
         }
 
         public func setsockopt(fd: Int32, level: Int32, optname: Int32, optval: UnsafeRawPointer?, optlen: UInt32)
-            -> Int32 {
+            -> Int32
+        {
             stateLock.withLock { _ in
                 guard case .socket? = descriptors[fd] else {
                     lastErrno = 9
@@ -298,7 +302,8 @@
             }
         }
 
-        public func reactorCtl(reactorFd: Int32, op: Int32, targetFd: Int32, interests: UInt32, token: UInt64) -> Int32 {
+        public func reactorCtl(reactorFd: Int32, op: Int32, targetFd: Int32, interests: UInt32, token: UInt64) -> Int32
+        {
             stateLock.withLock { _ in
                 guard case .reactor(let reactor)? = descriptors[reactorFd] else {
                     lastErrno = 9
@@ -331,7 +336,8 @@
         public func reactorPoll(
             reactorFd: Int32, events: UnsafeMutableRawPointer?, maxEvents: Int32, timeoutNanos: Int64
         )
-            -> Int32 {
+            -> Int32
+        {
             // Compute under the lock; the bounded sleep below runs unlocked so
             // background poll loops never serialize all backend traffic.
             let triggered: Int32 = stateLock.withLock { _ in
@@ -355,7 +361,8 @@
                                         flags |= 1
                                     }
                                 } else if !sock.rxBuffer.isEmpty || sock.isRxShutdown
-                                    || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true)) {
+                                    || (sock.peerFd != nil && (descriptors[sock.peerFd!]?.asSocket?.isClosed ?? true))
+                                {
                                     flags |= 1
                                 }
                             }
@@ -537,7 +544,8 @@
                 if stdinFd >= 0,
                     let fixture = stagedStdin[path] ?? stagedStdin[basename],
                     !fixture.isEmpty,
-                    descriptors[stdinFd]?.file?.isPipe == true {
+                    descriptors[stdinFd]?.file?.isPipe == true
+                {
                     descriptors[stdinFd]?.file?.pipeBuffer.append(contentsOf: fixture)
                 }
 
@@ -772,6 +780,10 @@
                 processWaitPid: vProcessWaitPid,
                 processKill: vProcessKill,
                 processPeekExited: vProcessPeekExited,
+                access: vAccess,
+                volumeInfo: vVolumeInfo,
+                poll: vPoll,
+                preallocate: vPreallocate,
                 platform: platform == .darwin ? .darwin : .linux,
                 context: ctx
             )

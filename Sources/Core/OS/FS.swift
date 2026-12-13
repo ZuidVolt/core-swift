@@ -88,6 +88,22 @@ public enum FS {
         }
     }
 
+    /// Capacity and block-size snapshot for the filesystem volume containing a path.
+    public struct VolumeInfo: Sendable, BitwiseCopyable, Equatable, Hashable {
+        public let totalBytes: UInt64
+        public let freeBytes: UInt64
+        public let availableBytes: UInt64
+        public let blockSize: UInt64
+
+        @inlinable
+        public init(totalBytes: UInt64, freeBytes: UInt64, availableBytes: UInt64, blockSize: UInt64) {
+            self.totalBytes = totalBytes
+            self.freeBytes = freeBytes
+            self.availableBytes = availableBytes
+            self.blockSize = blockSize
+        }
+    }
+
     /// Whether anything exists at `path` (file, directory, or otherwise).
     /// Backend-routed open probe: sees VirtualIO files inside `withBackend`
     /// legs, where raw `stat` sees nothing. False on ANY failure
@@ -97,10 +113,37 @@ public enum FS {
         (try? File.open(path: path, flags: .readOnly)) != nil
     }
 
+    /// Whether `path` exists and is executable under the process's effective credentials
+    /// (`faccessat(AT_FDCWD, path, X_OK, AT_EACCESS) == 0`). Backend-routed and hermetic;
+    /// false on any failure. Matches POSIX/Foundation semantics (searchable directories
+    /// with `+x` return `true`; check `metadata(at:).isFile` if regular files only are required).
+    public static func isExecutable(at path: PathSpan) -> Bool {
+        let res = path.withCString { cPath in
+            File.backend.access(cPath, 1)  // X_OK
+        }
+        return res == 0
+    }
+
     /// Metadata for the file at `path`, via open + fstat. Backend-routed and
     /// hermetic (same visibility as `exists`).
     public static func metadata(at path: PathSpan) throws(IO.Error) -> Metadata {
         try File.open(path: path, flags: .readOnly).metadata()
+    }
+
+    /// Volume capacity and block size for the filesystem containing `path`
+    /// (`statfs` on Darwin for 64-bit block counts; `statvfs` on Linux/Musl).
+    public static func volumeInfo(at path: PathSpan) throws(IO.Error) -> VolumeInfo {
+        var total: UInt64 = 0
+        var free: UInt64 = 0
+        var available: UInt64 = 0
+        var blockSize: UInt64 = 0
+        let res = path.withCString { cPath in
+            File.backend.volumeInfo(cPath, &total, &free, &available, &blockSize)
+        }
+        if res != 0 {
+            throw File.backend.lastError()
+        }
+        return VolumeInfo(totalBytes: total, freeBytes: free, availableBytes: available, blockSize: blockSize)
     }
 
     /// Copies `src` to `dst`, truncating or creating the destination.
@@ -315,9 +358,24 @@ public enum FS {
             (try? File.open(path: path, flags: .readOnly)) != nil
         }
 
+        /// Whether `path` exists and is executable under effective credentials.
+        public static func isExecutable(at path: String) -> Bool {
+            path.withStringSpan { isExecutable(at: PathSpan($0)) }
+        }
+
         /// Metadata for the file at `path`, via open + fstat.
         public static func metadata(at path: String) throws(IO.Error) -> Metadata {
             try File.open(path: path, flags: .readOnly).metadata()
+        }
+
+        /// Volume capacity and block size for the filesystem containing `path`.
+        public static func volumeInfo(at path: String) throws(IO.Error) -> VolumeInfo {
+            let result: Result<VolumeInfo, IO.Error> = path.withStringSpan { span in
+                Result { () throws(IO.Error) -> VolumeInfo in
+                    try volumeInfo(at: PathSpan(span))
+                }
+            }
+            return try result.get()
         }
 
         /// Copies `src` to `dst` (see the `PathSpan` spelling for semantics).
@@ -364,7 +422,8 @@ public enum FS {
         }
 
         /// Creates the directory at `path` (see the `PathSpan` spelling).
-        public static func makeDirectory(at path: String, permissions: Permissions = .defaultDirectory) throws(IO.Error) {
+        public static func makeDirectory(at path: String, permissions: Permissions = .defaultDirectory) throws(IO.Error)
+        {
             let res = path.withCString { cPath in
                 File.backend.mkdir(cPath, permissions.rawValue)
             }

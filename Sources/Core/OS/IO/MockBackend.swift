@@ -34,9 +34,21 @@
         public var onFlock: ((Int32, Int32) -> Int32)?
         public var onStat:
             (
-                (Int32, UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<Int64>?) ->
-                    Int32
+                (
+                    Int32, UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<Int64>?,
+                    UnsafeMutablePointer<UInt64>?
+                ) -> Int32
             )?
+        public var onAccess: ((UnsafePointer<CChar>?, Int32) -> Int32)?
+        public var onVolumeInfo:
+            (
+                (
+                    UnsafePointer<CChar>?, UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?,
+                    UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?
+                ) -> Int32
+            )?
+        public var onPoll: ((Int32, UInt32, Int32, UnsafeMutablePointer<UInt32>?) -> Int32)?
+        public var onPreallocate: ((Int32, UInt64) -> Int32)?
         public var onTruncate: ((Int32, Int64) -> Int32)?
         public var onDuplicate: ((Int32) -> Int32)?
         public var onIsNonBlocking: ((Int32) -> Int32)?
@@ -144,6 +156,10 @@
                 processWaitPid: mbProcessWaitPid,
                 processKill: mbProcessKill,
                 processPeekExited: mbProcessPeekExited,
+                access: mbAccess,
+                volumeInfo: mbVolumeInfo,
+                poll: mbPoll,
+                preallocate: mbPreallocate,
                 context: ctx
             )
             backend.owner = self
@@ -308,16 +324,17 @@
         fd: Int32,
         size: UnsafeMutablePointer<UInt64>?,
         mode: UnsafeMutablePointer<UInt32>?,
-        mtime: UnsafeMutablePointer<Int64>?
+        mtime: UnsafeMutablePointer<Int64>?,
+        device: UnsafeMutablePointer<UInt64>?
     ) -> Int32 {
         let mb = mbSelf(ctx)
         if let onStat = mb.onStat {
-            return onStat(fd, size, mode, mtime)
+            return onStat(fd, size, mode, mtime, device)
         }
         if mb.fallbackMode == .strictPanic {
             panic("MockBackend: invoked unsupported I/O hook 'stat' in strict mode")
         }
-        return mb.base.stat(fd, size, mode, mtime)
+        return mb.base.stat(fd, size, mode, mtime, device)
     }
 
     private func mbTruncate(ctx: UnsafeMutableRawPointer?, fd: Int32, length: Int64) -> Int32 {
@@ -773,6 +790,71 @@
             panic("MockBackend: invoked unsupported I/O hook 'processPeekExited' in strict mode")
         }
         return mb.base.processPeekExited(pid) ? 1 : 0
+    }
+
+    private func mbAccess(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        mode: Int32
+    ) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onAccess = mb.onAccess {
+            return onAccess(path, mode)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'access' in strict mode")
+        }
+        return mb.base.access(path, mode)
+    }
+
+    private func mbVolumeInfo(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        outTotal: UnsafeMutablePointer<UInt64>?,
+        outFree: UnsafeMutablePointer<UInt64>?,
+        outAvailable: UnsafeMutablePointer<UInt64>?,
+        outBlockSize: UnsafeMutablePointer<UInt64>?
+    ) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onVolumeInfo = mb.onVolumeInfo {
+            return onVolumeInfo(path, outTotal, outFree, outAvailable, outBlockSize)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'volumeInfo' in strict mode")
+        }
+        return mb.base.volumeInfo(path, outTotal, outFree, outAvailable, outBlockSize)
+    }
+
+    private func mbPoll(
+        ctx: UnsafeMutableRawPointer?,
+        fd: Int32,
+        interestRaw: UInt32,
+        timeoutMs: Int32,
+        outFlags: UnsafeMutablePointer<UInt32>?
+    ) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onPoll = mb.onPoll {
+            return onPoll(fd, interestRaw, timeoutMs, outFlags)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'poll' in strict mode")
+        }
+        return mb.base.poll(fd, interestRaw, timeoutMs, outFlags)
+    }
+
+    private func mbPreallocate(
+        ctx: UnsafeMutableRawPointer?,
+        fd: Int32,
+        bytes: UInt64
+    ) -> Int32 {
+        let mb = mbSelf(ctx)
+        if let onPreallocate = mb.onPreallocate {
+            return onPreallocate(fd, bytes)
+        }
+        if mb.fallbackMode == .strictPanic {
+            panic("MockBackend: invoked unsupported I/O hook 'preallocate' in strict mode")
+        }
+        return mb.base.preallocate(fd, bytes)
     }
 
 #endif
