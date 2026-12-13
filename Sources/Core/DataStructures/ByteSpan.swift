@@ -70,14 +70,15 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Borrows the underlying buffer pointer within a scoped closure.
     @inlinable
-    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) rethrows -> R {
+    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) throws(E) -> R
+    {
         try bytes.withUnsafeBufferPointer(body)
     }
 
     /// Borrows the underlying bytes as an UnsafeRawBufferPointer within a scoped closure.
     @inlinable
-    public func withUnsafeBytes<R, E: Error>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) rethrows -> R {
-        try bytes.withUnsafeBufferPointer { buf in
+    public func withUnsafeBytes<R, E: Error>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) throws(E) -> R {
+        try bytes.withUnsafeBufferPointer { (buf) throws(E) -> R in
             try body(UnsafeRawBufferPointer(buf))
         }
     }
@@ -369,7 +370,8 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     @inlinable
     public func tryRead<T: FixedWidthInteger>(_ type: T.Type, at offset: Int = 0, endianness: Endianness = .little)
-        -> T? {
+        -> T?
+    {
         let size = MemoryLayout<T>.size
         guard offset >= 0, offset + size <= count else { return nil }
         return read(type, at: offset, endianness: endianness)
@@ -528,17 +530,15 @@ extension ByteSpan: Hashable {
 
         /// Formats the byte span as a lowercase hexadecimal String.
         public func toHex() -> String {
-            var s = ""
-            s.reserveCapacity(count * 2)
-            withUnsafeBufferPointer { buf in
-                guard let base = buf.baseAddress else { return }
-                for i in 0..<buf.count {
-                    let b = base[i]
-                    s.append(Character(UnicodeScalar(hexNibble((b >> 4) & 0x0F, uppercase: false))))
-                    s.append(Character(UnicodeScalar(hexNibble(b & 0x0F, uppercase: false))))
+            guard !isEmpty else { return "" }
+            return String(unsafeUninitializedCapacity: count * 2) { dst in
+                withUnsafeBufferPointer { src in
+                    guard let s = src.baseAddress, let d = dst.baseAddress else { return }
+                    core_bytes_to_hex(
+                        s, usize(src.count), UnsafeMutableRawPointer(d).assumingMemoryBound(to: CChar.self))
                 }
+                return count * 2
             }
-            return s
         }
     }
 #endif

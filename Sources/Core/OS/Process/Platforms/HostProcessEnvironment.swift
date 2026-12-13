@@ -28,11 +28,7 @@
         }
 
         static func isExecutable(_ path: UnsafePointer<CChar>) -> Bool {
-            #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
-                access(path, X_OK) == 0
-            #else
-                false
-            #endif
+            FS.File.backend.access(path, 1) == 0
         }
     }
 

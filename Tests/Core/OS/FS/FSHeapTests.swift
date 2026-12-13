@@ -57,9 +57,9 @@ struct FSHeapTests {
         #expect(MemoryLayout<FS.LockOperation>.size == 4)
     }
 
-    @Test("FS.Metadata: exactly 24 bytes")
+    @Test("FS.Metadata: exactly 32 bytes")
     func testMetadataSize() {
-        #expect(MemoryLayout<FS.Metadata>.size == 24)
-        #expect(MemoryLayout<FS.Metadata>.stride == 24)
+        #expect(MemoryLayout<FS.Metadata>.size == 32)
+        #expect(MemoryLayout<FS.Metadata>.stride == 32)
     }
 }

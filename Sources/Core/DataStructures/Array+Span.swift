@@ -45,8 +45,8 @@ extension ContiguousArray {
 extension Array where Element == UInt8 {
     /// Executes a closure with a borrowed read-only ByteSpan over the array's contiguous storage.
     @inlinable
-    public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) rethrows -> R {
-        try self.withUnsafeBufferPointer { buf in
+    public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) throws(E) -> R {
+        try self.withUnsafeBufferPointer { (buf) throws(E) -> R in
             try body(ByteSpan(Span(_unsafeElements: buf)))
         }
     }
@@ -64,8 +64,8 @@ extension Array where Element == UInt8 {
     @inlinable
     public mutating func withMutableByteSpan<R, E: Error>(
         _ body: (inout MutableByteSpan) throws(E) -> R
-    ) rethrows -> R {
-        try self.withUnsafeMutableBufferPointer { buf in
+    ) throws(E) -> R {
+        try self.withUnsafeMutableBufferPointer { (buf) throws(E) -> R in
             var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
             return try body(&span)
         }
@@ -95,8 +95,8 @@ extension Array where Element == UInt8 {
 extension ContiguousArray where Element == UInt8 {
     /// Executes a closure with a borrowed read-only ByteSpan over the contiguous array's storage.
     @inlinable
-    public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) rethrows -> R {
-        try self.withUnsafeBufferPointer { buf in
+    public func withByteSpan<R, E: Error>(_ body: (ByteSpan) throws(E) -> R) throws(E) -> R {
+        try self.withUnsafeBufferPointer { (buf) throws(E) -> R in
             try body(ByteSpan(Span(_unsafeElements: buf)))
         }
     }
@@ -105,8 +105,8 @@ extension ContiguousArray where Element == UInt8 {
     @inlinable
     public mutating func withMutableByteSpan<R, E: Error>(
         _ body: (inout MutableByteSpan) throws(E) -> R
-    ) rethrows -> R {
-        try self.withUnsafeMutableBufferPointer { buf in
+    ) throws(E) -> R {
+        try self.withUnsafeMutableBufferPointer { (buf) throws(E) -> R in
             var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
             return try body(&span)
         }

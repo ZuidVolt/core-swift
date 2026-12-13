@@ -53,8 +53,8 @@ struct FileDescriptorTests {
         #expect(MemoryLayout<IO.Pipe>.stride == 8)
         #expect(MemoryLayout<FS.Lock>.size == 4)
         #expect(MemoryLayout<FS.Lock>.stride == 4)
-        #expect(MemoryLayout<FS.Metadata>.size == 24)
-        #expect(MemoryLayout<FS.Metadata>.stride == 24)
+        #expect(MemoryLayout<FS.Metadata>.size == 32)
+        #expect(MemoryLayout<FS.Metadata>.stride == 32)
     }
 
     @Test("Standard streams are immortal FS.BorrowedFile handles")

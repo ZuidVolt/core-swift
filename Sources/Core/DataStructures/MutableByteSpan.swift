@@ -42,7 +42,7 @@ public struct MutableByteSpan: ~Escapable, ~Copyable {
     @inlinable
     public mutating func withUnsafeMutableBufferPointer<R, E: Error>(
         _ body: (UnsafeMutableBufferPointer<UInt8>) throws(E) -> R
-    ) rethrows -> R {
+    ) throws(E) -> R {
         try bytes.withUnsafeMutableBufferPointer(body)
     }
 

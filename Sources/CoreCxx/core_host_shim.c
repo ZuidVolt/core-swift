@@ -54,6 +54,30 @@ void core_host_errno_set(core_shim_i32 value) {
 #endif
 }
 
+#if defined(__APPLE__)
+extern int fcntl(int fd, int cmd, ...);
+
+core_shim_i32 core_host_preallocate_darwin(core_shim_i32 fd, unsigned long long delta) {
+    struct {
+        unsigned int fst_flags;
+        int fst_posmode;
+        long long fst_offset;
+        long long fst_length;
+        long long fst_bytesalloc;
+    } store;
+    store.fst_flags = 0x00000002U;  // F_ALLOCATECONTIG
+    store.fst_posmode = 3;          // F_PEOFPOSMODE
+    store.fst_offset = 0;
+    store.fst_length = (long long)delta;
+    store.fst_bytesalloc = 0;
+    if (fcntl((int)fd, 42 /* F_PREALLOCATE */, &store) == 0) {
+        return 0;
+    }
+    store.fst_flags = 0x00000004U;  // F_ALLOCATEALL
+    return fcntl((int)fd, 42 /* F_PREALLOCATE */, &store) == 0 ? 0 : -1;
+}
+#endif
+
 #else
 
 // Bare-metal and unknown platforms: no hosted libc to bridge.

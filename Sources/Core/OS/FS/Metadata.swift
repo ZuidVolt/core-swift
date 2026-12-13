@@ -45,6 +45,11 @@ extension FS {
         /// Last modification timestamp in nanoseconds since Unix epoch.
         public let modifiedNanos: Int64
 
+        /// Device identifier (`st_dev`) of the filesystem containing this file.
+        /// Compare for equality to detect same-volume atomic rename eligibility.
+        /// `0` indicates an unknown or virtualized device (e.g. `VirtualIO` or mocks).
+        public let device: UInt64
+
         /// Last modification timestamp as a `UnixMoment`.
         @inlinable
         public var modifiedTime: UnixMoment {
@@ -52,11 +57,18 @@ extension FS {
         }
 
         @inlinable
-        public init(size: Int64, fileType: FileType, permissions: Permissions, modifiedNanos: Int64) {
+        public init(
+            size: Int64,
+            fileType: FileType,
+            permissions: Permissions,
+            modifiedNanos: Int64,
+            device: UInt64 = 0
+        ) {
             self.size = size
             self.fileType = fileType
             self.permissions = permissions
             self.modifiedNanos = modifiedNanos
+            self.device = device
         }
 
         /// Whether this node represents a regular file.

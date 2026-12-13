@@ -10,7 +10,8 @@
         Unmanaged<VirtualIO>.fromOpaque(ctx!).takeUnretainedValue()
     }
 
-    internal func vOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: Int32, mode: UInt32) -> Int32 {
+    internal func vOpen(ctx: UnsafeMutableRawPointer?, path: UnsafePointer<CChar>?, flags: Int32, mode: UInt32) -> Int32
+    {
         guard let path else { return -1 }
         return vSelf(ctx).open(path: String(cString: path), flags: flags, mode: mode)
     }
@@ -50,7 +51,8 @@
     }
 
     internal func vPWrite(ctx: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeRawPointer?, count: Int, offset: Int64)
-        -> Int {
+        -> Int
+    {
         vSelf(ctx).pwrite(fd: fd, buf: buf, count: count, offset: offset)
     }
 
@@ -75,9 +77,57 @@
         fd: Int32,
         size: UnsafeMutablePointer<UInt64>?,
         mode: UnsafeMutablePointer<UInt32>?,
-        mtime: UnsafeMutablePointer<Int64>?
+        mtime: UnsafeMutablePointer<Int64>?,
+        device: UnsafeMutablePointer<UInt64>?
     ) -> Int32 {
-        vSelf(ctx).stat(fd: fd, size: size, mode: mode, mtime: mtime)
+        vSelf(ctx).stat(fd: fd, size: size, mode: mode, mtime: mtime, device: device)
+    }
+
+    internal func vAccess(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        mode: Int32
+    ) -> Int32 {
+        vSelf(ctx).access(path: path, mode: mode)
+    }
+
+    internal func vVolumeInfo(
+        ctx: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        outTotal: UnsafeMutablePointer<UInt64>?,
+        outFree: UnsafeMutablePointer<UInt64>?,
+        outAvailable: UnsafeMutablePointer<UInt64>?,
+        outBlockSize: UnsafeMutablePointer<UInt64>?
+    ) -> Int32 {
+        _ = ctx
+        guard path != nil else { return -1 }
+        outTotal?.pointee = UInt64.max
+        outFree?.pointee = UInt64.max
+        outAvailable?.pointee = UInt64.max
+        outBlockSize?.pointee = 4096
+        return 0
+    }
+
+    internal func vPoll(
+        ctx: UnsafeMutableRawPointer?,
+        fd: Int32,
+        interestRaw: UInt32,
+        timeoutMs: Int32,
+        outFlags: UnsafeMutablePointer<UInt32>?
+    ) -> Int32 {
+        _ = ctx
+        _ = fd
+        _ = timeoutMs
+        outFlags?.pointee = interestRaw & 3
+        return interestRaw & 3 != 0 ? 1 : 0
+    }
+
+    internal func vPreallocate(
+        ctx: UnsafeMutableRawPointer?,
+        fd: Int32,
+        bytes: UInt64
+    ) -> Int32 {
+        vSelf(ctx).preallocate(fd: fd, bytes: bytes)
     }
 
     internal func vTruncate(ctx: UnsafeMutableRawPointer?, fd: Int32, length: Int64) -> Int32 {
@@ -100,7 +150,8 @@
         vSelf(ctx).writev(fd: fd, iovs: iovs, count: count)
     }
 
-    internal func vReadv(ctx: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32) -> Int {
+    internal func vReadv(ctx: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32) -> Int
+    {
         vSelf(ctx).readv(fd: fd, iovs: iovs, count: count)
     }
 
@@ -114,7 +165,8 @@
     }
 
     internal func vRename(ctx: UnsafeMutableRawPointer?, oldPath: UnsafePointer<CChar>?, newPath: UnsafePointer<CChar>?)
-        -> Int32 {
+        -> Int32
+    {
         guard let oldPath, let newPath else { return -1 }
         return vSelf(ctx).rename(oldPath: String(cString: oldPath), newPath: String(cString: newPath))
     }
@@ -193,7 +245,8 @@
         vSelf(ctx).accept(fd: fd, addr: addr, addrlen: addrlen, nonblocking: nonblocking, cloexec: cloexec)
     }
 
-    internal func vConnect(ctx: UnsafeMutableRawPointer?, fd: Int32, addr: UnsafeRawPointer?, addrlen: UInt32) -> Int32 {
+    internal func vConnect(ctx: UnsafeMutableRawPointer?, fd: Int32, addr: UnsafeRawPointer?, addrlen: UInt32) -> Int32
+    {
         vSelf(ctx).connect(fd: fd, addr: addr, addrlen: addrlen)
     }
 
@@ -289,7 +342,6 @@
     ) -> Int32 {
         vSelf(ctx).processKill(pid: pid, pidfd: -1, sig: 0, flags: 0) != 0 ? 1 : 0
     }
-
 
     // MARK: - Virtual Serial Port & Character Stream Simulation
 
@@ -501,7 +553,7 @@
                     sync: { _, _ in 0 },
                     pipe: { _, _, _ in -1 },
                     flock: { _, _, _ in 0 },
-                    stat: { _, _, _, _, _ in 0 },
+                    stat: { _, _, _, _, _, _ in 0 },
                     truncate: { _, _, _ in -1 },
                     duplicate: { _, fd in fd },
                     isNonBlocking: { _, _ in 1 },
