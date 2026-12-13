@@ -42,7 +42,8 @@ public struct StringSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Borrows the underlying buffer pointer within a scoped closure.
     @inlinable
-    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) rethrows -> R {
+    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) rethrows -> R
+    {
         try bytes.withUnsafeBufferPointer(body)
     }
 

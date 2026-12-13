@@ -177,7 +177,8 @@
             UntypedThrows, as: ignored,
             reason: "Heterogeneous async errors (spawn IO, cancellation, domain); untyped by design")
         public mutating func waitAsync(pollInterval: Duration = .milliseconds(10)) async throws
-            -> TerminationStatus {
+            -> TerminationStatus
+        {
             try await backend.waitForExit(pid: pid, pollInterval: pollInterval)
             return try wait()
         }
@@ -415,7 +416,8 @@
             ///   `wait(reapedElsewhere:)` instead.
             @discardableResult
             public func teardown(using sequence: some Sequence<TeardownStep> & Sendable) async
-                -> TerminationStatus? {
+                -> TerminationStatus?
+            {
                 await withUncancelledTask {
                     await withTaskGroup(of: TeardownGroupResult.self) { group in
                         group.addTask {
