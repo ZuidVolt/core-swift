@@ -232,6 +232,12 @@ public func asciiLower(_ s: String) -> String {
     String(decoding: s.utf8.map { $0 >= 65 && $0 <= 90 ? $0 + 32 : $0 }, as: UTF8.self)
 }
 
+/// Uppercase ASCII copy without Foundation (identifier/keyword matching).
+/// Non-ASCII bytes pass through untouched.
+public func asciiUpper(_ s: String) -> String {
+    String(decoding: s.utf8.map { $0 >= 97 && $0 <= 122 ? $0 - 32 : $0 }, as: UTF8.self)
+}
+
 // MARK: - ASCII byte classification
 
 extension UInt8 {
