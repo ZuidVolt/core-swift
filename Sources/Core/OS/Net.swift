@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/Net.swift
 
 /// The `Net` namespace encapsulates network sockets, TCP/Unix streams, listeners,
@@ -78,3 +79,5 @@ public enum Net {
         }
     #endif
 }
+
+#endif

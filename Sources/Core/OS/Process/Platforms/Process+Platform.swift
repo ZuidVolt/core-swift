@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/Platforms/Process+Platform.swift
 
 #if !Embedded
@@ -860,4 +861,6 @@
             )
         }
     }
+#endif
+
 #endif

@@ -1,3 +1,4 @@
+#if VirtualIO
 // Sources/Core/OS/IO/MockBackend.swift
 
 #if !Embedded
@@ -856,5 +857,7 @@
         }
         return mb.base.preallocate(fd, bytes)
     }
+
+#endif
 
 #endif

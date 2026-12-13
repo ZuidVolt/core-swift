@@ -1,3 +1,4 @@
+#if AsyncIO
 #if CORE_HAS_THREADS || ((!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
     #if canImport(Darwin)
         import Darwin
@@ -88,4 +89,6 @@
             #endif
         }
     }
+#endif
+
 #endif

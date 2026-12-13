@@ -1,3 +1,4 @@
+#if Terminal
 // Sources/Core/Terminal/Query.swift — terminal dimension and kind queries.
 //
 // `terminalWidth` prefers the COLUMNS override (piped output on wide
@@ -30,3 +31,5 @@ extension Terminal {
         FS.File.backend.isTerminal(fd) != 0
     }
 }
+
+#endif

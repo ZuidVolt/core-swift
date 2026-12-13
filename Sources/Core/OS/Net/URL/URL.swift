@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/URL/URL.swift
 
 extension Net {
@@ -223,3 +224,5 @@ extension Net {
         }
     }
 }
+
+#endif

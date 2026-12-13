@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/Configuration.swift
 
 #if !Embedded
@@ -872,4 +873,6 @@
             allocator ?? explicit
         }
     }
+#endif
+
 #endif

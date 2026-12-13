@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/Socket/Socket+Async.swift
 
 #if !Embedded
@@ -168,5 +169,7 @@
             }
         }
     }
+
+#endif
 
 #endif

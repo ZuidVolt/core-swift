@@ -125,12 +125,18 @@ extension FS {
                 async rethrows
                 -> R
             {
-                let driver = try? IO.Reactor.Driver(backend: newBackend)
-                return try await $localBackend.withValue(newBackend) {
-                    try await IO.Reactor.Driver.$current.withValue(driver) {
+                #if AsyncIO
+                    let driver = try? IO.Reactor.Driver(backend: newBackend)
+                    return try await $localBackend.withValue(newBackend) {
+                        try await IO.Reactor.Driver.$current.withValue(driver) {
+                            try await body()
+                        }
+                    }
+                #else
+                    return try await $localBackend.withValue(newBackend) {
                         try await body()
                     }
-                }
+                #endif
             }
         #endif
 

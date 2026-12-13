@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/IO/Reactor/Reactor.swift
 
 extension IO {
@@ -77,25 +78,27 @@ extension IO {
 
         // MARK: - Socket & File Overloads
 
-        public func register(
-            _ socket: borrowing Net.Socket,
-            interests: Interest = .defaultRead,
-            token: UInt64
-        ) throws(IO.Error) {
-            try register(fd: socket.rawFd, interests: interests, token: token)
-        }
+        #if Net
+            public func register(
+                _ socket: borrowing Net.Socket,
+                interests: Interest = .defaultRead,
+                token: UInt64
+            ) throws(IO.Error) {
+                try register(fd: socket.rawFd, interests: interests, token: token)
+            }
 
-        public func modify(
-            _ socket: borrowing Net.Socket,
-            interests: Interest,
-            token: UInt64
-        ) throws(IO.Error) {
-            try modify(fd: socket.rawFd, interests: interests, token: token)
-        }
+            public func modify(
+                _ socket: borrowing Net.Socket,
+                interests: Interest,
+                token: UInt64
+            ) throws(IO.Error) {
+                try modify(fd: socket.rawFd, interests: interests, token: token)
+            }
 
-        public func unregister(_ socket: borrowing Net.Socket) throws(IO.Error) {
-            try unregister(fd: socket.rawFd)
-        }
+            public func unregister(_ socket: borrowing Net.Socket) throws(IO.Error) {
+                try unregister(fd: socket.rawFd)
+            }
+        #endif
 
         public func register(
             _ file: borrowing FS.File,
@@ -206,3 +209,5 @@ extension IO {
         }
     }
 }
+
+#endif

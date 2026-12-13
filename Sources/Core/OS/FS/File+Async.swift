@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/FS/File+Async.swift
 
 #if !Embedded
@@ -178,5 +179,7 @@
             try await readBefore(into: &array, deadline: Instant.now() + timeout)
         }
     }
+
+#endif
 
 #endif

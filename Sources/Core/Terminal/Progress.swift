@@ -1,3 +1,4 @@
+#if Terminal
 // Sources/Core/Terminal/Progress.swift — deterministic progress bars.
 //
 // Split down the middle, on purpose:
@@ -235,3 +236,5 @@ extension Terminal {
         }
     }
 }
+
+#endif

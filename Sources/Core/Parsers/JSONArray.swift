@@ -1,3 +1,4 @@
+#if Parsers
 // Sources/Core/Parsers/JSONArray.swift — array splitting and shape gates.
 //
 // Span-level JSON scanning that `MicroJSONReader` does not do: splitting an
@@ -86,3 +87,5 @@ private func trailingOnlySpace(_ span: StringSpan, from i: Int) -> Bool {
     }
     return true
 }
+
+#endif

@@ -1,3 +1,4 @@
+#if VirtualIO
 // Sources/CorePico/PicoVirtualPlatform.swift
 
 #if !Embedded
@@ -309,5 +310,7 @@
     private func picoVirtualWallHook() -> Int64 {
         Int64(PicoVirtualPlatform.activePlatform?.currentMicros ?? 0)
     }
+
+#endif
 
 #endif

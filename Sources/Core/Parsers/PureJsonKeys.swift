@@ -1,3 +1,4 @@
+#if Parsers
 // Sources/Core/Parsers/PureJsonKeys.swift — key-case mapping for PureJSON.
 //
 // Foundation-compatible snake_case <-> camelCase conversion, verified against
@@ -246,3 +247,5 @@ extension PureJson {
         return String(decoding: out, as: UTF8.self)
     }
 }
+
+#endif

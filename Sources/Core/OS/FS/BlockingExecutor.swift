@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/FS/BlockingExecutor.swift
 
 #if !Embedded && !hasFeature(Embedded)
@@ -136,5 +137,7 @@
             }
         }
     }
+
+#endif
 
 #endif

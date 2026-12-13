@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/IO/Reactor/Interest.swift
 
 extension IO.Reactor {
@@ -33,3 +34,5 @@ extension IO.Reactor {
         public static let defaultReadWrite: Interest = [.read, .write, .edgeTriggered]
     }
 }
+
+#endif

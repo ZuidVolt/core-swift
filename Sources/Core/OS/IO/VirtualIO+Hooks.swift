@@ -1,3 +1,4 @@
+#if VirtualIO
 // Sources/Core/OS/IO/VirtualIO+Hooks.swift
 
 #if !Embedded
@@ -601,4 +602,6 @@
             }
         }
     }
+#endif
+
 #endif

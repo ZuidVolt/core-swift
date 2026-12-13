@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/SubprocessOutputSequence.swift
 
 import CoreCxx
@@ -186,5 +187,7 @@ import Synchronization
             }
         }
     }
+
+#endif
 
 #endif

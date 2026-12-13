@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/IO/Reactor/ReactorDriver.swift
 
 #if !Embedded && !hasFeature(Embedded)
@@ -587,4 +588,6 @@
             }
         }
     }
+#endif
+
 #endif

@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/Process.swift
 
 import CoreCxx
@@ -6,3 +7,5 @@ import CoreCxx
 ///
 /// Direct analog to Apple's `swift-subprocess` and Rust's `std::process`.
 public enum Subprocess {}
+
+#endif

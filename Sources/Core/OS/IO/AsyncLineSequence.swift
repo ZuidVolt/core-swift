@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/IO/AsyncLineSequence.swift
 
 #if !Embedded
@@ -236,16 +237,20 @@
         }
     }
 
-    extension Net.Socket {
-        /// Consumes this socket and returns an `AsyncLineSequence` streaming lines.
-        public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
-            let fd = release()
-            return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: FS.File.backend)
+    #if Net
+        extension Net.Socket {
+            /// Consumes this socket and returns an `AsyncLineSequence` streaming lines.
+            public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
+                let fd = release()
+                return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: FS.File.backend)
+            }
         }
-    }
+    #endif
 
     extension IO {
         public typealias AsyncLineSequence = Core.AsyncLineSequence
     }
+
+#endif
 
 #endif

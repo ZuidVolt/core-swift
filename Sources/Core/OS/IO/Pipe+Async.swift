@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/IO/Pipe+Async.swift
 
 #if !Embedded
@@ -33,5 +34,7 @@
             try await writeEnd.writeAsync(from: array)
         }
     }
+
+#endif
 
 #endif

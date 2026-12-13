@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/OwnedArgs.swift
 //
 // Allocator-backed flat argument and environment vectors.
@@ -261,4 +262,6 @@
             vec.firstValue(forKey: key)
         }
     }
+#endif
+
 #endif

@@ -1,3 +1,4 @@
+#if Process
 #if !Embedded
 
     // Sources/Core/OS/Process/Error.swift
@@ -110,5 +111,7 @@
             return msg
         }
     }
+
+#endif
 
 #endif
