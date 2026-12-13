@@ -1,3 +1,4 @@
+#if Process
 #if !Embedded
 
     import CoreCxx
@@ -31,5 +32,7 @@
             FS.File.backend.access(path, 1) == 0
         }
     }
+
+#endif
 
 #endif

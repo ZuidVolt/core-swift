@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/Execution.swift
 
 #if !Embedded
@@ -548,4 +549,6 @@
         }
 
     #endif
+#endif
+
 #endif

@@ -1,3 +1,4 @@
+#if Parsers
 // Sources/Core/DataStructures/MicroJSONReader.swift
 public import CoreCxx
 
@@ -319,3 +320,5 @@ extension StringSpan {
         return self[1..<(count - 1)]
     }
 }
+
+#endif

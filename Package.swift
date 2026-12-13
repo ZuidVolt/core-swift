@@ -74,12 +74,39 @@ let package = Package(
         ),
     ],
     traits: [
+        .default(enabledTraits: ["Parsers", "AsyncIO", "Net", "Process", "Terminal", "VirtualIO"]),
+        .trait(
+            name: "Parsers",
+            description: "Enables MicroJSONReader, PureJson, and JSONArray parsers."
+        ),
+        .trait(
+            name: "AsyncIO",
+            description: "Enables Reactor, AsyncLineSequence, BlockingExecutor, File/Pipe async I/O, and NativeThread."
+        ),
+        .trait(
+            name: "Net",
+            description: "Enables Net.Socket, Tcp, Unix, URL, and URLComponents.",
+            enabledTraits: ["AsyncIO"]
+        ),
+        .trait(
+            name: "Process",
+            description: "Enables Subprocess spawning, capture, Signal, and ThisProcess.",
+            enabledTraits: ["AsyncIO"]
+        ),
+        .trait(
+            name: "Terminal",
+            description: "Enables ANSI, Width, Progress, and Query terminal utilities."
+        ),
+        .trait(
+            name: "VirtualIO",
+            description: "Enables deterministic VirtualIO and MockBackend test doubles.",
+            enabledTraits: ["AsyncIO", "Net", "Process"]
+        ),
         .trait(
             name: "FoundationInterop",
             description:
                 "Enables Foundation Data, Date, and TimeInterval convenience bridges on ByteBuffer, ByteSpan, UnixMoment, and Duration."
         ),
-        .default(enabledTraits: []),
     ],
     dependencies: [
         .package(url: "https://github.com/x-sheep/swift-property-based.git", from: "2.0.0")

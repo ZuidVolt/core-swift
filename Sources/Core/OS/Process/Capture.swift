@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/Capture.swift — thin spawn-and-capture over runSync.
 //
 // `Subprocess.capture` + `CollectedOutput`: the shared shape promoted from
@@ -32,17 +33,19 @@ public struct CollectedOutput: Sendable {
 
 #if !Embedded
     extension Subprocess {
-        /// Display length cap for echoed commands. Long pipelines stay readable
-        /// in logs; the cap counts CELLS so CJK arguments don't overflow it.
-        public static func summarizeCommand(_ cmd: [String], maxLength: Int = 240) -> String {
-            let joined = cmd.joined(separator: " ")
-            guard maxLength > 0, Terminal.cellWidth(joined) > maxLength else {
-                return maxLength <= 0 ? "" : joined
+        #if Terminal
+            /// Display length cap for echoed commands. Long pipelines stay readable
+            /// in logs; the cap counts CELLS so CJK arguments don't overflow it.
+            public static func summarizeCommand(_ cmd: [String], maxLength: Int = 240) -> String {
+                let joined = cmd.joined(separator: " ")
+                guard maxLength > 0, Terminal.cellWidth(joined) > maxLength else {
+                    return maxLength <= 0 ? "" : joined
+                }
+                // Reserve one cell for the ellipsis; truncateToWidth never splits a
+                // scalar, so the result is always valid text.
+                return Terminal.truncateToWidth(joined, width: maxLength - 1) + "…"
             }
-            // Reserve one cell for the ellipsis; truncateToWidth never splits a
-            // scalar, so the result is always valid text.
-            return Terminal.truncateToWidth(joined, width: maxLength - 1) + "…"
-        }
+        #endif
 
         /// Build a `Configuration` for `exe` (bare name resolves via PATH, or an
         /// explicit path) with arguments. Single spawn choke point.
@@ -81,4 +84,6 @@ public struct CollectedOutput: Sendable {
             return CollectedOutput(exitCode: code, stdout: result.standardOutput, stderr: result.standardError)
         }
     }
+#endif
+
 #endif

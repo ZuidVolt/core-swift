@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/Socket/Socket.swift
 
 extension Net {
@@ -487,3 +488,5 @@ extension Net {
         }
     }
 }
+
+#endif

@@ -1,3 +1,4 @@
+#if Process
 #if !Embedded
 
     public struct ProcessPreparation: Sendable {
@@ -48,5 +49,7 @@
             }
         }
     }
+
+#endif
 
 #endif

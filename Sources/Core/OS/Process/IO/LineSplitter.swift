@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/IO/LineSplitter.swift
 
 #if !Embedded
@@ -64,5 +65,7 @@
             return String(decoding: line, as: UTF8.self)
         }
     }
+
+#endif
 
 #endif

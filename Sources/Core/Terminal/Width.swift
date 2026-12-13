@@ -1,3 +1,4 @@
+#if Terminal
 // Sources/Core/Terminal/Width.swift — cell-width measurement and friends.
 //
 // Byte-walked, never grapheme-segmented: `Character` iteration links
@@ -251,3 +252,5 @@ extension Terminal {
         return (b0, i + 1)
     }
 }
+
+#endif

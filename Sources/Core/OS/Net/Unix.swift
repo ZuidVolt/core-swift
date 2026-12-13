@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/Unix.swift
 
 extension Net {
@@ -239,3 +240,5 @@ extension Net {
         }
     }
 }
+
+#endif

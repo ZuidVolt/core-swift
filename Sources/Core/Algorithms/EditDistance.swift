@@ -129,7 +129,7 @@ private func decodeScalars(_ text: String) -> [UInt32] {
         out.reserveCapacity(span.count)
         var i = 0
         while i < span.count {
-            let (s, n) = Terminal.decodeScalar(span, i)
+            let (s, n) = decodeUTF8Scalar(span, i)
             out.append(s)
             i = n
         }

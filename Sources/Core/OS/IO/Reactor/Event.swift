@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/IO/Reactor/Event.swift
 
 extension IO.Reactor {
@@ -46,3 +47,5 @@ extension IO.Reactor {
         }
     }
 }
+
+#endif

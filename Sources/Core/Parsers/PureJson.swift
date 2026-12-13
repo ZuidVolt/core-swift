@@ -1,3 +1,4 @@
+#if Parsers
 // Sources/Core/Parsers/PureJson.swift — PureJSON: functional JSON over MicroJSONReader.
 //
 // Shared value types any JSON system can reuse (`JsonValue`, `JsonField`,
@@ -599,3 +600,5 @@ public enum PureJson {
         }
     }
 }
+
+#endif

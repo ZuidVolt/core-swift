@@ -1,3 +1,4 @@
+#if VirtualIO
 // Sources/Core/OS/IO/VirtualIO.swift
 //
 // In-memory Virtual IO Backend simulating Darwin and Linux kernel I/O behaviors.
@@ -1358,4 +1359,6 @@
         /// closed write end. Stdout and stderr drip independently.
         public var dripReservoir: [ObjectIdentifier: [UInt8]] = [:]
     }
+#endif
+
 #endif

@@ -1,3 +1,4 @@
+#if Terminal
 // Sources/Core/Terminal/ANSI.swift — terminal escape-code constants.
 //
 // Pure data, zero procedures (mirrors Odin `core:terminal/ansi`). Two kinds
@@ -78,3 +79,5 @@ extension Terminal {
         public static let showCursor = "\u{1B}[?25h"
     }
 }
+
+#endif

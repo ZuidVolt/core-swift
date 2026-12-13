@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/Process+Sync.swift
 
 #if !Embedded
@@ -942,4 +943,6 @@
             )
         }
     }
+#endif
+
 #endif

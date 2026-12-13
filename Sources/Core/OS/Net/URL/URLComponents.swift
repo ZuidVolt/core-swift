@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/URL/URLComponents.swift
 
 extension Net {
@@ -570,3 +571,5 @@ extension Net.URL {
         return try builder.render()
     }
 }
+
+#endif

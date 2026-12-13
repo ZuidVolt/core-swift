@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/IO/Output.swift
 
 import CoreCxx
@@ -236,5 +237,7 @@ import CoreCxx
     extension ErrorOutputProtocol where Self == CombinedErrorOutput {
         public static var combinedWithOutput: Self { CombinedErrorOutput() }
     }
+
+#endif
 
 #endif

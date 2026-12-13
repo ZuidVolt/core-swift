@@ -1,3 +1,4 @@
+#if VirtualIO
 // Sources/Core/OS/IO/VirtualIO+SocketsReactorProcess.swift
 
 #if !Embedded
@@ -791,4 +792,6 @@
             return backend
         }
     }
+#endif
+
 #endif

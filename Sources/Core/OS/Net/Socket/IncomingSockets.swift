@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/Socket/IncomingSockets.swift
 
 #if !Embedded
@@ -56,4 +57,6 @@
             }
         }
     }
+#endif
+
 #endif

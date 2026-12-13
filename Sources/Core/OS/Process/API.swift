@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/API.swift
 
 import CoreCxx
@@ -637,5 +638,7 @@ import CoreCxx
         case stdoutDone(Stdout)
         case stderrDone(Stderr)
     }
+
+#endif
 
 #endif

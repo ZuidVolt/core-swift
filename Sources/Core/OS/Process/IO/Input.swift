@@ -1,3 +1,4 @@
+#if Process
 // Sources/Core/OS/Process/IO/Input.swift
 
 #if !Embedded
@@ -310,4 +311,6 @@
         }
 
     #endif
+#endif
+
 #endif

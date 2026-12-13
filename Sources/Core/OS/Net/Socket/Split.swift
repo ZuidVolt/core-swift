@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/Socket/Split.swift
 
 extension Net {
@@ -131,3 +132,5 @@ extension Net {
         }
     }
 }
+
+#endif

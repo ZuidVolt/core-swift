@@ -1,3 +1,4 @@
+#if AsyncIO
 #if (!CORE_FREESTANDING || CORE_ENABLE_HOST_THREADS) && !Embedded && !hasFeature(Embedded) && !arch(arm) && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl))))
     #if canImport(Darwin)
         import Darwin
@@ -122,4 +123,6 @@
             panic("Native synchronization is unavailable")
         }
     }
+#endif
+
 #endif

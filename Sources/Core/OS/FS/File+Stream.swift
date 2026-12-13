@@ -1,3 +1,4 @@
+#if AsyncIO
 // Sources/Core/OS/FS/File+Stream.swift
 
 #if !Embedded
@@ -103,3 +104,5 @@ extension FS.BorrowedFile {
         _ = try? writeAll(from: "\n")
     }
 }
+
+#endif

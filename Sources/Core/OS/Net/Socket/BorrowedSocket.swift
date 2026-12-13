@@ -1,3 +1,4 @@
+#if Net
 // Sources/Core/OS/Net/Socket/BorrowedSocket.swift
 
 extension Net {
@@ -191,3 +192,5 @@ extension Net.Socket {
         Net.BorrowedSocket(self)
     }
 }
+
+#endif
