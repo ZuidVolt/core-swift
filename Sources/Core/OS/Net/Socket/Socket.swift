@@ -248,7 +248,8 @@ extension Net {
             }
             // Check for EINPROGRESS, EWOULDBLOCK / EAGAIN, or EALREADY
             if (backend.platform == .darwin && (code == 35 || code == 36 || code == 37))
-                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115)) {
+                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115))
+            {
                 return .wouldBlock
             }
             throw IO.Error.fromErrno(code, platform: backend.platform)
@@ -282,7 +283,8 @@ extension Net {
             let code = err
             // Still in progress / connecting
             if (backend.platform == .darwin && (code == 35 || code == 36 || code == 37))
-                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115)) {
+                || (backend.platform == .linux && (code == 11 || code == 114 || code == 115))
+            {
                 return false
             }
             throw IO.Error.fromErrno(code, platform: backend.platform)
@@ -331,6 +333,33 @@ extension Net {
             }
         }
 
+        /// Configures `SO_SNDBUF`. The kernel may clamp to its system maximum and
+        /// (Linux) double the requested size; this setter passes `bytes` through unchanged.
+        public func setSendBufferSize(_ bytes: Int32) throws(IO.Error) {
+            guard bytes > 0 else { throw IO.Error.invalidArgument }
+            let backend = FS.File.backend
+            var val = bytes
+            let level = Self.solSocket(for: backend.platform)
+            let optname: Int32 = backend.platform == .darwin ? 0x1001 : 7  // SO_SNDBUF
+            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+            if ret != 0 {
+                throw backend.lastError()
+            }
+        }
+
+        /// Configures `SO_RCVBUF`. See `setSendBufferSize(_:)` for kernel clamping semantics.
+        public func setReceiveBufferSize(_ bytes: Int32) throws(IO.Error) {
+            guard bytes > 0 else { throw IO.Error.invalidArgument }
+            let backend = FS.File.backend
+            var val = bytes
+            let level = Self.solSocket(for: backend.platform)
+            let optname: Int32 = backend.platform == .darwin ? 0x1002 : 8  // SO_RCVBUF
+            let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+            if ret != 0 {
+                throw backend.lastError()
+            }
+        }
+
         // MARK: - Data Transfer Primitives
 
         /// Non-blocking read into a `MutableByteSpan`.
@@ -341,6 +370,24 @@ extension Net {
         /// Non-blocking write from a `ByteSpan`.
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             try self.borrow().tryWrite(from: buffer)
+        }
+
+        /// Synchronous readiness wait (`poll(2)`). See `BorrowedSocket.waitReady(for:timeout:)`.
+        public func waitReady(
+            for interest: IO.Reactor.Interest,
+            timeout: Duration?
+        ) throws(IO.Error) -> IO.Reactor.Event.Flags {
+            try self.borrow().waitReady(for: interest, timeout: timeout)
+        }
+
+        /// Waits until readable (or hangup/error) within `timeout`.
+        public func waitReadable(timeout: Duration?) throws(IO.Error) -> Bool {
+            try self.borrow().waitReadable(timeout: timeout)
+        }
+
+        /// Waits until writable (or hangup/error) within `timeout`.
+        public func waitWritable(timeout: Duration?) throws(IO.Error) -> Bool {
+            try self.borrow().waitWritable(timeout: timeout)
         }
 
         /// `send(2)` with an explicit no-`SIGPIPE` request. See
