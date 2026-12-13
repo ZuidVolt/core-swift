@@ -6,13 +6,14 @@ extension IO {
     /// Decoupled from platform-specific integer errno values to prevent cross-platform
     /// semantic collisions between Darwin and Linux (e.g., Linux EDEADLK vs Darwin EAGAIN).
     /// In typed throws (`throws(IO.Error)`), this compiles with zero heap allocation.
-    public enum Error: Swift.Error, Sendable, Equatable, Hashable {
+    public enum Error: Swift.Error, Sendable, Equatable, Hashable, CustomStringConvertible {
         case notFound
         case interrupted
         case ioFailure
         case invalidDescriptor
         case permissionDenied
         case alreadyExists
+        case crossDevice
         case notADirectory
         case isDirectory
         case directoryNotEmpty
@@ -30,6 +31,36 @@ extension IO {
         case busy
         case notConnected
         case other(Int32)
+
+        /// Deterministic, locale-independent, thread-safe description.
+        public var description: String {
+            switch self {
+            case .notFound: return "No such file or directory"
+            case .interrupted: return "Interrupted system call"
+            case .ioFailure: return "Input/output error"
+            case .invalidDescriptor: return "Bad file descriptor"
+            case .permissionDenied: return "Permission denied"
+            case .alreadyExists: return "File exists"
+            case .crossDevice: return "Cross-device link"
+            case .notADirectory: return "Not a directory"
+            case .isDirectory: return "Is a directory"
+            case .directoryNotEmpty: return "Directory not empty"
+            case .invalidArgument: return "Invalid argument"
+            case .tooManyOpenFiles: return "Too many open files"
+            case .noSpace: return "No space left on device"
+            case .illegalSeek: return "Illegal seek"
+            case .brokenPipe: return "Broken pipe"
+            case .unexpectedEOF: return "Unexpected end of file"
+            case .wouldBlock: return "Resource temporarily unavailable"
+            case .connectionReset: return "Connection reset by peer"
+            case .connectionRefused: return "Connection refused"
+            case .addressInUse: return "Address already in use"
+            case .timedOut: return "Operation timed out"
+            case .busy: return "Resource busy"
+            case .notConnected: return "Socket is not connected"
+            case .other(let code): return "I/O error (\(code))"
+            }
+        }
 
         /// Converts an operating system `errno` value to a typed `IO.Error` under the specified platform rules.
         public static func fromErrno(_ code: Int32, platform: IO.Platform = .current) -> Self {
@@ -57,6 +88,7 @@ extension IO {
                 case 13, 1: return .permissionDenied  // EACCES, EPERM
                 case 16: return .busy  // EBUSY
                 case 17: return .alreadyExists  // EEXIST
+                case 18: return .crossDevice  // EXDEV
                 case 20: return .notADirectory  // ENOTDIR
                 case 21: return .isDirectory  // EISDIR
                 case 22: return .invalidArgument  // EINVAL

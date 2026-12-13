@@ -90,31 +90,31 @@
         }
 
         /// Interrupt signal (SIGINT).
-        public static var interrupt: Self { .init(rawValue: 2) }
+        public static var interrupt: Self { .init(rawValue: SIGINT) }
         /// Quit signal (SIGQUIT).
-        public static var quit: Self { .init(rawValue: 3) }
+        public static var quit: Self { .init(rawValue: SIGQUIT) }
         /// Kill signal (SIGKILL), uncatchable termination.
-        public static var kill: Self { .init(rawValue: 9) }
+        public static var kill: Self { .init(rawValue: SIGKILL) }
         /// User defined signal 1 (SIGUSR1).
-        public static var userDefinedOne: Self { .init(rawValue: 10) }
+        public static var userDefinedOne: Self { .init(rawValue: SIGUSR1) }
         public static var userDefined1: Self { .userDefinedOne }
         /// User defined signal 2 (SIGUSR2).
-        public static var userDefinedTwo: Self { .init(rawValue: 12) }
+        public static var userDefinedTwo: Self { .init(rawValue: SIGUSR2) }
         public static var userDefined2: Self { .userDefinedTwo }
         /// Terminate signal (SIGTERM), graceful termination request.
-        public static var terminate: Self { .init(rawValue: 15) }
+        public static var terminate: Self { .init(rawValue: SIGTERM) }
         /// Stop signal (SIGSTOP), pauses process.
-        public static var suspend: Self { .init(rawValue: 17) }
+        public static var suspend: Self { .init(rawValue: SIGSTOP) }
         public static var stop: Self { .suspend }
         /// Continue signal (SIGCONT), resumes a paused process.
-        public static var resume: Self { .init(rawValue: 19) }
+        public static var resume: Self { .init(rawValue: SIGCONT) }
         public static var continueProcess: Self { .resume }
         /// Terminal hangup (SIGHUP).
-        public static var terminalClosed: Self { .init(rawValue: 1) }
+        public static var terminalClosed: Self { .init(rawValue: SIGHUP) }
         /// Alarm clock signal (SIGALRM).
-        public static var alarm: Self { .init(rawValue: 14) }
+        public static var alarm: Self { .init(rawValue: SIGALRM) }
         /// Window resize signal (SIGWINCH).
-        public static var windowSizeChange: Self { .init(rawValue: 28) }
+        public static var windowSizeChange: Self { .init(rawValue: SIGWINCH) }
     }
 
     // MARK: - Executable
@@ -227,7 +227,8 @@
                     pathBuf.removeAll()
                     guard pathBuf.tryAppendSpan(StringSpan(Span(_unsafeElements: dirBytes))) else { return nil }
                     if pathBuf.byteCount > 0,
-                        pathBuf.toPathSpan().asStringSpan()[pathBuf.byteCount - 1] != UInt8(ascii: "/") {
+                        pathBuf.toPathSpan().asStringSpan()[pathBuf.byteCount - 1] != UInt8(ascii: "/")
+                    {
                         _ = pathBuf.tryAppendByte(UInt8(ascii: "/"))
                     }
                     var exec = executableName
@@ -422,7 +423,8 @@
     /// A set of environment variables to use when running the subprocess.
     public struct Environment: Sendable, Hashable {
         public struct Key: Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible, Comparable, Codable,
-            LosslessStringConvertible {
+            LosslessStringConvertible
+        {
             public let rawValue: String
 
             public init(_ rawValue: String) {
