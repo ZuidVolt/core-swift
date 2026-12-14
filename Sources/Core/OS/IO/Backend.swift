@@ -1081,6 +1081,20 @@ extension IO {
             }
         #endif
 
+        /// Returns a copy of this backend modified by `configure`.
+        ///
+        /// Prefer this over `overriding(...)` when wiring embedded or partial-trait
+        /// backends, since it only touches the hook slots present in the active
+        /// trait configuration.
+        @inlinable
+        public func with<E: Swift.Error>(
+            _ configure: (inout IO.Backend) throws(E) -> Void
+        ) throws(E) -> IO.Backend {
+            var copy = self
+            try configure(&copy)
+            return copy
+        }
+
         public func lastError() -> IO.Error {
             let code = getErrno()
             return IO.Error.fromErrno(code, platform: platform)
