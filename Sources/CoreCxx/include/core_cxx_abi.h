@@ -499,6 +499,38 @@ CR_ABI_NODISCARD u32 core_atomic_load32_acquire(const u32* CR_ABI_NONNULL ptr) C
 void core_atomic_store32_release(u32* CR_ABI_NONNULL ptr, u32 val) CR_ABI_NOEXCEPT;
 void core_memory_barrier(void) CR_ABI_NOEXCEPT;
 
+// ============================================================================
+// Cryptographic Hashing (Freestanding SHA-256 & BLAKE2s-256)
+// ============================================================================
+
+typedef struct core_sha256_ctx {
+    u32 state[8];
+    u64 total_bytes;
+    u8 buffer[64];
+    u32 buffer_len;
+    u32 _pad;
+} core_sha256_ctx_t;
+
+void core_sha256_init(core_sha256_ctx_t* CR_ABI_NONNULL ctx) CR_ABI_NOEXCEPT;
+void core_sha256_update(core_sha256_ctx_t* CR_ABI_NONNULL ctx, const u8* CR_ABI_NULLABLE data,
+                        usize len) CR_ABI_NOEXCEPT;
+void core_sha256_final(core_sha256_ctx_t* CR_ABI_NONNULL ctx,
+                       u8* CR_ABI_NONNULL out_digest32) CR_ABI_NOEXCEPT;
+
+typedef struct core_blake2s_ctx {
+    u32 h[8];
+    u32 t[2];
+    u8 buffer[64];
+    u32 buffer_len;
+    u32 _pad;
+} core_blake2s_ctx_t;
+
+void core_blake2s_init(core_blake2s_ctx_t* CR_ABI_NONNULL ctx) CR_ABI_NOEXCEPT;
+void core_blake2s_update(core_blake2s_ctx_t* CR_ABI_NONNULL ctx, const u8* CR_ABI_NULLABLE data,
+                         usize len) CR_ABI_NOEXCEPT;
+void core_blake2s_final(core_blake2s_ctx_t* CR_ABI_NONNULL ctx,
+                        u8* CR_ABI_NONNULL out_digest32) CR_ABI_NOEXCEPT;
+
 #ifdef __cplusplus
 }
 #endif

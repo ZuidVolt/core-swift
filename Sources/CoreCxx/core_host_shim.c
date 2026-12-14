@@ -78,6 +78,49 @@ core_shim_i32 core_host_preallocate_darwin(core_shim_i32 fd, unsigned long long 
 }
 #endif
 
+// Cryptographically secure OS entropy fill (arc4random_buf on Darwin, getrandom on Linux/Musl).
+// Returns 0 on success, -1 on failure.
+#if defined(__APPLE__)
+extern void arc4random_buf(void *buf, __SIZE_TYPE__ nbytes);
+
+core_shim_i32 core_host_random_bytes(void *buf, __SIZE_TYPE__ len) {
+    if (len == 0) {
+        return 0;
+    }
+    if (buf == (void *)0) {
+        return -1;
+    }
+    arc4random_buf(buf, len);
+    return 0;
+}
+#elif defined(__linux__)
+extern long getrandom(void *buf, __SIZE_TYPE__ buflen, unsigned int flags);
+extern int *__errno_location(void);
+
+core_shim_i32 core_host_random_bytes(void *buf, __SIZE_TYPE__ len) {
+    if (len == 0) {
+        return 0;
+    }
+    if (buf == (void *)0) {
+        return -1;
+    }
+    unsigned char *p = (unsigned char *)buf;
+    __SIZE_TYPE__ rem = len;
+    while (rem > 0) {
+        long n = getrandom(p, rem, 0);
+        if (n > 0) {
+            p += (__SIZE_TYPE__)n;
+            rem -= (__SIZE_TYPE__)n;
+        } else if (n == -1 && *__errno_location() == 4 /* EINTR */) {
+            continue;
+        } else {
+            return -1;
+        }
+    }
+    return 0;
+}
+#endif
+
 #else
 
 // Bare-metal and unknown platforms: no hosted libc to bridge.
