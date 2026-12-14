@@ -1341,6 +1341,9 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 "-sdk", sdk,
             ]
             for define in Target.macosHost.swiftDefines { smokeArgs += ["-D", define] }
+            for trait in ["Parsers", "AsyncIO", "Net", "Process", "Terminal", "VirtualIO"] {
+                smokeArgs += ["-D", trait]
+            }
             smokeArgs += [
                 "-wmo", "-Osize", "-parse-as-library",
                 "-module-name", "Core",
