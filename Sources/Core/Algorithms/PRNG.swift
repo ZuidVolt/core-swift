@@ -156,3 +156,87 @@ public struct Xoshiro256StarStar: RandomNumberGenerator, Sendable, Equatable, Ha
         (x << k) | (x >> (64 - k))
     }
 }
+
+/// Stateless counter-based PRNG (Bernard Widynski, "Squares: A Fast Counter-Based RNG", 2020–2022).
+///
+/// Maps `(counter, key)` directly to a high-quality pseudorandom output in O(1) with zero
+/// shared state—ideal for parallel, async, and distributed deterministic simulation testing (DST)
+/// where execution order may vary across threads or cluster nodes.
+///
+/// Key note: `Squares` works best when `key` has well-distributed non-zero hex digits;
+/// `Squares.deriveKey(from:)` mixes any arbitrary 64-bit seed into a valid odd key via `SplitMix64`.
+public struct Squares: Sendable, BitwiseCopyable, Equatable, Hashable, RandomNumberGenerator {
+    public var key: UInt64
+    public var counter: UInt64
+
+    /// Derives a well-mixed odd key from an arbitrary 64-bit seed.
+    @inlinable
+    public static func deriveKey(from seed: UInt64) -> UInt64 {
+        var sm = SplitMix64(seed: seed)
+        return sm.next() | 1
+    }
+
+    @inlinable
+    public init(seed: UInt64, initialCounter: UInt64 = 0) {
+        self.key = Self.deriveKey(from: seed)
+        self.counter = initialCounter
+    }
+
+    @inlinable
+    public init(rawKey: UInt64, initialCounter: UInt64 = 0) {
+        self.key = rawKey | 1
+        self.counter = initialCounter
+    }
+
+    /// 5-round 64-bit stateless Squares bijection (passes TestU01 BigCrush).
+    @inlinable
+    public static func hash64(counter: UInt64, key: UInt64) -> UInt64 {
+        var x = counter &* key
+        let y = x
+        let z = y &+ key
+        x = x &* x &+ y
+        x = (x >> 32) | (x << 32)  // round 1
+        x = x &* x &+ z
+        x = (x >> 32) | (x << 32)  // round 2
+        x = x &* x &+ y
+        x = (x >> 32) | (x << 32)  // round 3
+        let t = x &* x &+ z
+        x = (t >> 32) | (t << 32)  // round 4
+        return t ^ ((x &* x &+ y) >> 32)  // round 5
+    }
+
+    /// 4-round 32-bit stateless Squares bijection.
+    @inlinable
+    public static func hash32(counter: UInt64, key: UInt64) -> UInt32 {
+        var x = counter &* key
+        let y = x
+        let z = y &+ key
+        x = x &* x &+ y
+        x = (x >> 32) | (x << 32)  // round 1
+        x = x &* x &+ z
+        x = (x >> 32) | (x << 32)  // round 2
+        x = x &* x &+ y
+        x = (x >> 32) | (x << 32)  // round 3
+        return UInt32(truncatingIfNeeded: (x &* x &+ z) >> 32)  // round 4
+    }
+
+    /// Stateless O(1) random access at an explicit `counter` without mutating state.
+    @inlinable
+    public func at(_ index: UInt64) -> UInt64 {
+        Self.hash64(counter: index, key: key)
+    }
+
+    /// Stateless O(1) random access for a 2D coordinate (e.g. `(nodeID, tick)`).
+    @inlinable
+    public func at(stream: UInt64, index: UInt64) -> UInt64 {
+        let subKey = Self.hash64(counter: stream, key: key) | 1
+        return Self.hash64(counter: index, key: subKey)
+    }
+
+    @inlinable
+    public mutating func next() -> UInt64 {
+        let value = Self.hash64(counter: counter, key: key)
+        counter &+= 1
+        return value
+    }
+}
