@@ -59,7 +59,7 @@ release: build-release
 profile: build-profile
     xcrun xctrace record --launch -- {{ BUILD_DIR }}/release/{{ EXE_NAME }}
 
-check-cxx-embedded:
+check-cxx-embedded *args:
     #!/usr/bin/env bash
     set -euo pipefail
     SCRIPT="Scripts/EmbeddedCheck.swift"
@@ -68,7 +68,10 @@ check-cxx-embedded:
         echo "⚙ Compiling EmbeddedCheck..."
         swiftc -Ounchecked "$SCRIPT" -o "$BIN"
     fi
-    "$BIN"
+    "$BIN" {{ args }}
+
+check-embedded-fast *args:
+    just check-cxx-embedded --skip-alpine {{ args }}
 
 # Downstream dependents CI gate: inventory + parallel rebuild of every
 # project that depends on core-swift (see Scripts/Downstream.swift).

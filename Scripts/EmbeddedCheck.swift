@@ -751,6 +751,7 @@ let clangxx = which("clang++")
 let llvmNm = which("llvm-nm")
 let llvmAr = which("llvm-ar")
 let llvmReadelf = which("llvm-readelf")
+let llvmSize = which("llvm-size")
 
 let freestandingTargets = Target.allCases.filter { $0.isFreestanding }
 
@@ -1447,7 +1448,95 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
         touch(path: sealBin)
     }
 
-    let qemuFirmware = "Firmware/qemu/shared/firmware.swift"
+    struct ElfSizeMetrics: Codable {
+        let text: Int
+        let rodata: Int
+        let data: Int
+        let bss: Int
+        let flash: Int
+        let ram: Int
+    }
+
+    struct EmbeddedSizeSnapshot: Codable {
+        let commit: String
+        let timestamp: String
+        let entries: [String: ElfSizeMetrics]
+    }
+
+    func measureElfSize(elfPath: String) -> ElfSizeMetrics? {
+        let res = runCommand(llvmSize, ["-A", elfPath])
+        guard res.exitCode == 0 else { return nil }
+        var text = 0
+        var rodata = 0
+        var data = 0
+        var bss = 0
+        for line in res.output.components(separatedBy: .newlines) {
+            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard parts.count >= 2, let size = Int(parts[1]) else { continue }
+            switch parts[0] {
+            case ".text": text += size
+            case ".rodata": rodata += size
+            case ".data": data += size
+            case ".bss": bss += size
+            default: break
+            }
+        }
+        return ElfSizeMetrics(
+            text: text, rodata: rodata, data: data, bss: bss,
+            flash: text + rodata + data, ram: data + bss
+        )
+    }
+
+    func formatBytes(_ bytes: Int) -> String {
+        if bytes >= 1024 {
+            let kb = Double(bytes) / 1024.0
+            let tenths = Int((kb * 10.0).rounded())
+            return "\(tenths / 10).\(tenths % 10) KB"
+        }
+        return "\(bytes) B"
+    }
+
+    func formatDelta(_ delta: Int) -> String {
+        if delta == 0 { return "0 B" }
+        let sign = delta > 0 ? "+" : "-"
+        return "\(sign)\(formatBytes(abs(delta)))"
+    }
+
+    struct FirmwareExample {
+        let name: String
+        let source: String
+        let boards: [String]  // empty = all boards
+    }
+
+    let firmwareExamples: [FirmwareExample] = [
+        FirmwareExample(name: "smoke", source: "Firmware/qemu/shared/firmware.swift", boards: []),
+        FirmwareExample(name: "blinky", source: "Firmware/qemu/shared/blinky.swift", boards: ["esp32c6", "pico2"]),
+        FirmwareExample(name: "crypto_arena", source: "Firmware/qemu/shared/crypto_arena.swift", boards: ["esp32c6", "pico2"]),
+    ]
+
+    let skipAlpine = CommandLine.arguments.contains("--skip-alpine")
+    let showSymbols = CommandLine.arguments.contains("--show-symbols")
+
+    func printTopSymbols(elfPath: String, limit: Int = 5) {
+        let res = runCommand(llvmNm, ["--size-sort", "--reverse-sort", "--radix=d", "--print-size", elfPath])
+        guard res.exitCode == 0 else { return }
+        var shown = 0
+        for line in res.output.components(separatedBy: .newlines) {
+            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard parts.count >= 4, let size = Int(parts[1]), size > 0 else { continue }
+            let kind = parts[2]
+            guard kind == "T" || kind == "t" || kind == "R" || kind == "r" || kind == "D" || kind == "d" else {
+                continue
+            }
+            let name = parts[3...].joined(separator: " ")
+            print("      \(formatBytes(size))  [\(kind)]  \(name)")
+            shown += 1
+            if shown >= limit { break }
+        }
+    }
+
+    var measuredSizes: [String: ElfSizeMetrics] = [:]
+    var measuredElfPaths: [String: String] = [:]
     let qemuSupport = "Firmware/qemu/shared/support.c"
     for board in qemuBoards {
         let boardDir = "Firmware/qemu/\(board.name)"
@@ -1457,8 +1546,6 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
         try? fileManager.createDirectory(atPath: buildDir, withIntermediateDirectories: true)
         let bootObj = "\(buildDir)/boot.o"
         let supportObj = "\(buildDir)/support.o"
-        let fwObj = "\(buildDir)/firmware.o"
-        let fwElf = "\(buildDir)/fw.elf"
         let coreObj = "\(swiftCacheDir)/\(board.matrixTarget.rawValue)/Core.o"
         let coreArchive = "\(cxxCacheDir)/\(board.matrixTarget.rawValue)/libCoreCxx.a"
         let triple = board.matrixTarget.swiftTriple(hostArch: hostArch)
@@ -1504,79 +1591,163 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
             ["cc"] + sealArgs() + ["-D", board.uartDefines, "-o", supportObj, qemuSupport],
             unit: qemuSupport, what: "support compile")
 
-        // 3. Board firmware (Embedded + Extern for @_extern/@_cdecl).
-        var fwArgs = [
-            "-enable-experimental-feature", "Embedded",
-            "-enable-experimental-feature", "Lifetimes",
-            "-enable-experimental-feature", "NonescapableTypes",
-            "-enable-experimental-feature", "Extern",
-            "-target", triple,
-        ]
-        for f in board.swiftXccFlags { fwArgs += ["-Xcc", f] }
-        fwArgs += ["-wmo", "-Osize", "-D", "Embedded", "-D", "CORE_FREESTANDING"]
-        if board.matrixTarget.needsSDK, let sdk = macSDK { fwArgs += ["-sdk", sdk] }
-        fwArgs += [
-            "-parse-as-library", "-module-name", "Firmware", "-package-name", "Firmware",
-            "-cxx-interoperability-mode=default",
-            "-Xcc", "-fmodule-map-file=\(modulemap)",
-            "-I\(cxxIncludeDir)",
-            "-I\(swiftCacheDir)/\(board.matrixTarget.rawValue)",
-            "-o", fwObj, "-c", qemuFirmware,
-            "-Xcc", "-std=c++20", "-Xcc", "-ffreestanding", "-Xcc", "-DCORE_FREESTANDING=1",
-            "-Xcc", "-fno-exceptions", "-Xcc", "-fno-rtti", "-Xcc", "-nostdinc++",
-        ]
-        let fwInputs = [qemuFirmware, coreObj, coreArchive]
-        if needsRebuild(output: fwObj, inputs: fwInputs, dependencyMTime: newestHeaderMTime) {
-            let fwRes = runCommand(tool.swiftc, fwArgs)
-            guard fwRes.exitCode == 0 else {
+        for example in firmwareExamples {
+            if !example.boards.isEmpty && !example.boards.contains(board.name) {
+                continue
+            }
+            let fwObj = "\(buildDir)/\(example.name).o"
+            let fwElf = "\(buildDir)/\(example.name).elf"
+
+            // 3. Board firmware (Embedded + Extern for @_extern/@_cdecl).
+            var fwArgs = [
+                "-enable-experimental-feature", "Embedded",
+                "-enable-experimental-feature", "Lifetimes",
+                "-enable-experimental-feature", "NonescapableTypes",
+                "-enable-experimental-feature", "Extern",
+                "-target", triple,
+            ]
+            for f in board.swiftXccFlags { fwArgs += ["-Xcc", f] }
+            fwArgs += ["-wmo", "-Osize", "-D", "Embedded", "-D", "CORE_FREESTANDING"]
+            if board.matrixTarget.needsSDK, let sdk = macSDK { fwArgs += ["-sdk", sdk] }
+            fwArgs += [
+                "-parse-as-library", "-module-name", "Firmware", "-package-name", "Firmware",
+                "-cxx-interoperability-mode=default",
+                "-Xcc", "-fmodule-map-file=\(modulemap)",
+                "-I\(cxxIncludeDir)",
+                "-I\(swiftCacheDir)/\(board.matrixTarget.rawValue)",
+                "-o", fwObj, "-c", example.source,
+                "-Xcc", "-std=c++20", "-Xcc", "-ffreestanding", "-Xcc", "-DCORE_FREESTANDING=1",
+                "-Xcc", "-fno-exceptions", "-Xcc", "-fno-rtti", "-Xcc", "-nostdinc++",
+            ]
+            let fwInputs = [example.source, coreObj, coreArchive]
+            if needsRebuild(output: fwObj, inputs: fwInputs, dependencyMTime: newestHeaderMTime) {
+                let fwRes = runCommand(tool.swiftc, fwArgs)
+                guard fwRes.exitCode == 0 else {
+                    reportFailure(
+                        title: "QEMU Firmware Compile Failed [\(board.name)/\(example.name)]",
+                        target: board.matrixTarget,
+                        targetDetail: "-target \(triple)",
+                        unit: example.source,
+                        category: "Embedded Swift Compilation Failure",
+                        details: ["Compiler exited with code \(fwRes.exitCode)"],
+                        suggestions: ["Firmware must stay closure-free (no heap boxes) and IO-free."],
+                        rawOutput: fwRes.output
+                    )
+                }
+                touch(path: fwObj)
+            }
+
+            // 4. Link (Seal compacts lld's undefined-symbol diagnostics).
+            sealRun(
+                ["link"] + sealArgs() + ["-T", scriptSrc, "--gc-sections", "-o", fwElf,
+                                      bootObj, fwObj, supportObj, coreObj, coreArchive],
+                unit: fwElf, what: "link (\(example.name))")
+
+            // 5. Boot and require the verdict (always runs: this is the gate).
+            var qemuArgs = [
+                "qemu", "--kernel=\(fwElf)", "--machine=\(board.machine)",
+                "--expect=FIRMWARE RESULT: PASS", "--timeout=20",
+            ]
+            if !board.qemuExtra.isEmpty { qemuArgs += ["--extra", board.qemuExtra.joined(separator: " ")] }
+            let qemuRes = runCommand(sealBin, qemuArgs)
+            guard qemuRes.exitCode == 0 else {
                 reportFailure(
-                    title: "QEMU Firmware Compile Failed [\(board.name)]",
+                    title: "QEMU Board Boot Failed [\(board.name)/\(example.name)]",
                     target: board.matrixTarget,
-                    targetDetail: "-target \(triple)",
-                    unit: qemuFirmware,
-                    category: "Embedded Swift Compilation Failure",
-                    details: ["Compiler exited with code \(fwRes.exitCode)"],
-                    suggestions: ["Firmware must stay closure-free (no heap boxes) and IO-free."],
-                    rawOutput: fwRes.output
+                    unit: fwElf,
+                    category: "QEMU Runtime Failure",
+                    details: ["No FIRMWARE RESULT: PASS on the serial console."],
+                    suggestions: [
+                        "Inspect the UART lines above for T1/T2/T3 FAIL markers.",
+                        "A hang before any output implicates startup (stack/init_array/UART base).",
+                    ],
+                    rawOutput: qemuRes.output
                 )
             }
-            touch(path: fwObj)
-        }
 
-        // 4. Link (Seal compacts lld's undefined-symbol diagnostics).
-        sealRun(
-            ["link"] + sealArgs() + ["-T", scriptSrc, "--gc-sections", "-o", fwElf,
-                                  bootObj, fwObj, supportObj, coreObj, coreArchive],
-            unit: fwElf, what: "link")
-
-        // 5. Boot and require the verdict (always runs: this is the gate).
-        var qemuArgs = [
-            "qemu", "--kernel=\(fwElf)", "--machine=\(board.machine)",
-            "--expect=FIRMWARE RESULT: PASS", "--timeout=20",
-        ]
-        if !board.qemuExtra.isEmpty { qemuArgs += ["--extra", board.qemuExtra.joined(separator: " ")] }
-        let qemuRes = runCommand(sealBin, qemuArgs)
-        guard qemuRes.exitCode == 0 else {
-            reportFailure(
-                title: "QEMU Board Boot Failed [\(board.name)]",
-                target: board.matrixTarget,
-                unit: fwElf,
-                category: "QEMU Runtime Failure",
-                details: ["No FIRMWARE RESULT: PASS on the serial console."],
-                suggestions: [
-                    "Inspect the UART lines above for T1/T2/T3 FAIL markers.",
-                    "A hang before any output implicates startup (stack/init_array/UART base).",
-                ],
-                rawOutput: qemuRes.output
-            )
-        }
-        print("  ✓ QEMU [\(board.name)/\(board.machine)] link+boot+run passed")
-        for line in qemuRes.output.components(separatedBy: .newlines) where line.hasPrefix("UART  T") {
-            print("    \(line)")
+            let key = "\(board.name)/\(example.name)"
+            measuredElfPaths[key] = fwElf
+            if let metrics = measureElfSize(elfPath: fwElf) {
+                measuredSizes[key] = metrics
+                print(
+                    "  ✓ QEMU [\(key)] link+boot+run passed "
+                        + "(flash: \(formatBytes(metrics.flash)), .text: \(metrics.text) B, "
+                        + ".rodata: \(metrics.rodata) B, .data: \(metrics.data) B, .bss: \(metrics.bss) B)"
+                )
+            } else {
+                print("  ✓ QEMU [\(key)] link+boot+run passed")
+            }
+            for line in qemuRes.output.components(separatedBy: .newlines) where line.hasPrefix("UART  T") {
+                print("    \(line)")
+            }
         }
     }
 
-    runAlpineMuslGuest()
+    // 6. Embedded ELF size telemetry & clean-main JSON history tracker.
+    let sizeHistoryPath = "Benchmarks/embedded-sizes.json"
+    var history: [EmbeddedSizeSnapshot] = []
+    if let raw = fileManager.contents(atPath: sizeHistoryPath),
+       let decoded = try? JSONDecoder().decode([EmbeddedSizeSnapshot].self, from: raw)
+    {
+        history = decoded
+    }
+
+    if let baseline = history.last {
+        print("  ⚙ ELF flash delta vs main (\(baseline.commit)):")
+        for key in measuredSizes.keys.sorted() {
+            guard let cur = measuredSizes[key] else { continue }
+            if let prev = baseline.entries[key] {
+                let dFlash = cur.flash - prev.flash
+                let dRam = cur.ram - prev.ram
+                print("    \(key): flash \(formatBytes(cur.flash)) (\(formatDelta(dFlash))), ram \(formatBytes(cur.ram)) (\(formatDelta(dRam)))")
+                if (dFlash > 0 || showSymbols), let elfPath = measuredElfPaths[key] {
+                    printTopSymbols(elfPath: elfPath)
+                }
+            } else {
+                print("    \(key): flash \(formatBytes(cur.flash)) (new), ram \(formatBytes(cur.ram))")
+                if showSymbols, let elfPath = measuredElfPaths[key] {
+                    printTopSymbols(elfPath: elfPath)
+                }
+            }
+        }
+    } else if showSymbols {
+        print("  ⚙ Top ELF symbols (no main baseline yet):")
+        for key in measuredSizes.keys.sorted() {
+            if let elfPath = measuredElfPaths[key] {
+                print("    \(key):")
+                printTopSymbols(elfPath: elfPath)
+            }
+        }
+    }
+
+    let gitBin = which("git")
+    let branchRes = runCommand(gitBin, ["rev-parse", "--abbrev-ref", "HEAD"])
+    let statusRes = runCommand(gitBin, ["status", "--porcelain"])
+    let shaRes = runCommand(gitBin, ["rev-parse", "--short=7", "HEAD"])
+    let branch = branchRes.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    let isDirty = !statusRes.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let commit = shaRes.output.trimmingCharacters(in: .whitespacesAndNewlines)
+
+    if branch == "main" && !isDirty && !commit.isEmpty {
+        if !history.contains(where: { $0.commit == commit }) {
+            let iso = ISO8601DateFormatter().string(from: Date())
+            history.append(EmbeddedSizeSnapshot(commit: commit, timestamp: iso, entries: measuredSizes))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let encoded = try? encoder.encode(history) {
+                try? encoded.write(to: URL(fileURLWithPath: sizeHistoryPath))
+                print("  ✓ Recorded ELF size snapshot for clean main (\(commit)) -> \(sizeHistoryPath)")
+            }
+        }
+    } else {
+        print("  ℹ ELF size snapshot not recorded (branch=\(branch), dirty=\(isDirty ? "yes" : "no"))")
+    }
+
+    if skipAlpine {
+        print("  ℹ Skipping Alpine Linux musl guest (--skip-alpine)")
+    } else {
+        runAlpineMuslGuest()
+    }
 }
 
 if swiftEmbeddedChecksEnabled {

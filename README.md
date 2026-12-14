@@ -25,9 +25,9 @@ The point is one vocabulary across the whole stack. A parser written over `ByteS
 
 **Data structures.** `ByteSpan`, `MutableByteSpan`, `StringSpan`, `ByteBuffer`, `InlineByteBuffer`, `ByteReader`, `ByteWriter`, `List`, `FixedList`, `InlineList`, `InlineString`, `StringBuilder`, SIMD SwissTable `HashMap`, `HashSet`, `InlineHashMap`, `InlineHashSet`, and lock-free `SPSCRingBuffer`.
 
-**Parsers and algorithms.** Zero-allocation SIMD `MicroJSONReader`, `PureJson` value/reader/writer, edit distance, and streaming statistics.
+**Parsers, codecs, and algorithms.** Zero-allocation SIMD `MicroJSONReader`, `PureJson` value/reader/writer, `Arena`-backed `Base64` and `Hex`, freestanding cryptographic & non-cryptographic hashing (`SHA256` with ARMv8 SHA2 hardware acceleration, `BLAKE2s`, `AsconHash256`, `RapidHash`, `HMAC.sha256`, `Digest256`), `Squares` counter-based PRNG, `UUID` (v4/v7), edit distance, and streaming statistics.
 
-**OS, I/O, and testing doubles.** `FS` (`File`, `BorrowedFile`, `Dir`, `Metadata`, `Flags`), `IO` (`Backend`, `Pipe`, `BufferedReader`, `AsyncLineSequence`, kqueue/epoll `Reactor.Driver`), `Net` (`Socket`, `Tcp`, `Unix`, `URL`, `URLComponents`), `Process` (`Subprocess` sync, async, and streaming execution), `Paths` (`PathSpan`, `PathBuffer`, `PathComponent`), `Time` (`Duration`, `Instant`, `Stopwatch`, `WallClock`, `ClockBackend`), and `Terminal` (`ANSI`, `Width`, `Progress`, `Query`). Host I/O routes through `IO.Backend`, so `VirtualIO` lets you test filesystem, socket, and subprocess edge cases deterministically without touching the real OS.
+**OS, I/O, entropy, and testing doubles.** `FS` (`File`, `BorrowedFile`, `Dir`, `Metadata`, `Flags`), `IO` (`Backend` with `with { ... }` builder, `Pipe`, `BufferedReader`, `AsyncLineSequence`, kqueue/epoll `Reactor.Driver`), `Entropy` (`Backend`, `DeterministicSource`, `Generator`), `Net` (`Socket`, `Tcp`, `Unix`, `URL`, `URLComponents`), `Process` (`Subprocess` sync, async, and streaming execution), `Paths` (`PathSpan`, `PathBuffer`, `PathComponent`), `Time` (`Duration`, `Instant`, `Stopwatch`, `WallClock`, `ClockBackend`), and `Terminal` (`ANSI`, `Width`, `Progress`, `Query`). Host I/O and entropy route through `IO.Backend` and `Entropy.Backend`, so `VirtualIO` and `Entropy.withSeed` let you test filesystem, socket, subprocess, and randomness edge cases deterministically without touching the real OS.
 
 **Verification.** `Tests/Core` and `Tests/CorePico` include property-based tests, MC/DC coverage gates, and `VirtualIO` fault injection. `Proofs/` holds Z3 SMT proofs for core invariants, and `Benchmarks/` tracks release numbers for allocators, JSON parsing, hash tables, file I/O, and string operations.
 
@@ -54,14 +54,20 @@ dependencies: [
 ]
 ```
 
-If you want `Foundation.Data`, `Date`, and `TimeInterval` convenience bridges on `ByteBuffer`, `ByteSpan`, `UnixMoment`, and `Duration`, opt in via the `FoundationInterop` package trait (off by default so `Core` does not pull in `Foundation`):
+### Package Traits
+
+`Core` uses Swift 6.4 Package Traits so embedded and minimal targets can compile out unused subsystems:
+
+- **Enabled by default:** `FS`, `Parsers`, `AsyncIO`, `Net` (implies `AsyncIO`), `Process` (implies `FS`, `AsyncIO`), `Terminal`, `VirtualIO` (implies `FS`, `AsyncIO`, `Net`, `Process`).
+- **Opt-in:** `FoundationInterop` (adds `Foundation.Data`, `Date`, and `TimeInterval` bridges on `ByteBuffer`, `ByteSpan`, `UnixMoment`, and `Duration`).
+- **Bare-metal / Essential OS:** Disable default traits (`--disable-default-traits` or `traits: []`) to compile only core data structures, allocators, codecs, hashing, `Entropy.Backend`, `UUID`, `Time`, and the 9-hook Essential OS `IO.Backend`.
 
 ```swift
 dependencies: [
     .package(
         url: "https://github.com/ZuidVolt/core-swift.git",
         branch: "main",
-        traits: ["FoundationInterop"]
+        traits: ["FoundationInterop"] // or traits: [] for bare-metal Essential OS
     ),
 ]
 ```
