@@ -103,7 +103,7 @@ public enum CorePico {
             // Configure GPIO 0 (TX) and GPIO 1 (RX) to UART function (2)
             PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: 0), PicoIO.gpioFuncUart)
             PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: 1), PicoIO.gpioFuncUart)
-            FS.File.defaultBackend = FS.File.defaultBackend.overriding(
+            IO.Backend.defaultBackend = IO.Backend.defaultBackend.overriding(
                 read: picoReadHook,
                 write: picoWriteHook
             )

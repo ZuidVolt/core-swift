@@ -426,7 +426,7 @@
 
             // MARK: - Lifecycle
 
-            public init(backend: IO.Backend = FS.File.defaultBackend) throws(IO.Error) {
+            public init(backend: IO.Backend = IO.Backend.defaultBackend) throws(IO.Error) {
                 let ctx = try WorkerContext(backend: backend)
                 self.context = ctx
                 let error = Self.spawnReactorThread(context: ctx)

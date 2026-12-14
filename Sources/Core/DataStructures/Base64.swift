@@ -203,6 +203,56 @@ public enum Base64 {
             }
         }
     }
+
+    // MARK: - Arena-Backed Variants (Zero Global Heap, Embedded-Safe)
+
+    /// Encodes `source` into bump-allocated storage from `arena`.
+    /// Returns `nil` if the encoded length overflows `Int` or `arena` has insufficient capacity.
+    public static func encode(
+        _ source: ByteSpan,
+        into arena: inout Arena,
+        alphabet: Alphabet = .standard,
+        padding: Padding = .required
+    ) -> UnsafeBufferPointer<UInt8>? {
+        guard let n = encodedCount(forByteCount: source.count, padding: padding) else {
+            return nil
+        }
+        guard n > 0 else { return UnsafeBufferPointer(start: nil, count: 0) }
+        guard let raw = arena.allocateRaw(bytes: n, alignment: 1) else {
+            return nil
+        }
+        let ptr = raw.assumingMemoryBound(to: UInt8.self)
+        let buf = UnsafeMutableBufferPointer(start: ptr, count: n)
+        var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
+        let written = encode(source, into: &span, alphabet: alphabet, padding: padding)
+        return UnsafeBufferPointer(start: ptr, count: written)
+    }
+
+    /// Decodes `source` into bump-allocated storage from `arena`.
+    /// Throws `.outputTooSmall` if `arena` has insufficient capacity.
+    public static func decode(
+        _ source: ByteSpan,
+        into arena: inout Arena,
+        alphabet: Alphabet = .standard,
+        padding: Padding = .required
+    ) throws(DecodeError) -> UnsafeBufferPointer<UInt8> {
+        let maxOut = maxDecodedCount(forCharCount: source.count)
+        guard maxOut > 0 else {
+            var empty = MutableByteSpan(
+                MutableSpan(_unsafeElements: UnsafeMutableBufferPointer<UInt8>(start: nil, count: 0))
+            )
+            _ = try decode(source, into: &empty, alphabet: alphabet, padding: padding)
+            return UnsafeBufferPointer(start: nil, count: 0)
+        }
+        guard let raw = arena.allocateRaw(bytes: maxOut, alignment: 1) else {
+            throw .outputTooSmall
+        }
+        let ptr = raw.assumingMemoryBound(to: UInt8.self)
+        let buf = UnsafeMutableBufferPointer(start: ptr, count: maxOut)
+        var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
+        let written = try decode(source, into: &span, alphabet: alphabet, padding: padding)
+        return UnsafeBufferPointer(start: ptr, count: written)
+    }
 }
 
 #if !Embedded

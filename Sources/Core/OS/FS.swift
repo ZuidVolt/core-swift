@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/OS/FS.swift
 
 /// The `FS` namespace encapsulates filesystem entities, paths, directory handles,
@@ -488,3 +489,4 @@ private func _collectListDirEntry(_ ctx: UnsafeMutableRawPointer?, _ name: Unsaf
     guard let ctx, let name else { return }
     Unmanaged<_ListDirBox>.fromOpaque(ctx).takeUnretainedValue().names.append(String(cString: name))
 }
+#endif

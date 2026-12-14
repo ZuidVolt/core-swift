@@ -1,3 +1,4 @@
+#if FS
 #if AsyncIO
 // Sources/Core/OS/FS/File+Async.swift
 
@@ -182,4 +183,5 @@
 
 #endif
 
+#endif
 #endif

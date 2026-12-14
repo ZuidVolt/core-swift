@@ -46,7 +46,7 @@ private var probeInit: Int32 = fortyTwo()
 
     // T3: Core's own defaultBackend global initialized (platform must read
     // .freestanding; zeroed memory would read .darwin, the first case).
-    if FS.File.backend.platform == .freestanding {
+    if IO.Backend.current.platform == .freestanding {
         uartPuts("T3 PASS core-global\n")
     } else {
         uartPuts("T3 FAIL core-global\n")

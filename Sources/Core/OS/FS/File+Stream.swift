@@ -1,3 +1,4 @@
+#if FS
 #if AsyncIO
 // Sources/Core/OS/FS/File+Stream.swift
 
@@ -105,4 +106,5 @@ extension FS.BorrowedFile {
     }
 }
 
+#endif
 #endif

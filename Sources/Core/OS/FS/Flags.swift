@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/OS/FileFlags.swift
 
 #if canImport(Darwin)
@@ -354,3 +355,4 @@ extension FS {
         public static let unlock = Self(rawValue: LOCK_UN)
     }
 }
+#endif

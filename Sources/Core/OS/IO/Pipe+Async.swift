@@ -1,3 +1,4 @@
+#if FS
 #if AsyncIO
 // Sources/Core/OS/IO/Pipe+Async.swift
 
@@ -37,4 +38,5 @@
 
 #endif
 
+#endif
 #endif

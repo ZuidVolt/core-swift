@@ -1,3 +1,4 @@
+#if FS
 #if AsyncIO
 // Sources/Core/OS/FS/BlockingExecutor.swift
 
@@ -140,4 +141,5 @@
 
 #endif
 
+#endif
 #endif

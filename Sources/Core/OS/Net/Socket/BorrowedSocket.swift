@@ -25,7 +25,7 @@ extension Net {
         /// a signal delivered mid-syscall is not a read failure.
         public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             while true {
                 var out: IO.AsyncResult<Int>?
                 var readErr: IO.Error?
@@ -51,7 +51,7 @@ extension Net {
         /// Non-blocking write from a `ByteSpan`. Retries `EINTR`.
         public func tryWrite(from buffer: ByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             while true {
                 var out: IO.AsyncResult<Int>?
                 var writeErr: IO.Error?
@@ -100,7 +100,7 @@ extension Net {
         /// `EINTR` like `tryWrite`.
         public func send(from buffer: ByteSpan, nosignal: Bool) throws(IO.Error) -> IO.AsyncResult<Int> {
             guard !buffer.isEmpty else { return .ready(0) }
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let useSendMsg = nosignal && backend.platform == .linux
             while true {
                 var out: IO.AsyncResult<Int>?
@@ -146,7 +146,7 @@ extension Net {
                 timeoutMs = -1
             }
             var flagsRaw: UInt32 = 0
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let rc = backend.poll(rawFd, interest.rawValue, timeoutMs, &flagsRaw)
             if rc < 0 {
                 throw backend.lastError()
@@ -168,7 +168,7 @@ extension Net {
 
         /// Shuts down all or part of a full-duplex socket connection.
         public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             if backend.shutdown(rawFd, mode.rawValue) != 0 {
                 let err = backend.lastError()
                 if err != .notConnected {

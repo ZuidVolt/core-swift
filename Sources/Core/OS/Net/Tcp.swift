@@ -243,9 +243,9 @@ extension Net {
 
         /// Splits the stream into independent, move-only read and write halves via descriptor duplication.
         public consuming func split() throws(IO.Error) -> Split {
-            let dupFd = FS.File.backend.duplicate(socket.rawFd)
+            let dupFd = IO.Backend.current.duplicate(socket.rawFd)
             if dupFd < 0 {
-                throw FS.File.backend.lastError()
+                throw IO.Backend.current.lastError()
             }
             return Split(read: ReadHalf(socket: socket), write: WriteHalf(socket: Net.Socket(raw: dupFd)))
         }
