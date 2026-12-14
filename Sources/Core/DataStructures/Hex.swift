@@ -91,6 +91,47 @@ public enum Hex {
         return out
     }
 
+    // MARK: - Arena-Backed Variants (Zero Global Heap, Embedded-Safe)
+
+    /// Encodes `source` as hex ASCII bytes into bump-allocated storage from `arena`.
+    /// Returns `nil` if `2 * source.count` overflows `Int` or `arena` has insufficient capacity.
+    public static func encode(
+        _ source: ByteSpan,
+        into arena: inout Arena,
+        uppercase: Bool = false
+    ) -> UnsafeBufferPointer<UInt8>? {
+        let (need, overflow) = source.count.multipliedReportingOverflow(by: 2)
+        guard !overflow else { return nil }
+        guard need > 0 else { return UnsafeBufferPointer(start: nil, count: 0) }
+        guard let raw = arena.allocateRaw(bytes: need, alignment: 1) else {
+            return nil
+        }
+        let ptr = raw.assumingMemoryBound(to: UInt8.self)
+        let buf = UnsafeMutableBufferPointer(start: ptr, count: need)
+        var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
+        let written = encode(source, into: &span, uppercase: uppercase)
+        return UnsafeBufferPointer(start: ptr, count: written)
+    }
+
+    /// Decodes `source` hex ASCII bytes into bump-allocated storage from `arena`.
+    /// Throws `.outputTooSmall` if `arena` has insufficient capacity.
+    public static func decode(
+        _ source: ByteSpan,
+        into arena: inout Arena
+    ) throws(DecodeError) -> UnsafeBufferPointer<UInt8> {
+        guard source.count % 2 == 0 else { throw .oddLength }
+        let out = source.count / 2
+        guard out > 0 else { return UnsafeBufferPointer(start: nil, count: 0) }
+        guard let raw = arena.allocateRaw(bytes: out, alignment: 1) else {
+            throw .outputTooSmall
+        }
+        let ptr = raw.assumingMemoryBound(to: UInt8.self)
+        let buf = UnsafeMutableBufferPointer(start: ptr, count: out)
+        var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
+        let written = try decode(source, into: &span)
+        return UnsafeBufferPointer(start: ptr, count: written)
+    }
+
     /// Parses all hex digits in `source` as `T`. Returns `nil` on empty input,
     /// non-hex bytes, or overflow. No sign, no `0x` prefix.
     @inlinable
@@ -140,6 +181,22 @@ public enum Hex {
 #if !Embedded
     extension Hex {
         /// Decodes a hex `String` into an owned byte array.
+        /// Encodes `source` into an owned hex `String` (single exact-size allocation).
+        public static func encode(_ source: ByteSpan, uppercase: Bool = false) -> String {
+            let (need, overflow) = source.count.multipliedReportingOverflow(by: 2)
+            precondition(!overflow, "Hex encoded length overflows Int")
+            guard need > 0 else { return "" }
+            return String(unsafeUninitializedCapacity: need) { buf in
+                var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
+                return encode(source, into: &span, uppercase: uppercase)
+            }
+        }
+
+        /// Encodes `bytes` into an owned hex `String`.
+        public static func encode(_ bytes: [UInt8], uppercase: Bool = false) -> String {
+            bytes.withByteSpan { encode($0, uppercase: uppercase) }
+        }
+
         @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Hosted convenience; owned decoded bytes are the point")
         public static func decode(_ text: String) throws(DecodeError) -> [UInt8] {
             var copy = text

@@ -109,4 +109,37 @@ struct CodecTests {
         #expect(err.description == "Cross-device link")
         #expect(IO.Error.other(999).description == "I/O error (999)")
     }
+
+    // MARK: - Arena-Backed Codecs & Hex String Parity
+
+    @Test("Base64 and Hex Arena-backed round-trips and Hex.encode String parity")
+    func arenaCodecsAndHexParity() throws {
+        var arena = Arena(capacity: 4096)
+        let input: [UInt8] = Array("core-swift arena codec test 0123456789".utf8)
+
+        // Base64 Arena round-trip
+        let b64Buf = input.withByteSpan { Base64.encode($0, into: &arena) }
+        #expect(b64Buf != nil)
+        if let b64Buf {
+            let decoded = try Base64.decode(ByteSpan(Span(_unsafeElements: b64Buf)), into: &arena)
+            #expect(Array(decoded) == input)
+        }
+
+        // Hex Arena round-trip (lower + upper)
+        let hexLower = input.withByteSpan { Hex.encode($0, into: &arena, uppercase: false) }
+        let hexUpper = input.withByteSpan { Hex.encode($0, into: &arena, uppercase: true) }
+        #expect(hexLower != nil)
+        #expect(hexUpper != nil)
+        if let hexLower, let hexUpper {
+            let dec1 = try Hex.decode(ByteSpan(Span(_unsafeElements: hexLower)), into: &arena)
+            let dec2 = try Hex.decode(ByteSpan(Span(_unsafeElements: hexUpper)), into: &arena)
+            #expect(Array(dec1) == input)
+            #expect(Array(dec2) == input)
+        }
+
+        // Hex.encode String parity
+        #expect(Hex.encode([0xDE, 0xAD, 0xBE, 0xEF]) == "deadbeef")
+        #expect(Hex.encode([0xDE, 0xAD, 0xBE, 0xEF], uppercase: true) == "DEADBEEF")
+        #expect(Hex.encode([UInt8]()) == "")
+    }
 }
