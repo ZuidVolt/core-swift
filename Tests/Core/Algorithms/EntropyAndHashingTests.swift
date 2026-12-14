@@ -184,4 +184,37 @@ struct EntropyAndHashingTests {
             seen.append(h0)
         }
     }
+
+    // MARK: - HMAC-SHA256 (RFC 4231) & Constant-Time Equality
+
+    @Test("HMAC-SHA256 RFC 4231 test vectors and Digest256.constantTimeEquals")
+    func hmacSha256AndConstantTimeEquals() {
+        // RFC 4231 Test Case 1: key = 20 x 0x0b, data = "Hi There"
+        let key1 = Array(repeating: UInt8(0x0b), count: 20)
+        let msg1 = Array("Hi There".utf8)
+        let mac1 = HMAC.sha256(key: key1, message: msg1)
+        #expect(
+            mac1.toHex()
+                == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+        )
+
+        // RFC 4231 Test Case 2: key = "Jefe", data = "what do ya want for nothing?"
+        let mac2 = HMAC.sha256(key: "Jefe", message: "what do ya want for nothing?")
+        #expect(
+            mac2.toHex()
+                == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        )
+
+        // RFC 4231 Test Case 6 (long key > 64 bytes): key = 131 x 0xaa
+        let key6 = Array(repeating: UInt8(0xaa), count: 131)
+        let msg6 = Array("Test Using Larger Than Block-Size Key - Hash Key First".utf8)
+        let mac6 = HMAC.sha256(key: key6, message: msg6)
+        #expect(
+            mac6.toHex()
+                == "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+        )
+
+        #expect(mac1.constantTimeEquals(mac1))
+        #expect(!mac1.constantTimeEquals(mac2))
+    }
 }

@@ -41,6 +41,12 @@ public struct Digest256: Sendable, BitwiseCopyable, Equatable, Hashable {
         self = d
     }
 
+    /// Constant-time equality comparison (immune to timing side-channels on MAC/digest checks).
+    @inline(__always)
+    public func constantTimeEquals(_ other: Digest256) -> Bool {
+        ((w0 ^ other.w0) | (w1 ^ other.w1) | (w2 ^ other.w2) | (w3 ^ other.w3)) == 0
+    }
+
     /// Borrows the 32 raw digest bytes as a `ByteSpan`.
     @inline(__always)
     public func withByteSpan<R, E: Swift.Error>(_ body: (ByteSpan) throws(E) -> R) throws(E) -> R {
@@ -257,6 +263,63 @@ public enum RapidHash {
             var copy = string
             return copy.withUTF8 { utf8 in
                 hash(ByteSpan(Span(_unsafeElements: utf8)), seed: seed)
+            }
+        }
+    #endif
+}
+
+// MARK: - HMAC-SHA256 (RFC 2104 / RFC 4231)
+
+public enum HMAC {
+    /// Computes HMAC-SHA256 over `key` and `message` (zero heap allocation, Embedded-safe).
+    public static func sha256(key: ByteSpan, message: ByteSpan) -> Digest256 {
+        var keyBlock = InlineArray<64, UInt8>(repeating: 0)
+        if key.count > 64 {
+            let hashed = SHA256.hash(key)
+            hashed.withByteSpan { span in
+                for i in 0..<32 { keyBlock[i] = span[i] }
+            }
+        } else {
+            for i in 0..<key.count { keyBlock[i] = key[i] }
+        }
+
+        var ipad = InlineArray<64, UInt8>(repeating: 0)
+        var opad = InlineArray<64, UInt8>(repeating: 0)
+        for i in 0..<64 {
+            ipad[i] = keyBlock[i] ^ 0x36
+            opad[i] = keyBlock[i] ^ 0x5C
+        }
+
+        var inner = SHA256.Hasher()
+        withUnsafeBytes(of: ipad) { inner.update($0) }
+        inner.update(message)
+        let innerDigest = inner.finalize()
+
+        var outer = SHA256.Hasher()
+        withUnsafeBytes(of: opad) { outer.update($0) }
+        innerDigest.withByteSpan { outer.update($0) }
+        return outer.finalize()
+    }
+
+    #if !Embedded
+        public static func sha256(key: [UInt8], message: [UInt8]) -> Digest256 {
+            key.withByteSpan { k in
+                message.withByteSpan { m in
+                    sha256(key: k, message: m)
+                }
+            }
+        }
+
+        public static func sha256(key: String, message: String) -> Digest256 {
+            var kCopy = key
+            var mCopy = message
+            return kCopy.withUTF8 { k in
+                mCopy.withUTF8 { m in
+                    sha256(
+                        key: ByteSpan(Span(_unsafeElements: k)),
+                        message: ByteSpan(Span(_unsafeElements: m))
+                    )
+                }
             }
         }
     #endif
