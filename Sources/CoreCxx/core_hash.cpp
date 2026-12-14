@@ -54,6 +54,79 @@ constexpr u32 kSha256K[64] = {
 };
 
 inline void sha256_compress(u32 state[8], const u8 block[64]) noexcept {
+#if defined(__clang__) && defined(__aarch64__) && defined(__ARM_FEATURE_SHA2)
+    using u32x4 = u32 __attribute__((ext_vector_type(4)));
+
+    auto sha256h = [](u32x4 abcd, u32x4 efgh, u32x4 wk) noexcept -> u32x4 {
+        asm("sha256h %q0, %q1, %2.4s" : "+w"(abcd) : "w"(efgh), "w"(wk));
+        return abcd;
+    };
+    auto sha256h2 = [](u32x4 efgh, u32x4 abcd, u32x4 wk) noexcept -> u32x4 {
+        asm("sha256h2 %q0, %q1, %2.4s" : "+w"(efgh) : "w"(abcd), "w"(wk));
+        return efgh;
+    };
+    auto sha256su0 = [](u32x4 w0, u32x4 w1) noexcept -> u32x4 {
+        asm("sha256su0 %0.4s, %1.4s" : "+w"(w0) : "w"(w1));
+        return w0;
+    };
+    auto sha256su1 = [](u32x4 w0, u32x4 w2, u32x4 w3) noexcept -> u32x4 {
+        asm("sha256su1 %0.4s, %1.4s, %2.4s" : "+w"(w0) : "w"(w2), "w"(w3));
+        return w0;
+    };
+    auto load_k = [](usize idx) noexcept -> u32x4 {
+        return u32x4{kSha256K[idx], kSha256K[idx + 1], kSha256K[idx + 2], kSha256K[idx + 3]};
+    };
+    auto load_msg = [block](usize idx) noexcept -> u32x4 {
+        return u32x4{load_be32(block + (idx + 0) * 4), load_be32(block + (idx + 1) * 4),
+                     load_be32(block + (idx + 2) * 4), load_be32(block + (idx + 3) * 4)};
+    };
+
+    const u32x4 abcd_init = u32x4{state[0], state[1], state[2], state[3]};
+    const u32x4 efgh_init = u32x4{state[4], state[5], state[6], state[7]};
+    u32x4 abcd = abcd_init;
+    u32x4 efgh = efgh_init;
+
+    u32x4 m0 = load_msg(0);
+    u32x4 m1 = load_msg(4);
+    u32x4 m2 = load_msg(8);
+    u32x4 m3 = load_msg(12);
+
+    auto round4 = [&](u32x4 m, usize k_idx) noexcept {
+        const u32x4 wk = m + load_k(k_idx);
+        const u32x4 prev_abcd = abcd;
+        abcd = sha256h(abcd, efgh, wk);
+        efgh = sha256h2(efgh, prev_abcd, wk);
+    };
+
+    // Rounds 0..15
+    round4(m0, 0);
+    round4(m1, 4);
+    round4(m2, 8);
+    round4(m3, 12);
+
+    // Rounds 16..63 (3 groups of 16 rounds)
+    for (usize r = 16; r < 64; r += 16) {
+        m0 = sha256su1(sha256su0(m0, m1), m2, m3);
+        round4(m0, r + 0);
+        m1 = sha256su1(sha256su0(m1, m2), m3, m0);
+        round4(m1, r + 4);
+        m2 = sha256su1(sha256su0(m2, m3), m0, m1);
+        round4(m2, r + 8);
+        m3 = sha256su1(sha256su0(m3, m0), m1, m2);
+        round4(m3, r + 12);
+    }
+
+    abcd += abcd_init;
+    efgh += efgh_init;
+    state[0] = abcd[0];
+    state[1] = abcd[1];
+    state[2] = abcd[2];
+    state[3] = abcd[3];
+    state[4] = efgh[0];
+    state[5] = efgh[1];
+    state[6] = efgh[2];
+    state[7] = efgh[3];
+#else
     u32 w[64];
     for (usize i = 0; i < 16; ++i) {
         w[i] = load_be32(block + i * 4);
@@ -99,6 +172,7 @@ inline void sha256_compress(u32 state[8], const u8 block[64]) noexcept {
     state[5] += f;
     state[6] += g;
     state[7] += h;
+#endif
 }
 
 // ============================================================================
