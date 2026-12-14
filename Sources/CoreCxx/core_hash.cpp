@@ -500,9 +500,27 @@ void core_ascon256_final(core_ascon256_ctx_t* ctx, u8* out_digest32) noexcept {
 // ============================================================================
 
 static inline void rapid_mum(u64* a, u64* b) noexcept {
+#if defined(__SIZEOF_INT128__)
     __uint128_t r = static_cast<__uint128_t>(*a) * static_cast<__uint128_t>(*b);
     *a = static_cast<u64>(r);
     *b = static_cast<u64>(r >> 64);
+#else
+    u64 ha = *a >> 32;
+    u64 hb = *b >> 32;
+    u64 la = static_cast<u32>(*a);
+    u64 lb = static_cast<u32>(*b);
+    u64 rh = ha * hb;
+    u64 rm0 = ha * lb;
+    u64 rm1 = hb * la;
+    u64 rl = la * lb;
+    u64 t = rl + (rm0 << 32);
+    u64 c = t < rl ? 1ULL : 0ULL;
+    u64 lo = t + (rm1 << 32);
+    c += lo < t ? 1ULL : 0ULL;
+    u64 hi = rh + (rm0 >> 32) + (rm1 >> 32) + c;
+    *a = lo;
+    *b = hi;
+#endif
 }
 
 static inline u64 rapid_mix(u64 a, u64 b) noexcept {
