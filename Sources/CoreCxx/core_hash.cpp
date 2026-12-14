@@ -366,4 +366,204 @@ void core_blake2s_final(core_blake2s_ctx_t* ctx, u8* out_digest32) noexcept {
     }
 }
 
+// ============================================================================
+// Ascon-Hash256 (NIST SP 800-232, finalized August 2025)
+// ============================================================================
+
+static inline u64 rotr64(u64 x, u32 n) noexcept {
+    return (x >> n) | (x << (64U - n));
+}
+
+static inline u64 load_le64(const u8* p) noexcept {
+    return static_cast<u64>(p[0]) | (static_cast<u64>(p[1]) << 8) |
+           (static_cast<u64>(p[2]) << 16) | (static_cast<u64>(p[3]) << 24) |
+           (static_cast<u64>(p[4]) << 32) | (static_cast<u64>(p[5]) << 40) |
+           (static_cast<u64>(p[6]) << 48) | (static_cast<u64>(p[7]) << 56);
+}
+
+static inline void store_le64(u8* p, u64 v) noexcept {
+    p[0] = static_cast<u8>(v);
+    p[1] = static_cast<u8>(v >> 8);
+    p[2] = static_cast<u8>(v >> 16);
+    p[3] = static_cast<u8>(v >> 24);
+    p[4] = static_cast<u8>(v >> 32);
+    p[5] = static_cast<u8>(v >> 40);
+    p[6] = static_cast<u8>(v >> 48);
+    p[7] = static_cast<u8>(v >> 56);
+}
+
+static inline void ascon_round(u64 s[5], u64 rc) noexcept {
+    s[2] ^= rc;
+    s[0] ^= s[4];
+    s[4] ^= s[3];
+    s[2] ^= s[1];
+
+    const u64 t0 = (~s[0]) & s[1];
+    const u64 t1 = (~s[1]) & s[2];
+    const u64 t2 = (~s[2]) & s[3];
+    const u64 t3 = (~s[3]) & s[4];
+    const u64 t4 = (~s[4]) & s[0];
+
+    s[0] ^= t1;
+    s[1] ^= t2;
+    s[2] ^= t3;
+    s[3] ^= t4;
+    s[4] ^= t0;
+
+    s[1] ^= s[0];
+    s[0] ^= s[4];
+    s[3] ^= s[2];
+    s[2] = ~s[2];
+
+    s[0] ^= rotr64(s[0], 19) ^ rotr64(s[0], 28);
+    s[1] ^= rotr64(s[1], 61) ^ rotr64(s[1], 39);
+    s[2] ^= rotr64(s[2], 1) ^ rotr64(s[2], 6);
+    s[3] ^= rotr64(s[3], 10) ^ rotr64(s[3], 17);
+    s[4] ^= rotr64(s[4], 7) ^ rotr64(s[4], 41);
+}
+
+static inline void ascon_p12(u64 s[5]) noexcept {
+    ascon_round(s, 0xf0ULL);
+    ascon_round(s, 0xe1ULL);
+    ascon_round(s, 0xd2ULL);
+    ascon_round(s, 0xc3ULL);
+    ascon_round(s, 0xb4ULL);
+    ascon_round(s, 0xa5ULL);
+    ascon_round(s, 0x96ULL);
+    ascon_round(s, 0x87ULL);
+    ascon_round(s, 0x78ULL);
+    ascon_round(s, 0x69ULL);
+    ascon_round(s, 0x5aULL);
+    ascon_round(s, 0x4bULL);
+}
+
+void core_ascon256_init(core_ascon256_ctx_t* ctx) noexcept {
+    // NIST SP 800-232 §5.1 Ascon-Hash256 IV = 0x0000080100cc0002 followed by p^12
+    ctx->s[0] = 0x0000080100cc0002ULL;
+    ctx->s[1] = 0;
+    ctx->s[2] = 0;
+    ctx->s[3] = 0;
+    ctx->s[4] = 0;
+    ascon_p12(ctx->s);
+    ctx->buffer_len = 0;
+    ctx->_pad = 0;
+}
+
+void core_ascon256_update(core_ascon256_ctx_t* ctx, const u8* data, usize len) noexcept {
+    if (len == 0 || data == nullptr) {
+        return;
+    }
+    usize offset = 0;
+    if (ctx->buffer_len > 0) {
+        const usize take = (8U - ctx->buffer_len < len) ? (8U - ctx->buffer_len) : len;
+        for (usize i = 0; i < take; ++i) {
+            ctx->buffer[ctx->buffer_len + i] = data[i];
+        }
+        ctx->buffer_len += static_cast<u32>(take);
+        offset += take;
+        if (ctx->buffer_len == 8U) {
+            ctx->s[0] ^= load_le64(ctx->buffer);
+            ascon_p12(ctx->s);
+            ctx->buffer_len = 0;
+        }
+    }
+    while (offset + 8U <= len) {
+        ctx->s[0] ^= load_le64(data + offset);
+        ascon_p12(ctx->s);
+        offset += 8U;
+    }
+    while (offset < len) {
+        ctx->buffer[ctx->buffer_len++] = data[offset++];
+    }
+}
+
+void core_ascon256_final(core_ascon256_ctx_t* ctx, u8* out_digest32) noexcept {
+    u64 last = 0;
+    for (u32 i = 0; i < ctx->buffer_len; ++i) {
+        last |= static_cast<u64>(ctx->buffer[i]) << (i * 8U);
+    }
+    last |= 0x01ULL << (ctx->buffer_len * 8U);
+    ctx->s[0] ^= last;
+    ascon_p12(ctx->s);
+
+    store_le64(out_digest32 + 0, ctx->s[0]);
+    ascon_p12(ctx->s);
+    store_le64(out_digest32 + 8, ctx->s[0]);
+    ascon_p12(ctx->s);
+    store_le64(out_digest32 + 16, ctx->s[0]);
+    ascon_p12(ctx->s);
+    store_le64(out_digest32 + 24, ctx->s[0]);
+}
+
+// ============================================================================
+// rapidhash (official wyhash successor, SMHasher3 #1 portable hash)
+// ============================================================================
+
+static inline void rapid_mum(u64* a, u64* b) noexcept {
+    __uint128_t r = static_cast<__uint128_t>(*a) * static_cast<__uint128_t>(*b);
+    *a = static_cast<u64>(r);
+    *b = static_cast<u64>(r >> 64);
+}
+
+static inline u64 rapid_mix(u64 a, u64 b) noexcept {
+    rapid_mum(&a, &b);
+    return a ^ b;
+}
+
+static inline u64 rapid_read_small(const u8* p, usize k) noexcept {
+    return (static_cast<u64>(p[0]) << 56) | (static_cast<u64>(p[k >> 1]) << 32) |
+           static_cast<u64>(p[k - 1]);
+}
+
+u64 core_rapidhash(const u8* data, usize len, u64 seed) noexcept {
+    constexpr u64 s0 = 0x2d358dccaa6c78a5ULL;
+    constexpr u64 s1 = 0x8bb84b93962eacc9ULL;
+    constexpr u64 s2 = 0x4b33a62ed433d4a3ULL;
+
+    seed ^= rapid_mix(seed ^ s0, s1) ^ static_cast<u64>(len);
+    u64 a = 0;
+    u64 b = 0;
+
+    if (len <= 16) {
+        if (len >= 4) {
+            const u8* plast = data + len - 4;
+            a = (static_cast<u64>(load_le32(data)) << 32) | static_cast<u64>(load_le32(plast));
+            const u64 delta = (len & 24U) >> (len >> 3U);
+            b = (static_cast<u64>(load_le32(data + delta)) << 32) |
+                static_cast<u64>(load_le32(plast - delta));
+        } else if (len > 0) {
+            a = rapid_read_small(data, len);
+            b = 0;
+        }
+    } else {
+        usize i = len;
+        const u8* p = data;
+        if (i > 48) {
+            u64 see1 = seed;
+            u64 see2 = seed;
+            do {
+                seed = rapid_mix(load_le64(p) ^ s0, load_le64(p + 8) ^ seed);
+                see1 = rapid_mix(load_le64(p + 16) ^ s1, load_le64(p + 24) ^ see1);
+                see2 = rapid_mix(load_le64(p + 32) ^ s2, load_le64(p + 40) ^ see2);
+                p += 48;
+                i -= 48;
+            } while (i >= 48);
+            seed ^= see1 ^ see2;
+        }
+        if (i > 16) {
+            seed = rapid_mix(load_le64(p) ^ s2, load_le64(p + 8) ^ seed ^ s1);
+            if (i > 32) {
+                seed = rapid_mix(load_le64(p + 16) ^ s2, load_le64(p + 24) ^ seed);
+            }
+        }
+        a = load_le64(p + i - 16);
+        b = load_le64(p + i - 8);
+    }
+
+    a ^= s1;
+    b ^= seed;
+    rapid_mum(&a, &b);
+    return rapid_mix(a ^ s0 ^ static_cast<u64>(len), b ^ s1);
+}
+
 }  // extern "C"

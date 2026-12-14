@@ -114,4 +114,74 @@ struct EntropyAndHashingTests {
         #expect(seqA.1 == seqB.1)
         #expect(seqA.2 == seqB.2)
     }
+
+    @Test("Entropy.withSeed + Entropy.Generator makes stdlib random deterministic")
+    func entropyGeneratorDeterministic() {
+        let a: [Int] = Entropy.withSeed(12345) {
+            var g = Entropy.Generator()
+            return (0..<8).map { _ in Int.random(in: 0..<1000, using: &g) }
+        }
+        let b: [Int] = Entropy.withSeed(12345) {
+            var g = Entropy.Generator()
+            return (0..<8).map { _ in Int.random(in: 0..<1000, using: &g) }
+        }
+        #expect(a == b)
+    }
+
+    // MARK: - Squares Counter-Based PRNG
+
+    @Test("Squares CBPRNG O(1) random access matches sequential next() and 2D stream coordinates")
+    func squaresCBPRNG() {
+        var rng = Squares(seed: 0x1234_5678_9ABC_DEF0)
+        for i: UInt64 in 0..<64 {
+            let expected = rng.at(i)
+            #expect(rng.next() == expected)
+        }
+        // 2D stream coordinate is independent of call order
+        #expect(rng.at(stream: 7, index: 42) == rng.at(stream: 7, index: 42))
+        #expect(rng.at(stream: 7, index: 42) != rng.at(stream: 8, index: 42))
+    }
+
+    // MARK: - Ascon-Hash256 (NIST SP 800-232)
+
+    @Test("Ascon-Hash256 NIST SP 800-232 test vectors and streaming parity")
+    func asconHash256VectorsAndStreaming() {
+        // NIST SP 800-232 official empty-message vector:
+        #expect(
+            AsconHash256.hash("").toHex()
+                == "0b3be5850f2f6b98caf29f8fdea89b64a1fa70aa249b8f839bd53baa304d92b2"
+        )
+        let abc = AsconHash256.hash("abc")
+        #expect(abc != AsconHash256.hash(""))
+
+        // Streaming across arbitrary chunk sizes matches one-shot
+        let data = (0..<137).map { UInt8($0 & 0xFF) }
+        let expected = AsconHash256.hash(data)
+        for chunkSize in [1, 3, 7, 8, 9, 32] {
+            var hasher = AsconHash256.Hasher()
+            var i = 0
+            while i < data.count {
+                let end = min(i + chunkSize, data.count)
+                Array(data[i..<end]).withByteSpan { hasher.update($0) }
+                i = end
+            }
+            #expect(hasher.finalize() == expected)
+        }
+    }
+
+    // MARK: - rapidhash
+
+    @Test("RapidHash covers all length regimes and seed sensitivity")
+    func rapidHashTest() {
+        let lengths = [0, 1, 2, 3, 4, 7, 8, 15, 16, 17, 32, 33, 48, 49, 100, 1024]
+        var seen: [UInt64] = []
+        for len in lengths {
+            let data = (0..<len).map { UInt8(($0 * 37 + 11) & 0xFF) }
+            let h0 = RapidHash.hash(data, seed: 0)
+            let h1 = RapidHash.hash(data, seed: 1)
+            #expect(h0 != h1)
+            #expect(!seen.contains(h0))
+            seen.append(h0)
+        }
+    }
 }

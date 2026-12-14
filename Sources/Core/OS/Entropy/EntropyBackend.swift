@@ -122,6 +122,40 @@ public enum Entropy {
         return value
     }
 
+    /// `RandomNumberGenerator` adapter backed by `Entropy.Backend.current`.
+    /// Automatically becomes 100% deterministic inside `Entropy.Backend.with(_:_:)` / `Entropy.withSeed(_:_:)`.
+    public struct Generator: RandomNumberGenerator, Sendable {
+        public init() {}
+
+        public mutating func next() -> UInt64 {
+            do {
+                return try Entropy.nextUInt64()
+            } catch {
+                panic("Entropy.Generator: active Entropy.Backend failed")
+            }
+        }
+    }
+
+    #if !Embedded
+        /// Scopes a deterministic `DeterministicSource(seed:)` for the duration of `body`.
+        public static func withSeed<R, E: Swift.Error>(
+            _ seed: UInt64,
+            _ body: () throws(E) -> R
+        ) rethrows -> R {
+            let source = DeterministicSource(seed: seed)
+            return try Backend.with(source.makeBackend(), body)
+        }
+
+        /// Asynchronously scopes a deterministic `DeterministicSource(seed:)` for the duration of `body`.
+        public static func withSeed<R, E: Swift.Error>(
+            _ seed: UInt64,
+            _ body: () async throws(E) -> R
+        ) async rethrows -> R {
+            let source = DeterministicSource(seed: seed)
+            return try await Backend.with(source.makeBackend(), body)
+        }
+    #endif
+
     #if !Embedded
         /// Deterministic seeded entropy source for simulation testing (DST).
         /// Uses `Xoshiro256StarStar` seeded via `SplitMix64`.

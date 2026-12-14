@@ -182,3 +182,82 @@ public enum BLAKE2s {
         }
     #endif
 }
+
+// MARK: - Ascon-Hash256 (NIST SP 800-232)
+
+public enum AsconHash256 {
+    public struct Hasher: Sendable, BitwiseCopyable {
+        private var ctx: core_ascon256_ctx_t
+
+        public init() {
+            self.ctx = core_ascon256_ctx_t()
+            core_ascon256_init(&self.ctx)
+        }
+
+        public mutating func update(_ bytes: ByteSpan) {
+            bytes.withUnsafeBufferPointer { buf in
+                core_ascon256_update(&ctx, buf.baseAddress, usize(buf.count))
+            }
+        }
+
+        public mutating func update(_ bytes: UnsafeRawBufferPointer) {
+            let ptr = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self)
+            core_ascon256_update(&ctx, ptr, usize(bytes.count))
+        }
+
+        public consuming func finalize() -> Digest256 {
+            var copy = ctx
+            var digest = Digest256.zero
+            withUnsafeMutableBytes(of: &digest) { raw in
+                guard let dst = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                core_ascon256_final(&copy, dst)
+            }
+            return digest
+        }
+    }
+
+    /// One-shot Ascon-Hash256 (NIST SP 800-232) over a `ByteSpan` (zero heap allocation).
+    public static func hash(_ bytes: ByteSpan) -> Digest256 {
+        var hasher = Hasher()
+        hasher.update(bytes)
+        return hasher.finalize()
+    }
+
+    #if !Embedded
+        public static func hash(_ bytes: [UInt8]) -> Digest256 {
+            bytes.withByteSpan { hash($0) }
+        }
+
+        public static func hash(_ string: String) -> Digest256 {
+            var copy = string
+            return copy.withUTF8 { utf8 in
+                hash(ByteSpan(Span(_unsafeElements: utf8)))
+            }
+        }
+    #endif
+}
+
+// MARK: - rapidhash (Non-Cryptographic, SMHasher3 #1)
+
+public enum RapidHash {
+    /// Fast, portable 64-bit non-cryptographic hash over a `ByteSpan` (zero heap allocation).
+    @inline(__always)
+    public static func hash(_ bytes: ByteSpan, seed: UInt64 = 0) -> UInt64 {
+        bytes.withUnsafeBufferPointer { buf in
+            core_rapidhash(buf.baseAddress, usize(buf.count), seed)
+        }
+    }
+
+    #if !Embedded
+        public static func hash(_ bytes: [UInt8], seed: UInt64 = 0) -> UInt64 {
+            bytes.withByteSpan { hash($0, seed: seed) }
+        }
+
+        public static func hash(_ string: String, seed: UInt64 = 0) -> UInt64 {
+            var copy = string
+            return copy.withUTF8 { utf8 in
+                hash(ByteSpan(Span(_unsafeElements: utf8)), seed: seed)
+            }
+        }
+    #endif
+}

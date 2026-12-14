@@ -531,6 +531,22 @@ void core_blake2s_update(core_blake2s_ctx_t* CR_ABI_NONNULL ctx, const u8* CR_AB
 void core_blake2s_final(core_blake2s_ctx_t* CR_ABI_NONNULL ctx,
                         u8* CR_ABI_NONNULL out_digest32) CR_ABI_NOEXCEPT;
 
+typedef struct core_ascon256_ctx {
+    u64 s[5];
+    u8 buffer[8];
+    u32 buffer_len;
+    u32 _pad;
+} core_ascon256_ctx_t;
+
+void core_ascon256_init(core_ascon256_ctx_t* CR_ABI_NONNULL ctx) CR_ABI_NOEXCEPT;
+void core_ascon256_update(core_ascon256_ctx_t* CR_ABI_NONNULL ctx, const u8* CR_ABI_NULLABLE data,
+                          usize len) CR_ABI_NOEXCEPT;
+void core_ascon256_final(core_ascon256_ctx_t* CR_ABI_NONNULL ctx,
+                         u8* CR_ABI_NONNULL out_digest32) CR_ABI_NOEXCEPT;
+
+CR_ABI_NODISCARD u64 core_rapidhash(const u8* CR_ABI_NULLABLE data, usize len,
+                                    u64 seed) CR_ABI_NOEXCEPT;
+
 #ifdef __cplusplus
 }
 #endif
