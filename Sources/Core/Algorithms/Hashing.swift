@@ -250,7 +250,7 @@ public enum RapidHash {
     @inline(__always)
     public static func hash(_ bytes: ByteSpan, seed: UInt64 = 0) -> UInt64 {
         bytes.withUnsafeBufferPointer { buf in
-            core_rapidhash(buf.baseAddress, usize(buf.count), seed)
+            UInt64(core_rapidhash(buf.baseAddress, usize(buf.count), u64(seed)))
         }
     }
 
