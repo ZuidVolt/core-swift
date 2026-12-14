@@ -20,7 +20,7 @@ extension Net {
         /// syscall, where it would be silent.
         @inlinable
         public static func unix(_ path: PathSpan) -> Self? {
-            let maxPath = FS.File.backend.platform == .darwin ? 103 : 107
+            let maxPath = IO.Backend.current.platform == .darwin ? 103 : 107
             guard path.count <= maxPath else { return nil }
             var storage = InlineArray<108, UInt8>(repeating: 0)
             let s = path.asStringSpan()
@@ -358,7 +358,7 @@ extension Net {
         /// Formats this address into a stack-allocated POSIX `sockaddr` buffer.
         @inlinable
         public func withSockAddr<R, E: Error>(_ body: (UnsafeRawPointer, UInt32) throws(E) -> R) rethrows -> R {
-            let platform = FS.File.backend.platform
+            let platform = IO.Backend.current.platform
             return try withUnsafeTemporaryAllocation(of: UInt32.self, capacity: 32) { u32Buffer in
                 u32Buffer.initialize(repeating: 0)
                 let rawBase = UnsafeMutableRawPointer(u32Buffer.baseAddress!)
@@ -404,7 +404,7 @@ extension Net {
         public static func fromSockAddr(_ ptr: UnsafeRawPointer, length: UInt32) -> Self? {
             guard length >= 2 else { return nil }
             let raw = ptr
-            let platform = FS.File.backend.platform
+            let platform = IO.Backend.current.platform
             let family: UInt16
             if platform == .darwin {
                 family = UInt16(raw.load(fromByteOffset: 1, as: UInt8.self))

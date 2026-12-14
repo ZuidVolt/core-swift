@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/OS/FileMetadata.swift
 
 extension FS {
@@ -108,3 +109,4 @@ extension FS {
         }
     }
 }
+#endif

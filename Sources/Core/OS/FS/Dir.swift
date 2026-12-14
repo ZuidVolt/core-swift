@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/OS/DirDescriptor.swift
 
 import CoreCxx
@@ -170,3 +171,4 @@ extension FS {
         }
     }
 }
+#endif

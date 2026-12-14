@@ -250,9 +250,111 @@ extension IO {
             reason: "Type-erased owner handle; must retain VirtualIO or MockBackend uniformly")
         public var owner: AnyObject?
 
+        #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
+            /// The default process-wide host POSIX I/O backend.
+            public static nonisolated(unsafe) var defaultBackend = IO.Backend(
+                open: hostOpen,
+                close: hostClose,
+                read: hostRead,
+                write: hostWrite,
+                pread: hostPRead,
+                pwrite: hostPWrite,
+                seek: hostSeek,
+                sync: hostSync,
+                pipe: hostPipe,
+                flock: hostLock,
+                stat: hostStat,
+                truncate: hostTruncate,
+                duplicate: hostDuplicate,
+                isNonBlocking: hostIsNonBlocking,
+                setNonBlocking: hostSetNonBlocking,
+                writev: hostWritev,
+                readv: hostReadv
+            )
+        #else
+            /// The default process-wide I/O backend. Starts unconfigured on embedded firmware.
+            public static nonisolated(unsafe) var defaultBackend = IO.Backend(
+                open: unconfiguredOpen,
+                close: unconfiguredClose,
+                read: unconfiguredRead,
+                write: unconfiguredWrite,
+                pread: unconfiguredPRead,
+                pwrite: unconfiguredPWrite,
+                seek: unconfiguredSeek,
+                sync: unconfiguredSync,
+                pipe: unconfiguredPipe,
+                flock: unconfiguredLock,
+                stat: unconfiguredStat,
+                truncate: unconfiguredTruncate,
+                duplicate: unconfiguredDuplicate,
+                isNonBlocking: unconfiguredIsNonBlocking,
+                setNonBlocking: unconfiguredSetNonBlocking,
+                writev: unconfiguredWritev,
+                readv: unconfiguredReadv
+            )
+        #endif
+
+        #if !Embedded
+            /// Task-local scoped I/O backend for concurrency isolation.
+            @TaskLocal
+            public static var localBackend: IO.Backend?
+        #endif
+
+        /// The active I/O backend (Task-local override if active, else `defaultBackend`).
+        public static var current: IO.Backend {
+            get {
+                #if !Embedded
+                    if let local = localBackend {
+                        return local
+                    }
+                #endif
+                return defaultBackend
+            }
+            set {
+                defaultBackend = newValue
+            }
+        }
+
+        /// Temporarily installs a custom I/O backend for the duration of `body`.
+        @inlinable
+        public static func with<R, E: Swift.Error>(_ newBackend: IO.Backend, _ body: () throws(E) -> R) rethrows -> R {
+            #if !Embedded
+                return try $localBackend.withValue(newBackend) {
+                    try body()
+                }
+            #else
+                let previous = defaultBackend
+                defaultBackend = newBackend
+                defer { defaultBackend = previous }
+                return try body()
+            #endif
+        }
+
+        #if !Embedded
+            /// Asynchronously installs a custom I/O backend for the duration of `body`.
+            @inlinable
+            public static func with<R, E: Swift.Error>(_ newBackend: IO.Backend, _ body: () async throws(E) -> R)
+                async rethrows
+                -> R
+            {
+                #if AsyncIO
+                    let driver = try? IO.Reactor.Driver(backend: newBackend)
+                    return try await $localBackend.withValue(newBackend) {
+                        try await IO.Reactor.Driver.$current.withValue(driver) {
+                            try await body()
+                        }
+                    }
+                #else
+                    return try await $localBackend.withValue(newBackend) {
+                        try await body()
+                    }
+                #endif
+            }
+        #endif
+
         #if !Embedded
             public static var host: Self {
-                FS.File.defaultBackend
+                defaultBackend
             }
         #endif
 
@@ -526,21 +628,23 @@ extension IO {
             openatHook(context, dirfd, path, flags, mode)
         }
 
-        /// Opens a path with FS.Flags, translating to this backend's platform
-        /// ABI. Prefer over passing raw flag integers: the translation cannot
-        /// mismatch the backend the way host-encoded bits can.
-        public func openFile(
-            _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
-        ) -> Int32 {
-            open(path, flags.posixFlags(for: platform), mode)
-        }
+        #if FS
+            /// Opens a path with FS.Flags, translating to this backend's platform
+            /// ABI. Prefer over passing raw flag integers: the translation cannot
+            /// mismatch the backend the way host-encoded bits can.
+            public func openFile(
+                _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
+            ) -> Int32 {
+                open(path, flags.posixFlags(for: platform), mode)
+            }
 
-        /// openat with FS.Flags translated for this backend's platform.
-        public func openFile(
-            at dirfd: Int32, _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
-        ) -> Int32 {
-            openat(dirfd, path, flags.posixFlags(for: platform), mode)
-        }
+            /// openat with FS.Flags translated for this backend's platform.
+            public func openFile(
+                at dirfd: Int32, _ path: UnsafePointer<CChar>?, flags: FS.Flags, _ mode: UInt32
+            ) -> Int32 {
+                openat(dirfd, path, flags.posixFlags(for: platform), mode)
+            }
+        #endif
 
         public func close(_ fd: Int32) -> Int32 {
             closeHook(context, fd)

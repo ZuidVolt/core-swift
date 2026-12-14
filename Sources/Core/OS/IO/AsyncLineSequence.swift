@@ -76,7 +76,7 @@
         public init(
             owningFd: Int32,
             maxLineLength: Int = 65_536,
-            backend: IO.Backend = FS.File.backend,
+            backend: IO.Backend = IO.Backend.current,
             separator: Separator = .lineBreaks
         ) {
             self.state = DescriptorState(
@@ -223,26 +223,28 @@
         }
     }
 
-    extension FS.File {
-        /// Consumes this file descriptor and returns an `AsyncLineSequence` streaming lines.
-        ///
-        /// For event-driven non-blocking behavior, ensure the file was opened with `Flags.nonBlocking`
-        /// or configured via `setNonBlocking(true)`. A sequence admits a single
-        /// live iterator: a second concurrent iterator throws `IO.Error.busy`
-        /// instead of interleaving. (Contrast `SubprocessOutputSequence.lines`,
-        /// which duplicates the descriptor per call with a shared file offset.)
-        public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
-            let fd = release()
-            return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: Self.backend)
+    #if FS
+        extension FS.File {
+            /// Consumes this file descriptor and returns an `AsyncLineSequence` streaming lines.
+            ///
+            /// For event-driven non-blocking behavior, ensure the file was opened with `Flags.nonBlocking`
+            /// or configured via `setNonBlocking(true)`. A sequence admits a single
+            /// live iterator: a second concurrent iterator throws `IO.Error.busy`
+            /// instead of interleaving. (Contrast `SubprocessOutputSequence.lines`,
+            /// which duplicates the descriptor per call with a shared file offset.)
+            public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
+                let fd = release()
+                return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: Self.backend)
+            }
         }
-    }
+    #endif
 
     #if Net
         extension Net.Socket {
             /// Consumes this socket and returns an `AsyncLineSequence` streaming lines.
             public consuming func lines(maxLineLength: Int = 65_536) -> AsyncLineSequence {
                 let fd = release()
-                return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: FS.File.backend)
+                return AsyncLineSequence(owningFd: fd, maxLineLength: maxLineLength, backend: IO.Backend.current)
             }
         }
     #endif

@@ -20,7 +20,7 @@
 
                 deinit {
                     if rawFd >= 0 {
-                        _ = FS.File.backend.close(rawFd)
+                        _ = IO.Backend.current.close(rawFd)
                     }
                 }
             }
@@ -35,7 +35,7 @@
 
             /// Yields the next incoming connected socket, suspending on `.wouldBlock`.
             public mutating func next() async throws(IO.Error) -> Net.Socket? {
-                let backend = FS.File.backend
+                let backend = IO.Backend.current
                 let rawFd = owned.rawFd
                 while true {
                     if Task.isCancelled { return nil }

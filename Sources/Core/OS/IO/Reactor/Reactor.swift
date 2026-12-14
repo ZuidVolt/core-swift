@@ -19,7 +19,7 @@ extension IO {
 
         deinit {
             if rawFd >= 0 {
-                _ = FS.File.backend.close(rawFd)
+                _ = IO.Backend.current.close(rawFd)
             }
         }
 
@@ -31,7 +31,7 @@ extension IO {
 
         /// Creates a new native event demultiplexer instance.
         public static func make(cloexec: Bool = true) throws(IO.Error) -> Self {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let fd = backend.reactorCreate(cloexec ? 1 : 0)
             if fd < 0 {
                 throw backend.lastError()
@@ -47,7 +47,7 @@ extension IO {
             interests: Interest = .defaultRead,
             token: UInt64
         ) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let ret = backend.reactorCtl(rawFd, 1, fd, interests.rawValue, token)  // ADD
             if ret != 0 {
                 throw backend.lastError()
@@ -60,7 +60,7 @@ extension IO {
             interests: Interest,
             token: UInt64
         ) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let ret = backend.reactorCtl(rawFd, 2, fd, interests.rawValue, token)  // MOD
             if ret != 0 {
                 throw backend.lastError()
@@ -69,7 +69,7 @@ extension IO {
 
         /// Unregisters interest in events on the target file descriptor.
         public func unregister(fd: Int32) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let ret = backend.reactorCtl(rawFd, 3, fd, 0, 0)  // DEL
             if ret != 0 {
                 throw backend.lastError()
@@ -100,25 +100,27 @@ extension IO {
             }
         #endif
 
-        public func register(
-            _ file: borrowing FS.File,
-            interests: Interest = .defaultRead,
-            token: UInt64
-        ) throws(IO.Error) {
-            try register(fd: file.rawFd, interests: interests, token: token)
-        }
+        #if FS
+            public func register(
+                _ file: borrowing FS.File,
+                interests: Interest = .defaultRead,
+                token: UInt64
+            ) throws(IO.Error) {
+                try register(fd: file.rawFd, interests: interests, token: token)
+            }
 
-        public func modify(
-            _ file: borrowing FS.File,
-            interests: Interest,
-            token: UInt64
-        ) throws(IO.Error) {
-            try modify(fd: file.rawFd, interests: interests, token: token)
-        }
+            public func modify(
+                _ file: borrowing FS.File,
+                interests: Interest,
+                token: UInt64
+            ) throws(IO.Error) {
+                try modify(fd: file.rawFd, interests: interests, token: token)
+            }
 
-        public func unregister(_ file: borrowing FS.File) throws(IO.Error) {
-            try unregister(fd: file.rawFd)
-        }
+            public func unregister(_ file: borrowing FS.File) throws(IO.Error) {
+                try unregister(fd: file.rawFd)
+            }
+        #endif
 
         // MARK: - Polling Primitives
 
@@ -128,7 +130,7 @@ extension IO {
             timeout: Duration? = nil
         ) throws(IO.Error) -> Int {
             guard !buffer.isEmpty else { return 0 }
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let timeoutNanos: Int64 = timeout.map { max(0, $0.nanoseconds) } ?? -1
             let rawPtr = UnsafeMutableRawPointer(buffer.baseAddress!)
             let maxEvents = Int32(buffer.count)

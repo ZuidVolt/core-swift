@@ -104,7 +104,7 @@ extension IO {
         /// Reads the current active backend's error and converts to a typed `IO.Error`.
         @inlinable
         public static func fromErrno() -> Self {
-            FS.File.backend.lastError()
+            IO.Backend.current.lastError()
         }
     }
 }

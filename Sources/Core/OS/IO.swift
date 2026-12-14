@@ -13,6 +13,7 @@
 ///
 /// Direct analog to Rust's `std::io` and Odin's `core:io`.
 public enum IO {
+    #if FS
     // MARK: - Standard Streams
 
     /// Borrowed handle to standard input (`0`).
@@ -91,4 +92,5 @@ public enum IO {
     ) throws(Self.Error) -> Int {
         try copy(from: source.asBorrowed(), to: destination.asBorrowed())
     }
+    #endif
 }

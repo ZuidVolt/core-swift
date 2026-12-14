@@ -74,7 +74,12 @@ let package = Package(
         ),
     ],
     traits: [
-        .default(enabledTraits: ["Parsers", "AsyncIO", "Net", "Process", "Terminal", "VirtualIO"]),
+        .default(enabledTraits: ["FS", "Parsers", "AsyncIO", "Net", "Process", "Terminal", "VirtualIO"]),
+        .trait(
+            name: "FS",
+            description:
+                "Enables FS (File, BorrowedFile, Dir, Lock, Metadata, Flags), Pipe, and POSIX filesystem backend hooks."
+        ),
         .trait(
             name: "Parsers",
             description: "Enables MicroJSONReader, PureJson, and JSONArray parsers."
@@ -91,7 +96,7 @@ let package = Package(
         .trait(
             name: "Process",
             description: "Enables Subprocess spawning, capture, Signal, and ThisProcess.",
-            enabledTraits: ["AsyncIO"]
+            enabledTraits: ["FS", "AsyncIO"]
         ),
         .trait(
             name: "Terminal",
@@ -100,7 +105,7 @@ let package = Package(
         .trait(
             name: "VirtualIO",
             description: "Enables deterministic VirtualIO and MockBackend test doubles.",
-            enabledTraits: ["AsyncIO", "Net", "Process"]
+            enabledTraits: ["FS", "AsyncIO", "Net", "Process"]
         ),
         .trait(
             name: "FoundationInterop",
@@ -155,5 +160,5 @@ let package = Package(
             swiftSettings: testSettings
         ),
     ],
-    cxxLanguageStandard: .cxx20
+    cxxLanguageStandard: .cxx2b
 )

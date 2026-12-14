@@ -1,3 +1,4 @@
+#if FS
 import CoreCxx
 
 extension FS {
@@ -1273,3 +1274,4 @@ extension FS {
         #endif
     }
 }
+#endif

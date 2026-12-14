@@ -17,7 +17,7 @@ extension Terminal {
         if let cols = getenvValue("COLUMNS"), let n = Int(cols), n > 0 {
             return n
         }
-        let w = Int(FS.File.backend.terminalWidth())
+        let w = Int(IO.Backend.current.terminalWidth())
         if w > 0 {
             return w
         }
@@ -28,7 +28,7 @@ extension Terminal {
     /// Route progress-bar ANSI through this: emit escape codes only when
     /// true, plain lines otherwise.
     public static func isTerminal(_ fd: Int32 = 1) -> Bool {
-        FS.File.backend.isTerminal(fd) != 0
+        IO.Backend.current.isTerminal(fd) != 0
     }
 }
 

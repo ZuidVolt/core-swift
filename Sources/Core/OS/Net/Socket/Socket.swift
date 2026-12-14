@@ -82,17 +82,19 @@ extension Net {
             self.rawFd = raw
         }
 
-        public init(file: consuming FS.File) {
-            self.rawFd = file.release()
-        }
+        #if FS
+            public init(file: consuming FS.File) {
+                self.rawFd = file.release()
+            }
 
-        public consuming func intoFile() -> FS.File {
-            FS.File(raw: release())
-        }
+            public consuming func intoFile() -> FS.File {
+                FS.File(raw: release())
+            }
+        #endif
 
         deinit {
             if rawFd >= 0 {
-                _ = FS.File.backend.close(rawFd)
+                _ = IO.Backend.current.close(rawFd)
             }
         }
 
@@ -100,9 +102,9 @@ extension Net {
         public consuming func close() throws(IO.Error) {
             let fd = release()
             guard fd >= 0 else { return }
-            let ret = FS.File.backend.close(fd)
+            let ret = IO.Backend.current.close(fd)
             if ret != 0 {
-                throw FS.File.backend.lastError()
+                throw IO.Backend.current.lastError()
             }
         }
 
@@ -121,7 +123,7 @@ extension Net {
             protocolNumber: Int32 = 0,
             nonBlocking: Bool = true
         ) throws(IO.Error) -> Self {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let domVal = domain.rawValue(for: backend.platform)
             let fd = backend.socket(
                 domVal,
@@ -143,7 +145,7 @@ extension Net {
             protocolNumber: Int32 = 0,
             nonBlocking: Bool = true
         ) throws(IO.Error) -> Pair {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let domVal = domain.rawValue(for: backend.platform)
             var fdsOut: (Int32, Int32) = (-1, -1)
             let err: IO.Error? = withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2) { fds in
@@ -169,7 +171,7 @@ extension Net {
 
         /// Assigns a local address to this socket.
         public func bind(to address: borrowing Address) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let ret = address.withSockAddr { ptr, len in
                 backend.bind(rawFd, ptr, len)
             }
@@ -180,7 +182,7 @@ extension Net {
 
         /// Marks this socket as a passive listener for incoming connections.
         public func listen(backlog: Int32 = 128) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             if backend.listen(rawFd, backlog) != 0 {
                 throw backend.lastError()
             }
@@ -188,7 +190,7 @@ extension Net {
 
         /// Attempts to accept an incoming connection in non-blocking mode.
         public func tryAccept(nonBlocking: Bool = true) throws(IO.Error) -> IO.AsyncResult<Self> {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let clientFd = backend.accept(rawFd, nil, nil, nonBlocking ? 1 : 0, 1)
             if clientFd >= 0 {
                 return .ready(Self(raw: clientFd))
@@ -202,7 +204,7 @@ extension Net {
 
         /// Attempts to accept an incoming connection in non-blocking mode, capturing its remote peer address.
         public func tryAcceptWithAddress(nonBlocking: Bool = true) throws(IO.Error) -> IO.AsyncResult<Accepted> {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             var accepted: Accepted?
             var wouldBlock = false
             var outErr: IO.Error?
@@ -235,7 +237,7 @@ extension Net {
 
         /// Attempts to establish a connection to a remote socket address.
         public func tryConnect(to address: borrowing Address) throws(IO.Error) -> IO.AsyncResult<Void> {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let ret = address.withSockAddr { ptr, len in
                 backend.connect(rawFd, ptr, len)
             }
@@ -269,7 +271,7 @@ extension Net {
 
         /// Verifies whether an in-flight asynchronous connection completed successfully via `SO_ERROR`.
         public func checkConnectResult() throws(IO.Error) -> Bool {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             var err: Int32 = 0
             var len = UInt32(MemoryLayout<Int32>.size)
             let level = Self.solSocket(for: backend.platform)
@@ -293,7 +295,7 @@ extension Net {
 
         /// Configures `SO_REUSEADDR` to allow rapid restart of listeners during TCP `TIME_WAIT`.
         public func setReuseAddress(_ enable: Bool) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             var val: Int32 = enable ? 1 : 0
             let level = Self.solSocket(for: backend.platform)
             let optname: Int32 = backend.platform == .darwin ? 0x0004 : 2
@@ -310,7 +312,7 @@ extension Net {
         /// Linux: no-op — Linux has no per-fd equivalent; pass `nosignal: true`
         /// to `send(from:nosignal:)` for per-call `MSG_NOSIGNAL` instead.
         public func setNoSigpipe() throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             guard backend.platform == .darwin else { return }
             let one: Int32 = 1
             let ret = withUnsafeBytes(of: one) { ptr in
@@ -324,7 +326,7 @@ extension Net {
 
         /// Configures `TCP_NODELAY` to disable Nagle's algorithm for low-latency streaming.
         public func setTcpNoDelay(_ enable: Bool) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             var val: Int32 = enable ? 1 : 0
             let level: Int32 = 6  // IPPROTO_TCP
             let optname: Int32 = 1  // TCP_NODELAY
@@ -338,7 +340,7 @@ extension Net {
         /// (Linux) double the requested size; this setter passes `bytes` through unchanged.
         public func setSendBufferSize(_ bytes: Int32) throws(IO.Error) {
             guard bytes > 0 else { throw IO.Error.invalidArgument }
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             var val = bytes
             let level = Self.solSocket(for: backend.platform)
             let optname: Int32 = backend.platform == .darwin ? 0x1001 : 7  // SO_SNDBUF
@@ -351,7 +353,7 @@ extension Net {
         /// Configures `SO_RCVBUF`. See `setSendBufferSize(_:)` for kernel clamping semantics.
         public func setReceiveBufferSize(_ bytes: Int32) throws(IO.Error) {
             guard bytes > 0 else { throw IO.Error.invalidArgument }
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             var val = bytes
             let level = Self.solSocket(for: backend.platform)
             let optname: Int32 = backend.platform == .darwin ? 0x1002 : 8  // SO_RCVBUF
@@ -436,7 +438,7 @@ extension Net {
         internal func getSockAddress(
             using syscall: (Int32, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> Int32
         ) throws(IO.Error) -> Address {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             var result: Address?
             var outErr: IO.Error?
             withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 16) { buf in
@@ -461,17 +463,17 @@ extension Net {
 
         /// Retrieves the locally-bound socket address.
         public func localAddress() throws(IO.Error) -> Address {
-            try getSockAddress(using: FS.File.backend.getsockname)
+            try getSockAddress(using: IO.Backend.current.getsockname)
         }
 
         /// Retrieves the peer socket address of a connected socket.
         public func peerAddress() throws(IO.Error) -> Address {
-            try getSockAddress(using: FS.File.backend.getpeername)
+            try getSockAddress(using: IO.Backend.current.getpeername)
         }
 
         /// Sets the non-blocking status flag on this socket descriptor.
         public func setNonBlocking(_ enable: Bool) throws(IO.Error) {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             if backend.setNonBlocking(rawFd, enable ? 1 : 0) != 0 {
                 throw backend.lastError()
             }
@@ -479,7 +481,7 @@ extension Net {
 
         /// Queries whether the non-blocking status flag is enabled on this socket.
         public func isNonBlocking() throws(IO.Error) -> Bool {
-            let backend = FS.File.backend
+            let backend = IO.Backend.current
             let ret = backend.isNonBlocking(rawFd)
             if ret < 0 {
                 throw backend.lastError()

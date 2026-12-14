@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/OS/Pipe.swift
 
 extension IO {
@@ -36,3 +37,4 @@ extension IO {
         }
     }
 }
+#endif

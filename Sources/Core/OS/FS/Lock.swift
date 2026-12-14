@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/OS/FileLock.swift
 
 extension FS {
@@ -49,3 +50,4 @@ extension FS {
         }
     }
 }
+#endif

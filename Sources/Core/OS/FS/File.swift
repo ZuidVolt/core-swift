@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/IO/File.swift
 
 import CoreCxx
@@ -20,123 +21,32 @@ extension FS {
         public typealias Borrowed = FS.BorrowedFile
         public internal(set) var rawFd: Int32
 
-        #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
-            /// The default process-wide host POSIX I/O backend.
-            ///
-            /// Set once at boot before spawning concurrent tasks (same contract
-            /// as `Allocator.default`); the async `withBackend` scope, not this
-            /// global, isolates per-task backends.
-            public static nonisolated(unsafe) var defaultBackend = IO.Backend(
-                open: hostOpen,
-                close: hostClose,
-                read: hostRead,
-                write: hostWrite,
-                pread: hostPRead,
-                pwrite: hostPWrite,
-                seek: hostSeek,
-                sync: hostSync,
-                pipe: hostPipe,
-                flock: hostLock,
-                stat: hostStat,
-                truncate: hostTruncate,
-                duplicate: hostDuplicate,
-                isNonBlocking: hostIsNonBlocking,
-                setNonBlocking: hostSetNonBlocking,
-                writev: hostWritev,
-                readv: hostReadv
-            )
-        #else
-            /// The default process-wide I/O backend. Starts unconfigured on embedded firmware.
-            public static nonisolated(unsafe) var defaultBackend = IO.Backend(
-                open: unconfiguredOpen,
-                close: unconfiguredClose,
-                read: unconfiguredRead,
-                write: unconfiguredWrite,
-                pread: unconfiguredPRead,
-                pwrite: unconfiguredPWrite,
-                seek: unconfiguredSeek,
-                sync: unconfiguredSync,
-                pipe: unconfiguredPipe,
-                flock: unconfiguredLock,
-                stat: unconfiguredStat,
-                truncate: unconfiguredTruncate,
-                duplicate: unconfiguredDuplicate,
-                isNonBlocking: unconfiguredIsNonBlocking,
-                setNonBlocking: unconfiguredSetNonBlocking,
-                writev: unconfiguredWritev,
-                readv: unconfiguredReadv
-            )
-        #endif
-
-        #if !Embedded
-            /// Task-local scoped I/O backend for concurrency isolation.
-            @TaskLocal
-            public static var localBackend: IO.Backend?
-        #endif
-
-        /// The active I/O backend.
-        ///
-        /// When executing within a `withBackend` scope, returns the scoped Task-local
-        /// backend. Otherwise, returns the process-wide `defaultBackend`.
-        public static var backend: IO.Backend {
-            get {
-                #if !Embedded
-                    if let local = localBackend {
-                        return local
-                    }
-                #endif
-                return defaultBackend
-            }
-            set {
-                defaultBackend = newValue
-            }
+        /// The default process-wide I/O backend (forwards to `IO.Backend.defaultBackend`).
+        public static var defaultBackend: IO.Backend {
+            get { IO.Backend.defaultBackend }
+            set { IO.Backend.defaultBackend = newValue }
         }
 
-        /// Temporarily installs a custom I/O backend for the duration of `body`, restoring
-        /// the previous backend on exit. Enables deterministic mock I/O testing without filesystem side-effects.
-        ///
-        /// This override is Task-local: concurrent tasks each receive their own isolated backend
-        /// without data races or clobbering other concurrent threads/tasks.
-        ///
-        /// Scope discipline: because `FS.File` values resolve their backend ambiently, every
-        /// `File` created inside `body` must also be consumed or dropped inside `body`. A `File`
-        /// that escapes the scope will `deinit`-close against whatever backend is ambient at
-        /// that point — silently the wrong one when mixing backends (e.g. VirtualIO under test).
+        /// The active I/O backend (forwards to `IO.Backend.current`).
+        public static var backend: IO.Backend {
+            get { IO.Backend.current }
+            set { IO.Backend.current = newValue }
+        }
+
+        /// Temporarily installs a custom I/O backend for the duration of `body` (forwards to `IO.Backend.with`).
         @inlinable
         public static func withBackend<R, E: Error>(_ newBackend: IO.Backend, _ body: () throws(E) -> R) rethrows -> R {
-            #if !Embedded
-                return try $localBackend.withValue(newBackend) {
-                    try body()
-                }
-            #else
-                let previous = defaultBackend
-                defaultBackend = newBackend
-                defer { defaultBackend = previous }
-                return try body()
-            #endif
+            try IO.Backend.with(newBackend, body)
         }
 
         #if !Embedded
-            /// Asynchronously installs a custom I/O backend for the duration of `body`, restoring
-            /// the previous backend on exit. Also installs a matching `IO.Reactor.Driver` bound to the backend
-            /// for async socket/reactor operations.
+            /// Asynchronously installs a custom I/O backend for the duration of `body` (forwards to `IO.Backend.with`).
             @inlinable
             public static func withBackend<R, E: Error>(_ newBackend: IO.Backend, _ body: () async throws(E) -> R)
                 async rethrows
                 -> R
             {
-                #if AsyncIO
-                    let driver = try? IO.Reactor.Driver(backend: newBackend)
-                    return try await $localBackend.withValue(newBackend) {
-                        try await IO.Reactor.Driver.$current.withValue(driver) {
-                            try await body()
-                        }
-                    }
-                #else
-                    return try await $localBackend.withValue(newBackend) {
-                        try await body()
-                    }
-                #endif
+                try await IO.Backend.with(newBackend, body)
             }
         #endif
 
@@ -955,3 +865,4 @@ extension FS {
         }
     }
 }
+#endif

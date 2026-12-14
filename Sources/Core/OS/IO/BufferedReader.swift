@@ -1,3 +1,4 @@
+#if FS
 // Sources/Core/OS/BufferedReader.swift
 
 extension IO {
@@ -68,7 +69,7 @@ extension IO {
             -> Int
         {
             while true {
-                let bytesRead = FS.File.backend.read(rawFd, ptr, count)
+                let bytesRead = IO.Backend.current.read(rawFd, ptr, count)
                 if bytesRead >= 0 {
                     return bytesRead
                 }
@@ -425,3 +426,4 @@ extension FS.File {
         IO.BufferedReader<N>(self)
     }
 }
+#endif
