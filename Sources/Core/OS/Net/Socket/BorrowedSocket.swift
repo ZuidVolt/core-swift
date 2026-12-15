@@ -129,42 +129,44 @@ extension Net {
             }
         }
 
-        /// Synchronous readiness wait (`poll(2)`). Blocks until any of `interest` is ready,
-        /// `timeout` expires, or the descriptor errors. `timeout == nil` waits indefinitely;
-        /// `.zero` performs a single non-blocking probe; negative durations throw `.invalidArgument`.
-        /// Retries `EINTR` internally. Empty flags indicate a pure timeout.
-        public func waitReady(
-            for interest: IO.Reactor.Interest,
-            timeout: Duration?
-        ) throws(IO.Error) -> IO.Reactor.Event.Flags {
-            let timeoutMs: Int32
-            if let timeout {
-                guard timeout.nanoseconds >= 0 else { throw IO.Error.invalidArgument }
-                let ms = timeout.nanoseconds / 1_000_000
-                timeoutMs = ms > Int64(Int32.max) ? Int32.max : Int32(ms)
-            } else {
-                timeoutMs = -1
+        #if AsyncIO
+            /// Synchronous readiness wait (`poll(2)`). Blocks until any of `interest` is ready,
+            /// `timeout` expires, or the descriptor errors. `timeout == nil` waits indefinitely;
+            /// `.zero` performs a single non-blocking probe; negative durations throw `.invalidArgument`.
+            /// Retries `EINTR` internally. Empty flags indicate a pure timeout.
+            public func waitReady(
+                for interest: IO.Reactor.Interest,
+                timeout: Duration?
+            ) throws(IO.Error) -> IO.Reactor.Event.Flags {
+                let timeoutMs: Int32
+                if let timeout {
+                    guard timeout.nanoseconds >= 0 else { throw IO.Error.invalidArgument }
+                    let ms = timeout.nanoseconds / 1_000_000
+                    timeoutMs = ms > Int64(Int32.max) ? Int32.max : Int32(ms)
+                } else {
+                    timeoutMs = -1
+                }
+                var flagsRaw: UInt32 = 0
+                let backend = IO.Backend.current
+                let rc = backend.poll(rawFd, interest.rawValue, timeoutMs, &flagsRaw)
+                if rc < 0 {
+                    throw backend.lastError()
+                }
+                return IO.Reactor.Event.Flags(rawValue: flagsRaw)
             }
-            var flagsRaw: UInt32 = 0
-            let backend = IO.Backend.current
-            let rc = backend.poll(rawFd, interest.rawValue, timeoutMs, &flagsRaw)
-            if rc < 0 {
-                throw backend.lastError()
+
+            /// Waits until readable (or hangup/error), returning `true` if ready within `timeout`.
+            public func waitReadable(timeout: Duration?) throws(IO.Error) -> Bool {
+                let flags = try waitReady(for: .read, timeout: timeout)
+                return flags.contains(.readable) || flags.contains(.hangup) || flags.contains(.error)
             }
-            return IO.Reactor.Event.Flags(rawValue: flagsRaw)
-        }
 
-        /// Waits until readable (or hangup/error), returning `true` if ready within `timeout`.
-        public func waitReadable(timeout: Duration?) throws(IO.Error) -> Bool {
-            let flags = try waitReady(for: .read, timeout: timeout)
-            return flags.contains(.readable) || flags.contains(.hangup) || flags.contains(.error)
-        }
-
-        /// Waits until writable (or hangup/error), returning `true` if ready within `timeout`.
-        public func waitWritable(timeout: Duration?) throws(IO.Error) -> Bool {
-            let flags = try waitReady(for: .write, timeout: timeout)
-            return flags.contains(.writable) || flags.contains(.hangup) || flags.contains(.error)
-        }
+            /// Waits until writable (or hangup/error), returning `true` if ready within `timeout`.
+            public func waitWritable(timeout: Duration?) throws(IO.Error) -> Bool {
+                let flags = try waitReady(for: .write, timeout: timeout)
+                return flags.contains(.writable) || flags.contains(.hangup) || flags.contains(.error)
+            }
+        #endif
 
         /// Shuts down all or part of a full-duplex socket connection.
         public func shutdown(_ mode: ShutdownMode = .both) throws(IO.Error) {

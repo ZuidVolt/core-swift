@@ -375,23 +375,25 @@ extension Net {
             try self.borrow().tryWrite(from: buffer)
         }
 
-        /// Synchronous readiness wait (`poll(2)`). See `BorrowedSocket.waitReady(for:timeout:)`.
-        public func waitReady(
-            for interest: IO.Reactor.Interest,
-            timeout: Duration?
-        ) throws(IO.Error) -> IO.Reactor.Event.Flags {
-            try self.borrow().waitReady(for: interest, timeout: timeout)
-        }
+        #if AsyncIO
+            /// Synchronous readiness wait (`poll(2)`). See `BorrowedSocket.waitReady(for:timeout:)`.
+            public func waitReady(
+                for interest: IO.Reactor.Interest,
+                timeout: Duration?
+            ) throws(IO.Error) -> IO.Reactor.Event.Flags {
+                try self.borrow().waitReady(for: interest, timeout: timeout)
+            }
 
-        /// Waits until readable (or hangup/error) within `timeout`.
-        public func waitReadable(timeout: Duration?) throws(IO.Error) -> Bool {
-            try self.borrow().waitReadable(timeout: timeout)
-        }
+            /// Waits until readable (or hangup/error) within `timeout`.
+            public func waitReadable(timeout: Duration?) throws(IO.Error) -> Bool {
+                try self.borrow().waitReadable(timeout: timeout)
+            }
 
-        /// Waits until writable (or hangup/error) within `timeout`.
-        public func waitWritable(timeout: Duration?) throws(IO.Error) -> Bool {
-            try self.borrow().waitWritable(timeout: timeout)
-        }
+            /// Waits until writable (or hangup/error) within `timeout`.
+            public func waitWritable(timeout: Duration?) throws(IO.Error) -> Bool {
+                try self.borrow().waitWritable(timeout: timeout)
+            }
+        #endif
 
         /// `send(2)` with an explicit no-`SIGPIPE` request. See
         /// `BorrowedSocket.send(from:nosignal:)` for the platform contract.

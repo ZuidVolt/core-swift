@@ -1248,6 +1248,82 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
         }
     }
 
+    // Also compile CoreESP against the embedded Core module for esp32c6 (riscv32-none-none-eabi).
+    let espSources: [String] = {
+        guard let enumerator = fileManager.enumerator(atPath: "Sources/CoreESP") else { return [] }
+        var files: [String] = []
+        while let file = enumerator.nextObject() as? String {
+            if file.hasSuffix(".swift") { files.append("Sources/CoreESP/\(file)") }
+        }
+        return files.sorted()
+    }()
+    if !espSources.isEmpty {
+        let espTargetDir = "\(swiftCacheDir)/\(Target.esp32c6.rawValue)"
+        let espObjPath = "\(espTargetDir)/CoreESP.o"
+        let coreModulePath = "\(espTargetDir)/Core.swiftmodule"
+        let espRebuildNeeded = needsRebuild(
+            output: espObjPath,
+            inputs: espSources + [coreModulePath, modulemap],
+            dependencyMTime: newestHeaderMTime
+        )
+        if espRebuildNeeded {
+            var espArgs = [
+                "-enable-experimental-feature", "Embedded",
+                "-enable-experimental-feature", "Lifetimes",
+                "-enable-experimental-feature", "NonescapableTypes",
+                "-target", Target.esp32c6.swiftTriple(hostArch: hostArch),
+            ]
+            for flag in Target.esp32c6.swiftExtraXccFlags(hostArch: hostArch) { espArgs += ["-Xcc", flag] }
+            espArgs +=
+                [
+                    "-Xfrontend", "-function-sections",
+                    "-Xcc", "-std=c++20",
+                    "-Xcc", "-ffreestanding",
+                    "-Xcc", "-DCORE_FREESTANDING=1",
+                    "-Xcc", "-fno-exceptions",
+                    "-Xcc", "-fno-rtti",
+                    "-Xcc", "-nostdinc++",
+                    "-wmo", "-Osize",
+                    "-D", "Embedded",
+                    "-D", "CORE_FREESTANDING",
+                    "-parse-as-library",
+                    "-module-name", "CoreESP",
+                    "-package-name", "Core",
+                    "-cxx-interoperability-mode=default",
+                    "-I\(espTargetDir)",
+                    "-Xcc", "-fmodule-map-file=\(modulemap)",
+                    "-I\(cxxIncludeDir)",
+                    "-o", espObjPath, "-c",
+                ] + espSources
+
+            let espRes = runCommand(tool.swiftc, espArgs)
+            if espRes.exitCode != 0 {
+                reportFailure(
+                    title: "Swift Embedded CoreESP Compilation Failed",
+                    target: .esp32c6,
+                    targetDetail: "-target \(Target.esp32c6.swiftTriple(hostArch: hostArch)) "
+                        + Target.esp32c6.swiftExtraXccFlags(hostArch: hostArch).joined(separator: " "),
+                    unit: "Sources/CoreESP/**/*.swift (\(espSources.count) files)",
+                    category: "Embedded Swift Compilation Failure",
+                    details: [
+                        "Swift compiler: \(tool.swiftc) (\(tool.detail))",
+                        "Target object: \(espObjPath)",
+                        "Compiler exited with code \(espRes.exitCode)",
+                    ],
+                    suggestions: [
+                        "Ensure Sources/CoreESP uses only Embedded-safe constructs (gate host mocks with #if !Embedded).",
+                        "Keep ESP-IDF headers out of Swift; bridge via EspPlatform.Hooks C11 function pointers.",
+                    ],
+                    rawOutput: espRes.output
+                )
+            }
+            touch(path: espObjPath)
+            print("  ✓ CoreESP Swift [esp32c6] compiled (\(espSources.count) files → \(espObjPath))")
+        } else {
+            print("  ✓ CoreESP Swift [esp32c6] up to date (\(espObjPath))")
+        }
+    }
+
     // Hosted-macOS link+run IO smoke: compile Core plus the smoke entry point
     // for the host embedded configuration, link against hosted CoreCxx
     // (including the core_host_shim bridge), run natively, and require
