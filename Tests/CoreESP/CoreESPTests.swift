@@ -44,6 +44,42 @@ struct CoreESPTests {
         let u1 = try v1.withInstalled { try UUID.v4() }
         let u2 = try v2.withInstalled { try UUID.v4() }
         #expect(u1 == u2)
-        #expect(CoreESP.freeHeapBytes() == 0 || v1.freeHeap == 461_728)
+        #expect(v1.freeHeap == 461_728)
+    }
+
+    @Test("XiaoESP32C6 RF antenna switch configures GPIO3 and GPIO14")
+    func rfAntennaSwitch() throws {
+        let virtual = EspVirtualPlatform()
+        try virtual.withInstalled {
+            try CoreESP.XiaoESP32C6.selectAntenna(.externalUFL)
+            #expect(virtual.directions[3] == .output)
+            #expect(virtual.levels[3] == .low)
+            #expect(virtual.directions[14] == .output)
+            #expect(virtual.levels[14] == .high)
+
+            try CoreESP.XiaoESP32C6.selectAntenna(.internalCeramic)
+            #expect(virtual.levels[14] == .low)
+        }
+    }
+
+    @Test("CoreESP.installStandardIO routes IO.Backend fd 0/1 through EspVirtualPlatform")
+    func standardIORoundtrip() {
+        let virtual = EspVirtualPlatform()
+        virtual.feedConsoleInput("ping")
+        virtual.withInstalled {
+            let msg = "hello esp"
+            let written = msg.utf8.withContiguousStorageIfAvailable { buf in
+                IO.Backend.current.write(1, buf.baseAddress, buf.count)
+            }
+            #expect(written == 9)
+            #expect(virtual.consoleOutputString == "hello esp")
+
+            var rx = [UInt8](repeating: 0, count: 8)
+            let n = rx.withUnsafeMutableBytes { raw in
+                IO.Backend.current.read(0, raw.baseAddress, raw.count)
+            }
+            #expect(n == 4)
+            #expect(String(decoding: rx[0..<4], as: UTF8.self) == "ping")
+        }
     }
 }

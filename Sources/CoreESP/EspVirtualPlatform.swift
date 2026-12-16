@@ -14,6 +14,9 @@
         public var levels: [EspGPIO.Level]
         public var clockMicros: UInt64
         public var freeHeap: UInt32
+        public var consoleOutput: [UInt8]
+        public var consoleInput: [UInt8]
+        private var consoleInputOffset: Int
         private var rngCounter: UInt64
         private let rngKey: UInt64
 
@@ -23,8 +26,19 @@
             self.levels = Array(repeating: .low, count: Self.pinCount)
             self.clockMicros = 0
             self.freeHeap = freeHeap
+            self.consoleOutput = []
+            self.consoleInput = []
+            self.consoleInputOffset = 0
             self.rngCounter = 0
             self.rngKey = Squares.deriveKey(from: seed)
+        }
+
+        public var consoleOutputString: String {
+            String(decoding: consoleOutput, as: UTF8.self)
+        }
+
+        public func feedConsoleInput(_ text: String) {
+            consoleInput.append(contentsOf: text.utf8)
         }
 
         public func makeHooks() -> EspPlatform.Hooks {
@@ -85,6 +99,30 @@
                     let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
                     return plat.freeHeap
                 },
+                consoleWrite: { rawCtx, buf, count in
+                    guard let rawCtx, let buf, count >= 0 else { return -1 }
+                    if count == 0 { return 0 }
+                    let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                    let src = buf.assumingMemoryBound(to: UInt8.self)
+                    for i in 0..<count {
+                        plat.consoleOutput.append(src[i])
+                    }
+                    return count
+                },
+                consoleRead: { rawCtx, buf, count in
+                    guard let rawCtx, let buf, count >= 0 else { return -1 }
+                    if count == 0 { return 0 }
+                    let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                    let available = plat.consoleInput.count - plat.consoleInputOffset
+                    if available <= 0 { return 0 }
+                    let toCopy = min(count, available)
+                    let dst = buf.assumingMemoryBound(to: UInt8.self)
+                    for i in 0..<toCopy {
+                        dst[i] = plat.consoleInput[plat.consoleInputOffset + i]
+                    }
+                    plat.consoleInputOffset += toCopy
+                    return toCopy
+                },
                 context: ctx
             )
         }
@@ -95,11 +133,13 @@
             let prevPlatform = EspPlatform.current
             let prevEntropy = Entropy.Backend.defaultBackend
             let prevClock = Clock.backend
+            let prevIO = IO.Backend.defaultBackend
             CoreESP.initialize(with: makeHooks())
             defer {
                 EspPlatform.current = prevPlatform
                 Entropy.Backend.defaultBackend = prevEntropy
                 Clock.backend = prevClock
+                IO.Backend.defaultBackend = prevIO
             }
             return try body()
         }

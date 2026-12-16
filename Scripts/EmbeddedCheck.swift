@@ -1293,6 +1293,8 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                     "-I\(espTargetDir)",
                     "-Xcc", "-fmodule-map-file=\(modulemap)",
                     "-I\(cxxIncludeDir)",
+                    "-emit-module",
+                    "-emit-module-path", "\(espTargetDir)/CoreESP.swiftmodule",
                     "-o", espObjPath, "-c",
                 ] + espSources
 

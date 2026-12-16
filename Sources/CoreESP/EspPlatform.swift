@@ -46,6 +46,18 @@ public enum EspPlatform {
         UnsafeMutableRawPointer?
     ) -> UInt32
 
+    public typealias ConsoleWriteHook = @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafeRawPointer?,
+        Int
+    ) -> Int
+
+    public typealias ConsoleReadHook = @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafeMutableRawPointer?,
+        Int
+    ) -> Int
+
     public struct Hooks: Copyable, @unchecked Sendable {
         public var gpioConfig: GpioConfigHook
         public var gpioRead: GpioReadHook
@@ -54,6 +66,8 @@ public enum EspPlatform {
         public var delayMicros: DelayMicrosHook
         public var fillRandom: FillRandomHook
         public var freeHeapBytes: FreeHeapHook
+        public var consoleWrite: ConsoleWriteHook
+        public var consoleRead: ConsoleReadHook
         public var context: UnsafeMutableRawPointer?
 
         public init(
@@ -64,6 +78,8 @@ public enum EspPlatform {
             delayMicros: DelayMicrosHook? = nil,
             fillRandom: FillRandomHook? = nil,
             freeHeapBytes: FreeHeapHook? = nil,
+            consoleWrite: ConsoleWriteHook? = nil,
+            consoleRead: ConsoleReadHook? = nil,
             context: UnsafeMutableRawPointer? = nil
         ) {
             self.gpioConfig = gpioConfig ?? { _, _, _, _ in -1 }
@@ -73,6 +89,8 @@ public enum EspPlatform {
             self.delayMicros = delayMicros ?? { _, _ in }
             self.fillRandom = fillRandom ?? { _, _, _ in -1 }
             self.freeHeapBytes = freeHeapBytes ?? { _ in 0 }
+            self.consoleWrite = consoleWrite ?? { _, _, _ in -1 }
+            self.consoleRead = consoleRead ?? { _, _, _ in -1 }
             self.context = context
         }
 

@@ -15,6 +15,38 @@ public enum CoreESP {
         public static let rfSwitchSelect = EspGPIO.Pin(14)
         /// Boot button (GPIO9, active-low).
         public static let bootButton = EspGPIO.Pin(9)
+
+        public enum Antenna: UInt8, Sendable, Equatable, BitwiseCopyable {
+            /// Built-in ceramic chip antenna (GPIO14 = low).
+            case internalCeramic = 0
+            /// External u.FL connector antenna (GPIO14 = high).
+            case externalUFL = 1
+        }
+
+        /// Powers the RF antenna switch (GPIO3 = low) and selects the active antenna (GPIO14).
+        public static func selectAntenna(_ antenna: Antenna) throws(EspGPIO.Error) {
+            try rfSwitchEnable.configure(direction: .output, pull: .none)
+            try rfSwitchEnable.setLow()
+            try rfSwitchSelect.configure(direction: .output, pull: .none)
+            try rfSwitchSelect.write(antenna == .internalCeramic ? .low : .high)
+        }
+    }
+
+    /// Configures `Core.IO.Backend.defaultBackend` to route fd 0 (stdin) and fd 1/2 (stdout/stderr)
+    /// through `EspPlatform.current.consoleRead` / `consoleWrite` (mirrors `CorePico.installStandardIO()`).
+    public static func installStandardIO() {
+        IO.Backend.defaultBackend = IO.Backend.defaultBackend.with {
+            $0.readHook = { _, fd, buf, count in
+                guard fd == 0 else { return -1 }
+                let hooks = EspPlatform.current
+                return hooks.consoleRead(hooks.context, buf, count)
+            }
+            $0.writeHook = { _, fd, buf, count in
+                guard fd == 1 || fd == 2 else { return -1 }
+                let hooks = EspPlatform.current
+                return hooks.consoleWrite(hooks.context, buf, count)
+            }
+        }
     }
 
     /// Configures `Core.Clock.backend` with the ESP32 1 MHz monotonic timer (mirrors `CorePico.installClock()`).
@@ -41,6 +73,7 @@ public enum CoreESP {
     /// (mirrors `CorePico.install()`). Leaves `Allocator.default` zero-heap by default.
     public static func install() {
         installClock()
+        installStandardIO()
         installEntropy()
     }
 
