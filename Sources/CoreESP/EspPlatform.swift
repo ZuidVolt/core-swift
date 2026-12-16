@@ -67,6 +67,28 @@ public enum EspPlatform {
             Int
         ) -> Int
 
+    public typealias WatchdogStartHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UInt32
+        ) -> Void
+
+    public typealias WatchdogFeedHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?
+        ) -> Void
+
+    public typealias WatchdogRebootHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UInt32
+        ) -> Void
+
+    public typealias WatchdogBootReasonHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?
+        ) -> UInt32
+
     #if Net
         public typealias WifiInitHook =
             @convention(c) (
@@ -105,6 +127,10 @@ public enum EspPlatform {
         public var freeHeapBytes: FreeHeapHook
         public var consoleWrite: ConsoleWriteHook
         public var consoleRead: ConsoleReadHook
+        public var watchdogStart: WatchdogStartHook
+        public var watchdogFeed: WatchdogFeedHook
+        public var watchdogReboot: WatchdogRebootHook
+        public var watchdogBootReason: WatchdogBootReasonHook
         #if Net
             public var wifiInit: WifiInitHook
             public var wifiConnect: WifiConnectHook
@@ -134,6 +160,10 @@ public enum EspPlatform {
             self.freeHeapBytes = freeHeapBytes ?? { _ in 0 }
             self.consoleWrite = consoleWrite ?? { _, _, _ in -1 }
             self.consoleRead = consoleRead ?? { _, _, _ in -1 }
+            self.watchdogStart = { _, _ in }
+            self.watchdogFeed = { _ in }
+            self.watchdogReboot = { _, _ in }
+            self.watchdogBootReason = { _ in 0 }
             #if Net
                 self.wifiInit = { _ in -1 }
                 self.wifiConnect = { _, _, _, _, _ in -1 }
@@ -153,7 +183,22 @@ public enum EspPlatform {
         }
     }
 
-    public nonisolated(unsafe) static var current = Hooks()
+    public nonisolated(unsafe) static var defaultHooks = Hooks()
+
+    #if !Embedded
+        @TaskLocal
+        public static var localHooks: Hooks?
+
+        public static var current: Hooks {
+            get { localHooks ?? defaultHooks }
+            set { defaultHooks = newValue }
+        }
+    #else
+        public static var current: Hooks {
+            get { defaultHooks }
+            set { defaultHooks = newValue }
+        }
+    #endif
 
     // MARK: - Unconfigured stubs
 

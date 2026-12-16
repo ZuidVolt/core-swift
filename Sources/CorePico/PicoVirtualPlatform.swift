@@ -4,7 +4,6 @@
     #if !Embedded
 
         public import Core
-        import Foundation
 
         /// In-memory virtual platform simulating a Raspberry Pi Pico (RP2040) SoC on host systems.
         ///

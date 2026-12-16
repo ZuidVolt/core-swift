@@ -2,7 +2,7 @@ import Core
 import CoreESP
 import Testing
 
-@Suite("CoreESP Foundation", .serialized)
+@Suite("CoreESP Foundation")
 struct CoreESPTests {
     @Test("GPIO configure, write, read, and toggle on EspVirtualPlatform")
     func gpioRoundtrip() throws {
@@ -113,4 +113,25 @@ struct CoreESPTests {
             }
         }
     #endif
+
+    @Test("EspWatchdog start, feed, reboot, and bootReason on EspVirtualPlatform")
+    func watchdogLifecycle() {
+        let virtual = EspVirtualPlatform()
+        virtual.withInstalled {
+            let wdt = EspWatchdog()
+            let initialCaused = wdt.causedReboot
+            #expect(!initialCaused)
+            wdt.start(timeout: .seconds(5))
+            #expect(virtual.watchdogTimeoutMicros == 5_000_000)
+
+            wdt.feed()
+            wdt.feed()
+            #expect(virtual.watchdogFeedCount == 2)
+
+            wdt.reboot(reason: 0xCAFE)
+            let afterReboot = wdt.causedReboot
+            #expect(afterReboot)
+            #expect(EspWatchdog.bootReason == 0xCAFE)
+        }
+    }
 }

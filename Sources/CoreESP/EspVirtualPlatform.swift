@@ -16,6 +16,9 @@
         public var freeHeap: UInt32
         public var consoleOutput: [UInt8]
         public var consoleInput: [UInt8]
+        public var watchdogTimeoutMicros: UInt32? = nil
+        public var watchdogFeedCount: Int = 0
+        public var watchdogBootReason: UInt32 = 0
         #if Net
             public var wifiInitialized: Bool = false
             public var wifiConnectedSSID: String? = nil
@@ -135,6 +138,26 @@
                 },
                 context: ctx
             )
+            hooks.watchdogStart = { rawCtx, timeoutUs in
+                guard let rawCtx else { return }
+                let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                plat.watchdogTimeoutMicros = timeoutUs
+            }
+            hooks.watchdogFeed = { rawCtx in
+                guard let rawCtx else { return }
+                let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                plat.watchdogFeedCount += 1
+            }
+            hooks.watchdogReboot = { rawCtx, reason in
+                guard let rawCtx else { return }
+                let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                plat.watchdogBootReason = reason
+            }
+            hooks.watchdogBootReason = { rawCtx in
+                guard let rawCtx else { return 0 }
+                let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                return plat.watchdogBootReason
+            }
             #if Net
                 hooks.wifiInit = { rawCtx in
                     guard let rawCtx else { return -1 }
@@ -172,21 +195,35 @@
             return hooks
         }
 
-        /// Runs `body` with this virtual platform installed on `EspPlatform.current`
-        /// and `Entropy.Backend.defaultBackend`, restoring previous state on exit.
-        public func withInstalled<R, E: Swift.Error>(_ body: () throws(E) -> R) throws(E) -> R {
-            let prevPlatform = EspPlatform.current
-            let prevEntropy = Entropy.Backend.defaultBackend
-            let prevClock = Clock.backend
-            let prevIO = IO.Backend.defaultBackend
-            CoreESP.initialize(with: makeHooks())
-            defer {
-                EspPlatform.current = prevPlatform
-                Entropy.Backend.defaultBackend = prevEntropy
-                Clock.backend = prevClock
-                IO.Backend.defaultBackend = prevIO
+        /// Runs `body` with this virtual platform scoped via `@TaskLocal` across
+        /// `EspPlatform`, `Entropy.Backend`, and `IO.Backend` (safe for parallel tests).
+        @diagnose(UntypedThrows, as: ignored, reason: "TaskLocal.withValue is untyped rethrows; host test double only")
+        public func withInstalled<R>(_ body: () throws -> R) rethrows -> R {
+            let hooks = makeHooks()
+            let entropy = Entropy.Backend(
+                fill: { _, ptr, len in
+                    let h = EspPlatform.current
+                    return h.fillRandom(h.context, ptr, len)
+                },
+                context: nil
+            )
+            let ioBackend = IO.Backend.defaultBackend.with {
+                $0.readHook = { _, fd, buf, count in
+                    guard fd == 0 else { return -1 }
+                    let h = EspPlatform.current
+                    return h.consoleRead(h.context, buf, count)
+                }
+                $0.writeHook = { _, fd, buf, count in
+                    guard fd == 1 || fd == 2 else { return -1 }
+                    let h = EspPlatform.current
+                    return h.consoleWrite(h.context, buf, count)
+                }
             }
-            return try body()
+            return try EspPlatform.$localHooks.withValue(hooks) {
+                try Entropy.Backend.with(entropy) {
+                    try IO.Backend.with(ioBackend, body)
+                }
+            }
         }
     }
 #endif
