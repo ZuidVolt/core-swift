@@ -9,54 +9,63 @@
 import Core
 
 public enum EspPlatform {
-    public typealias GpioConfigHook = @convention(c) (
-        UnsafeMutableRawPointer?,
-        UInt32,  // pin
-        UInt8,   // direction (0=in, 1=out, 2=inout)
-        UInt8    // pull (0=none, 1=up, 2=down)
-    ) -> Int32
+    public typealias GpioConfigHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UInt32,  // pin
+            UInt8,  // direction (0=in, 1=out, 2=inout)
+            UInt8  // pull (0=none, 1=up, 2=down)
+        ) -> Int32
 
-    public typealias GpioReadHook = @convention(c) (
-        UnsafeMutableRawPointer?,
-        UInt32   // pin
-    ) -> Int32
+    public typealias GpioReadHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UInt32  // pin
+        ) -> Int32
 
-    public typealias GpioWriteHook = @convention(c) (
-        UnsafeMutableRawPointer?,
-        UInt32,  // pin
-        UInt8    // level (0=low, 1=high)
-    ) -> Int32
+    public typealias GpioWriteHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UInt32,  // pin
+            UInt8  // level (0=low, 1=high)
+        ) -> Int32
 
-    public typealias ClockMicrosHook = @convention(c) (
-        UnsafeMutableRawPointer?
-    ) -> UInt64
+    public typealias ClockMicrosHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?
+        ) -> UInt64
 
-    public typealias DelayMicrosHook = @convention(c) (
-        UnsafeMutableRawPointer?,
-        UInt64
-    ) -> Void
+    public typealias DelayMicrosHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UInt64
+        ) -> Void
 
-    public typealias FillRandomHook = @convention(c) (
-        UnsafeMutableRawPointer?,
-        UnsafeMutableRawPointer?,
-        Int
-    ) -> Int32
+    public typealias FillRandomHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UnsafeMutableRawPointer?,
+            Int
+        ) -> Int32
 
-    public typealias FreeHeapHook = @convention(c) (
-        UnsafeMutableRawPointer?
-    ) -> UInt32
+    public typealias FreeHeapHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?
+        ) -> UInt32
 
-    public typealias ConsoleWriteHook = @convention(c) (
-        UnsafeMutableRawPointer?,
-        UnsafeRawPointer?,
-        Int
-    ) -> Int
+    public typealias ConsoleWriteHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UnsafeRawPointer?,
+            Int
+        ) -> Int
 
-    public typealias ConsoleReadHook = @convention(c) (
-        UnsafeMutableRawPointer?,
-        UnsafeMutableRawPointer?,
-        Int
-    ) -> Int
+    public typealias ConsoleReadHook =
+        @convention(c) (
+            UnsafeMutableRawPointer?,
+            UnsafeMutableRawPointer?,
+            Int
+        ) -> Int
 
     public struct Hooks: Copyable, @unchecked Sendable {
         public var gpioConfig: GpioConfigHook
@@ -96,15 +105,15 @@ public enum EspPlatform {
 
         @inlinable
         public func with<E: Swift.Error>(
-            _ configure: (inout Hooks) throws(E) -> Void
-        ) throws(E) -> Hooks {
+            _ configure: (inout Self) throws(E) -> Void
+        ) throws(E) -> Self {
             var copy = self
             try configure(&copy)
             return copy
         }
     }
 
-    public nonisolated(unsafe) static var current: Hooks = Hooks()
+    public nonisolated(unsafe) static var current = Hooks()
 
     // MARK: - Unconfigured stubs
 

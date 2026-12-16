@@ -22,7 +22,7 @@ public enum EspGPIO {
         case high = 1
 
         @inlinable
-        public var inverted: Level {
+        public var inverted: Self {
             self == .low ? .high : .low
         }
     }

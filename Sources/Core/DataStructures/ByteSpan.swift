@@ -70,15 +70,14 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     /// Borrows the underlying buffer pointer within a scoped closure.
     @inlinable
-    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) throws(E) -> R
-    {
+    public func withUnsafeBufferPointer<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) throws(E) -> R {
         try bytes.withUnsafeBufferPointer(body)
     }
 
     /// Borrows the underlying bytes as an UnsafeRawBufferPointer within a scoped closure.
     @inlinable
     public func withUnsafeBytes<R, E: Error>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) throws(E) -> R {
-        try bytes.withUnsafeBufferPointer { (buf) throws(E) -> R in
+        try bytes.withUnsafeBufferPointer { buf throws(E) -> R in
             try body(UnsafeRawBufferPointer(buf))
         }
     }
@@ -370,8 +369,7 @@ public struct ByteSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable {
 
     @inlinable
     public func tryRead<T: FixedWidthInteger>(_ type: T.Type, at offset: Int = 0, endianness: Endianness = .little)
-        -> T?
-    {
+        -> T? {
         let size = MemoryLayout<T>.size
         guard offset >= 0, offset + size <= count else { return nil }
         return read(type, at: offset, endianness: endianness)

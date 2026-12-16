@@ -10,7 +10,7 @@ public struct UUID: Sendable, BitwiseCopyable, Equatable, Hashable, Comparable {
     /// Least-significant 64 bits (bytes 8...15 in big-endian order).
     public var low: UInt64
 
-    public static let zero = UUID(high: 0, low: 0)
+    public static let zero = Self(high: 0, low: 0)
 
     @inline(__always)
     public init(high: UInt64, low: UInt64) {
@@ -37,7 +37,7 @@ public struct UUID: Sendable, BitwiseCopyable, Equatable, Hashable, Comparable {
     }
 
     @inline(__always)
-    public static func < (lhs: UUID, rhs: UUID) -> Bool {
+    public static func < (lhs: Self, rhs: Self) -> Bool {
         if lhs.high != rhs.high { return lhs.high < rhs.high }
         return lhs.low < rhs.low
     }
@@ -45,32 +45,32 @@ public struct UUID: Sendable, BitwiseCopyable, Equatable, Hashable, Comparable {
     // MARK: - Generators
 
     /// Generates an RFC 9562 Version 4 (random) UUID using `Entropy.Backend.current`.
-    public static func v4() throws(Entropy.Error) -> UUID {
+    public static func v4() throws(Entropy.Error) -> Self {
         let r0 = try Entropy.nextUInt64()
         let r1 = try Entropy.nextUInt64()
         // Version 4: bits 48..51 (high nibble of byte 6 = bits 12..15 of `high`) = 0100
         let hi = (r0 & 0xFFFF_FFFF_FFFF_0FFF) | 0x0000_0000_0000_4000
         // Variant 1 (RFC 9562): top 2 bits of byte 8 (bits 62..63 of `low`) = 10
         let lo = (r1 & 0x3FFF_FFFF_FFFF_FFFF) | 0x8000_0000_0000_0000
-        return UUID(high: hi, low: lo)
+        return Self(high: hi, low: lo)
     }
 
     /// Generates an RFC 9562 Version 7 (Unix-epoch millisecond sortable) UUID
     /// using `WallClock.now()` and `Entropy.Backend.current`.
-    public static func v7() throws(Entropy.Error) -> UUID {
+    public static func v7() throws(Entropy.Error) -> Self {
         let unixMs = UInt64(max(0, WallClock.now().epochNanos / 1_000_000))
         return try v7(unixMilliseconds: unixMs)
     }
 
     /// Generates an RFC 9562 Version 7 UUID for an explicit Unix millisecond timestamp.
-    public static func v7(unixMilliseconds: UInt64) throws(Entropy.Error) -> UUID {
+    public static func v7(unixMilliseconds: UInt64) throws(Entropy.Error) -> Self {
         let r0 = try Entropy.nextUInt64()
         let r1 = try Entropy.nextUInt64()
         // Top 48 bits: unix_ts_ms, next 4 bits: version 7 (0x7), bottom 12 bits: rand_a
         let hi = ((unixMilliseconds & 0xFFFF_FFFF_FFFF) << 16) | 0x7000 | (r0 & 0x0FFF)
         // Top 2 bits: variant 10, bottom 62 bits: rand_b
         let lo = (r1 & 0x3FFF_FFFF_FFFF_FFFF) | 0x8000_0000_0000_0000
-        return UUID(high: hi, low: lo)
+        return Self(high: hi, low: lo)
     }
 
     /// RFC 9562 version nibble (e.g. `4` for v4, `7` for v7).
@@ -128,7 +128,7 @@ public struct UUID: Sendable, BitwiseCopyable, Equatable, Hashable, Comparable {
     }
 
     /// Parses a canonical 36-byte hyphenated UUID (`8-4-4-4-12`, either case).
-    public static func parse(_ span: ByteSpan) -> UUID? {
+    public static func parse(_ span: ByteSpan) -> Self? {
         guard span.count == 36 else { return nil }
         guard span[8] == 45, span[13] == 45, span[18] == 45, span[23] == 45 else { return nil }
 
@@ -153,7 +153,7 @@ public struct UUID: Sendable, BitwiseCopyable, Equatable, Hashable, Comparable {
             | (parseByte(32, bad: &bad) << 8) | parseByte(34, bad: &bad)
 
         guard (bad & 0xF0) == 0 else { return nil }
-        return UUID(high: hi, low: lo)
+        return Self(high: hi, low: lo)
     }
 }
 
@@ -168,9 +168,11 @@ public struct UUID: Sendable, BitwiseCopyable, Equatable, Hashable, Comparable {
 
         public init?(_ string: String) {
             var copy = string
-            guard let parsed = copy.withUTF8({ utf8 in
-                UUID.parse(ByteSpan(Span(_unsafeElements: utf8)))
-            }) else {
+            guard
+                let parsed = copy.withUTF8({ utf8 in
+                    Self.parse(ByteSpan(Span(_unsafeElements: utf8)))
+                })
+            else {
                 return nil
             }
             self = parsed

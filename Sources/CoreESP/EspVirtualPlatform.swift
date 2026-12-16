@@ -45,9 +45,10 @@
             let ctx = Unmanaged.passUnretained(self).toOpaque()
             return EspPlatform.Hooks(
                 gpioConfig: { rawCtx, pin, dir, pull in
+                    // swiftlint:disable:next prefer_self_in_static_references
                     guard let rawCtx, Int(pin) < EspVirtualPlatform.pinCount,
-                          let d = EspGPIO.Direction(rawValue: dir),
-                          let p = EspGPIO.Pull(rawValue: pull)
+                        let d = EspGPIO.Direction(rawValue: dir),
+                        let p = EspGPIO.Pull(rawValue: pull)
                     else { return -1 }
                     let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
                     plat.directions[Int(pin)] = d
@@ -55,13 +56,15 @@
                     return 0
                 },
                 gpioRead: { rawCtx, pin in
+                    // swiftlint:disable:next prefer_self_in_static_references
                     guard let rawCtx, Int(pin) < EspVirtualPlatform.pinCount else { return -1 }
                     let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
                     return Int32(plat.levels[Int(pin)].rawValue)
                 },
                 gpioWrite: { rawCtx, pin, level in
+                    // swiftlint:disable:next prefer_self_in_static_references
                     guard let rawCtx, Int(pin) < EspVirtualPlatform.pinCount,
-                          let l = EspGPIO.Level(rawValue: level)
+                        let l = EspGPIO.Level(rawValue: level)
                     else { return -1 }
                     let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
                     plat.levels[Int(pin)] = l

@@ -55,8 +55,7 @@ import CoreCxx
 
     @usableFromInline
     internal func hostRead(_ context: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeMutableRawPointer?, count: Int)
-        -> Int
-    {
+        -> Int {
         guard let buf else { return -1 }
         #if canImport(Darwin)
             return Darwin.read(fd, buf, count)
@@ -91,6 +90,54 @@ import CoreCxx
         #elseif canImport(Musl)
             return Musl.send(fd, buf, count, flags)
         #endif
+    }
+
+    @usableFromInline
+    internal func hostSendTo(
+        _ context: UnsafeMutableRawPointer?,
+        fd: Int32,
+        buf: UnsafeRawPointer?,
+        count: Int,
+        flags: Int32,
+        addr: UnsafeRawPointer?,
+        addrLen: UInt32
+    ) -> Int {
+        guard let buf else { return -1 }
+        let sockAddr = addr?.assumingMemoryBound(to: sockaddr.self)
+        #if canImport(Darwin)
+            return Darwin.sendto(fd, buf, count, flags, sockAddr, socklen_t(addrLen))
+        #elseif canImport(Glibc)
+            return Glibc.sendto(fd, buf, count, flags, sockAddr, socklen_t(addrLen))
+        #elseif canImport(Musl)
+            return Musl.sendto(fd, buf, count, flags, sockAddr, socklen_t(addrLen))
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostRecvFrom(
+        _ context: UnsafeMutableRawPointer?,
+        fd: Int32,
+        buf: UnsafeMutableRawPointer?,
+        count: Int,
+        flags: Int32,
+        addr: UnsafeMutableRawPointer?,
+        addrLen: UnsafeMutablePointer<UInt32>?
+    ) -> Int {
+        guard let buf else { return -1 }
+        let sockAddr = addr?.assumingMemoryBound(to: sockaddr.self)
+        var slen: socklen_t = addrLen.map { socklen_t($0.pointee) } ?? 0
+        let rc: Int = withUnsafeMutablePointer(to: &slen) { slenPtr in
+            let lenArg: UnsafeMutablePointer<socklen_t>? = addrLen != nil ? slenPtr : nil
+            #if canImport(Darwin)
+                return Darwin.recvfrom(fd, buf, count, flags, sockAddr, lenArg)
+            #elseif canImport(Glibc)
+                return Glibc.recvfrom(fd, buf, count, flags, sockAddr, lenArg)
+            #elseif canImport(Musl)
+                return Musl.recvfrom(fd, buf, count, flags, sockAddr, lenArg)
+            #endif
+        }
+        addrLen?.pointee = UInt32(slen)
+        return rc
     }
 
     @usableFromInline
@@ -147,8 +194,7 @@ import CoreCxx
 
     @usableFromInline
     internal func hostPipe(_ context: UnsafeMutableRawPointer?, fds: UnsafeMutablePointer<Int32>?, flags: Int32)
-        -> Int32
-    {
+        -> Int32 {
         guard let fds else { return -1 }
         return core_pipe2(fds, flags)
     }
@@ -228,8 +274,7 @@ import CoreCxx
 
     @usableFromInline
     internal func hostWritev(_ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeRawPointer?, count: Int32)
-        -> Int
-    {
+        -> Int {
         Int(core_writev(fd, iovs, count))
     }
 
@@ -237,8 +282,7 @@ import CoreCxx
     internal func hostReadv(
         _ context: UnsafeMutableRawPointer?, fd: Int32, iovs: UnsafeMutableRawPointer?, count: Int32
     )
-        -> Int
-    {
+        -> Int {
         Int(core_readv(fd, iovs, count))
     }
 

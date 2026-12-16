@@ -110,6 +110,32 @@
     ) -> Int {
         panic("IO.Backend unconfigured")
     }
+
+    @usableFromInline
+    internal func unconfiguredSendTo(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: UnsafeRawPointer?,
+        _: Int,
+        _: Int32,
+        _: UnsafeRawPointer?,
+        _: UInt32
+    ) -> Int {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredRecvFrom(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: UnsafeMutableRawPointer?,
+        _: Int,
+        _: Int32,
+        _: UnsafeMutableRawPointer?,
+        _: UnsafeMutablePointer<UInt32>?
+    ) -> Int {
+        panic("IO.Backend unconfigured")
+    }
     @usableFromInline
     internal func unconfiguredPRead(
         _: UnsafeMutableRawPointer?,
@@ -258,8 +284,7 @@
     }
     @usableFromInline
     internal func unconfiguredReactorCtl(_: UnsafeMutableRawPointer?, _: CInt, _: CInt, _: CInt, _: UInt32, _: UInt64)
-        -> CInt
-    {
+        -> CInt {
         panic("IO.Backend unconfigured")
     }
     @usableFromInline

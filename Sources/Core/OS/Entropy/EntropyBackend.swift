@@ -8,11 +8,12 @@
 
 /// C-convention hook filling `count` cryptographically secure random bytes into `dst`.
 /// Returns `0` on success, non-zero on failure.
-public typealias FillRandomHook = @convention(c) (
-    UnsafeMutableRawPointer?,
-    UnsafeMutableRawPointer?,
-    Int
-) -> Int32
+public typealias FillRandomHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafeMutableRawPointer?,
+        Int
+    ) -> Int32
 
 public enum Entropy {
     public enum Error: Swift.Error, Sendable, Equatable {
@@ -104,19 +105,19 @@ public enum Entropy {
     // MARK: - High-Level Helpers
 
     /// Fills `destination` with random bytes from `Entropy.Backend.current`.
-    public static func fill(_ destination: inout MutableByteSpan) throws(Entropy.Error) {
+    public static func fill(_ destination: inout MutableByteSpan) throws(Self.Error) {
         guard !destination.isEmpty else { return }
         let rc: Int32 = destination.withUnsafeMutableBufferPointer { buf in
-            Entropy.Backend.current.fill(buf.baseAddress, buf.count)
+            Self.Backend.current.fill(buf.baseAddress, buf.count)
         }
         guard rc == 0 else { throw .unavailable }
     }
 
     /// Returns a random `UInt64` from `Entropy.Backend.current`.
-    public static func nextUInt64() throws(Entropy.Error) -> UInt64 {
+    public static func nextUInt64() throws(Self.Error) -> UInt64 {
         var value: UInt64 = 0
         let rc = withUnsafeMutableBytes(of: &value) { raw in
-            Entropy.Backend.current.fill(raw.baseAddress, raw.count)
+            Self.Backend.current.fill(raw.baseAddress, raw.count)
         }
         guard rc == 0 else { throw .unavailable }
         return value

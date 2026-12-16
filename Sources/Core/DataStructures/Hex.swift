@@ -207,7 +207,7 @@ public enum Hex {
                     guard outLen > 0 else { return [] }
                     var out = [UInt8](repeating: 0, count: outLen)
                     let src = ByteSpan(Span(_unsafeElements: utf8))
-                    _ = try out.withMutableByteSpan { (dst) throws(DecodeError) -> Int in
+                    _ = try out.withMutableByteSpan { dst throws(DecodeError) -> Int in
                         try decode(src, into: &dst)
                     }
                     return out
