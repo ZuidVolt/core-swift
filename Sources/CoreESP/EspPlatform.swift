@@ -67,6 +67,34 @@ public enum EspPlatform {
             Int
         ) -> Int
 
+    #if Net
+        public typealias WifiInitHook =
+            @convention(c) (
+                UnsafeMutableRawPointer?
+            ) -> Int32
+
+        public typealias WifiConnectHook =
+            @convention(c) (
+                UnsafeMutableRawPointer?,
+                UnsafePointer<UInt8>?,
+                Int,
+                UnsafePointer<UInt8>?,
+                Int
+            ) -> Int32
+
+        public typealias WifiDisconnectHook =
+            @convention(c) (
+                UnsafeMutableRawPointer?
+            ) -> Int32
+
+        public typealias WifiStatusHook =
+            @convention(c) (
+                UnsafeMutableRawPointer?,
+                UnsafeMutablePointer<UInt32>?,
+                UnsafeMutablePointer<Int8>?
+            ) -> Int32
+    #endif
+
     public struct Hooks: Copyable, @unchecked Sendable {
         public var gpioConfig: GpioConfigHook
         public var gpioRead: GpioReadHook
@@ -77,6 +105,12 @@ public enum EspPlatform {
         public var freeHeapBytes: FreeHeapHook
         public var consoleWrite: ConsoleWriteHook
         public var consoleRead: ConsoleReadHook
+        #if Net
+            public var wifiInit: WifiInitHook
+            public var wifiConnect: WifiConnectHook
+            public var wifiDisconnect: WifiDisconnectHook
+            public var wifiStatus: WifiStatusHook
+        #endif
         public var context: UnsafeMutableRawPointer?
 
         public init(
@@ -100,6 +134,12 @@ public enum EspPlatform {
             self.freeHeapBytes = freeHeapBytes ?? { _ in 0 }
             self.consoleWrite = consoleWrite ?? { _, _, _ in -1 }
             self.consoleRead = consoleRead ?? { _, _, _ in -1 }
+            #if Net
+                self.wifiInit = { _ in -1 }
+                self.wifiConnect = { _, _, _, _, _ in -1 }
+                self.wifiDisconnect = { _ in -1 }
+                self.wifiStatus = { _, _, _ in -1 }
+            #endif
             self.context = context
         }
 

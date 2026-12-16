@@ -78,5 +78,19 @@ struct IPAndPrefixTests {
         try sock.setReusePort(true)
         try sock.setTTL(64)
     }
+
+    @Test("IPv4-mapped IPv6 unmapped/mappedV6 and Net.Address.ip bridge")
+    func ipv4MappedNormalizationAndBridge() {
+        let v4 = Net.IP.v4(100, 64, 0, 1)
+        let mapped = v4.mappedV6()
+        #expect(mapped.isV6)
+        #expect(mapped.isIPv4Mapped)
+        #expect(mapped.unmapped() == v4)
+        #expect(v4.unmapped() == v4)
+
+        let addr = Net.Address.from(ip: v4, port: 41641)
+        #expect(addr.ip == v4)
+        #expect(addr.port == 41641)
+    }
 }
 #endif

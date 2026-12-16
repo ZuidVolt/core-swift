@@ -16,6 +16,13 @@
         public var freeHeap: UInt32
         public var consoleOutput: [UInt8]
         public var consoleInput: [UInt8]
+        #if Net
+            public var wifiInitialized: Bool = false
+            public var wifiConnectedSSID: String? = nil
+            public var wifiAssignedIPv4: UInt32 = 0xC0A8_012A  // 192.168.1.42
+            public var wifiSimulatedRSSI: Int8 = -48
+            public var wifiFailNextConnect: Bool = false
+        #endif
         private var consoleInputOffset: Int
         private var rngCounter: UInt64
         private let rngKey: UInt64
@@ -43,7 +50,7 @@
 
         public func makeHooks() -> EspPlatform.Hooks {
             let ctx = Unmanaged.passUnretained(self).toOpaque()
-            return EspPlatform.Hooks(
+            var hooks = EspPlatform.Hooks(
                 gpioConfig: { rawCtx, pin, dir, pull in
                     // swiftlint:disable:next prefer_self_in_static_references
                     guard let rawCtx, Int(pin) < EspVirtualPlatform.pinCount,
@@ -128,6 +135,41 @@
                 },
                 context: ctx
             )
+            #if Net
+                hooks.wifiInit = { rawCtx in
+                    guard let rawCtx else { return -1 }
+                    let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                    plat.wifiInitialized = true
+                    return 0
+                }
+                hooks.wifiConnect = { rawCtx, ssidPtr, ssidLen, _, _ in
+                    guard let rawCtx, let ssidPtr, ssidLen > 0 else { return -1 }
+                    let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                    guard plat.wifiInitialized else { return -2 }
+                    if plat.wifiFailNextConnect {
+                        plat.wifiFailNextConnect = false
+                        return -3
+                    }
+                    let bytes = UnsafeBufferPointer(start: ssidPtr, count: ssidLen)
+                    plat.wifiConnectedSSID = String(decoding: bytes, as: UTF8.self)
+                    return 0
+                }
+                hooks.wifiDisconnect = { rawCtx in
+                    guard let rawCtx else { return -1 }
+                    let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                    plat.wifiConnectedSSID = nil
+                    return 0
+                }
+                hooks.wifiStatus = { rawCtx, outIPv4, outRSSI in
+                    guard let rawCtx else { return -1 }
+                    let plat = Unmanaged<EspVirtualPlatform>.fromOpaque(rawCtx).takeUnretainedValue()
+                    guard plat.wifiConnectedSSID != nil else { return 0 }
+                    outIPv4?.pointee = plat.wifiAssignedIPv4
+                    outRSSI?.pointee = plat.wifiSimulatedRSSI
+                    return 2
+                }
+            #endif
+            return hooks
         }
 
         /// Runs `body` with this virtual platform installed on `EspPlatform.current`

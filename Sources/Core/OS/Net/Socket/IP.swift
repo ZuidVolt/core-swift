@@ -125,6 +125,39 @@
                 }
             }
 
+            /// Returns `true` if this is an IPv4-mapped IPv6 address (`::ffff:0:0/96`).
+            @inlinable
+            public var isIPv4Mapped: Bool {
+                guard case .v6(let octets) = self else { return false }
+                for i in 0..<10 {
+                    if octets[i] != 0 { return false }
+                }
+                return octets[10] == 0xFF && octets[11] == 0xFF
+            }
+
+            /// Normalizes an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) back to `.v4(a.b.c.d)`.
+            /// Leaves native IPv4 and IPv6 addresses unchanged (mirrors Go `netip.Addr.Unmap()`).
+            @inlinable
+            public func unmapped() -> Self {
+                guard case .v6(let octets) = self, isIPv4Mapped else { return self }
+                return .v4(octets[12], octets[13], octets[14], octets[15])
+            }
+
+            /// Maps an IPv4 address to an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`).
+            /// Leaves IPv6 addresses unchanged.
+            @inlinable
+            public func mappedV6() -> Self {
+                guard case .v4(let addr) = self else { return self }
+                let octets: InlineArray<16, UInt8> = [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF,
+                    UInt8(truncatingIfNeeded: addr >> 24),
+                    UInt8(truncatingIfNeeded: addr >> 16),
+                    UInt8(truncatingIfNeeded: addr >> 8),
+                    UInt8(truncatingIfNeeded: addr),
+                ]
+                return .v6(octets)
+            }
+
             // MARK: - Parsing & Formatting
 
             /// Parses an IPv4 or IPv6 literal from a `StringSpan` with zero heap allocations.

@@ -82,4 +82,35 @@ struct CoreESPTests {
             #expect(String(decoding: rx[0..<4], as: UTF8.self) == "ping")
         }
     }
+
+    #if Net
+        @Test("EspWiFi connect, status, failure injection, and disconnect on EspVirtualPlatform")
+        func wifiLifecycleOnVirtualPlatform() throws {
+            let virtual = EspVirtualPlatform()
+            try virtual.withInstalled {
+                try EspWiFi.initialize()
+                #expect(try EspWiFi.status() == .disconnected)
+
+                let ssid = InlineString<32>("HomeThreadNet")
+                let pass = InlineString<64>("super-secret-passphrase")
+                let creds = EspWiFi.Credentials(ssid: ssid, password: pass)
+
+                // Fault injection: simulate connection failure
+                virtual.wifiFailNextConnect = true
+                #expect(throws: EspWiFi.Error.platformFailure(-3)) {
+                    try EspWiFi.connect(creds)
+                }
+                #expect(try EspWiFi.status() == .disconnected)
+
+                // Normal connect
+                try EspWiFi.connect(creds)
+                #expect(virtual.wifiConnectedSSID == "HomeThreadNet")
+                #expect(try EspWiFi.status() == .connected(ip: .v4(192, 168, 1, 42), rssi: -48))
+
+                // Disconnect
+                try EspWiFi.disconnect()
+                #expect(try EspWiFi.status() == .disconnected)
+            }
+        }
+    #endif
 }
