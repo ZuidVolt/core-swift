@@ -110,6 +110,18 @@ public enum CorePico {
         #endif
     }
 
+    /// Configures `Core.IO.Backend.defaultBackend` to route stdio through custom
+    /// `@convention(c)` read/write hooks (e.g., `PicoUSB.CDCDevice` instead of UART0).
+    public static func installStandardIO(
+        read: ReadHook,
+        write: WriteHook
+    ) {
+        IO.Backend.defaultBackend = IO.Backend.defaultBackend.with {
+            $0.readHook = read
+            $0.writeHook = write
+        }
+    }
+
     /// Configures `Core.Panic.handler` to report crash diagnostics over raw UART0 and pulse GPIO 25.
     public static func installPanicHandler() {
         PicoPanic.install()

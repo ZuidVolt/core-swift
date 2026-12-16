@@ -4,7 +4,7 @@
 // Compiled out on Embedded targets (#if !Embedded).
 
 #if !Embedded
-    import Core
+    public import Core
 
     public final class EspVirtualPlatform: @unchecked Sendable {
         public static let pinCount = 32
@@ -219,6 +219,29 @@
                     return h.consoleWrite(h.context, buf, count)
                 }
             }
+            return try EspPlatform.$localHooks.withValue(hooks) {
+                try Entropy.Backend.with(entropy) {
+                    try IO.Backend.with(ioBackend, body)
+                }
+            }
+        }
+
+        /// Runs `body` with this virtual platform and a caller-provided `IO.Backend`
+        /// (such as `VirtualIO().makeBackend()` for full-stack network/filesystem DST)
+        /// scoped together via `@TaskLocal` alongside `Entropy.Backend`.
+        @diagnose(UntypedThrows, as: ignored, reason: "TaskLocal.withValue is untyped rethrows; host test double only")
+        public func withInstalled<R>(
+            io ioBackend: IO.Backend,
+            _ body: () throws -> R
+        ) rethrows -> R {
+            let hooks = makeHooks()
+            let entropy = Entropy.Backend(
+                fill: { _, ptr, len in
+                    let h = EspPlatform.current
+                    return h.fillRandom(h.context, ptr, len)
+                },
+                context: nil
+            )
             return try EspPlatform.$localHooks.withValue(hooks) {
                 try Entropy.Backend.with(entropy) {
                     try IO.Backend.with(ioBackend, body)
