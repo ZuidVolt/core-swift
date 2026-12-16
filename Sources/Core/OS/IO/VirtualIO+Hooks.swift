@@ -45,6 +45,30 @@
             return vSelf(ctx).write(fd: fd, buf: buf, count: count)
         }
 
+        internal func vSendTo(
+            ctx: UnsafeMutableRawPointer?,
+            fd: Int32,
+            buf: UnsafeRawPointer?,
+            count: Int,
+            flags: Int32,
+            addr: UnsafeRawPointer?,
+            addrLen: UInt32
+        ) -> Int {
+            vSelf(ctx).sendTo(fd: fd, buf: buf, count: count, flags: flags, addr: addr, addrLen: addrLen)
+        }
+
+        internal func vRecvFrom(
+            ctx: UnsafeMutableRawPointer?,
+            fd: Int32,
+            buf: UnsafeMutableRawPointer?,
+            count: Int,
+            flags: Int32,
+            addr: UnsafeMutableRawPointer?,
+            addrLen: UnsafeMutablePointer<UInt32>?
+        ) -> Int {
+            vSelf(ctx).recvFrom(fd: fd, buf: buf, count: count, flags: flags, addr: addr, addrLen: addrLen)
+        }
+
         internal func vPRead(
             ctx: UnsafeMutableRawPointer?, fd: Int32, buf: UnsafeMutableRawPointer?, count: Int, offset: Int64
         ) -> Int {

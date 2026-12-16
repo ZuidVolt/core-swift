@@ -105,6 +105,7 @@
                 public var peerAddress: [UInt8]
 
                 public var rxBuffer: [UInt8]
+                public var udpInbox: [(payload: [UInt8], fromAddr: [UInt8])] = []
                 public var rxCapacity: Int
                 public var isRxShutdown: Bool
                 public var isTxShutdown: Bool
@@ -256,6 +257,9 @@
             }
 
             internal var nextFd: Int32 = 100
+            public var networkConfig: VirtualNetworkConfig = VirtualNetworkConfig()
+            public var networkStats: VirtualNetworkStats = VirtualNetworkStats()
+            internal var networkTraceHasher: SHA256.Hasher = SHA256.Hasher()
 
             public struct VirtualProcess: Sendable {
                 public var pid: Int32

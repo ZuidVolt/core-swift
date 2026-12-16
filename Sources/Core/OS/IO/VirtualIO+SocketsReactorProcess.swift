@@ -782,6 +782,8 @@
                     platform: platform == .darwin ? .darwin : .linux,
                     context: ctx
                 )
+                backend.sendToHook = vSendTo
+                backend.recvFromHook = vRecvFrom
                 backend.owner = self
                 return backend
             }
