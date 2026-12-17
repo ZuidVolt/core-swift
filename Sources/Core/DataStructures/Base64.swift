@@ -145,15 +145,15 @@ public enum Base64 {
         alphabet: Alphabet = .standard,
         padding: Padding = .required
     ) throws(DecodeError) -> Int {
-        return try source.withUnsafeBufferPointer { (src) throws(DecodeError) -> Int in
-            try destination.withUnsafeMutableBufferPointer { (dst) throws(DecodeError) -> Int in
+        return try source.withUnsafeBufferPointer { src throws(DecodeError) -> Int in
+            try destination.withUnsafeMutableBufferPointer { dst throws(DecodeError) -> Int in
                 var n = src.count
                 if n == 0 { return 0 }
                 guard let s = src.baseAddress, let d = dst.baseAddress else { throw .outputTooSmall }
                 var pads = 0
                 if s[n - 1] == 61 {
                     pads = 1
-                    if n >= 2 && s[n - 2] == 61 { pads = 2 }
+                    if n >= 2, s[n - 2] == 61 { pads = 2 }
                 }
                 switch padding {
                 case .required:
@@ -296,7 +296,7 @@ public enum Base64 {
                     guard maxOut > 0 else { return [] }
                     var out = [UInt8](repeating: 0, count: maxOut)
                     let src = ByteSpan(Span(_unsafeElements: utf8))
-                    let written = try out.withMutableByteSpan { (dst) throws(DecodeError) -> Int in
+                    let written = try out.withMutableByteSpan { dst throws(DecodeError) -> Int in
                         try decode(src, into: &dst, alphabet: alphabet, padding: padding)
                     }
                     if written < out.count {

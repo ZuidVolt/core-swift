@@ -13,27 +13,27 @@ inline u32 rotr32(u32 x, u32 n) noexcept {
 }
 
 inline u32 load_be32(const u8* p) noexcept {
-    return (static_cast<u32>(p[0]) << 24) | (static_cast<u32>(p[1]) << 16) |
-           (static_cast<u32>(p[2]) << 8) | static_cast<u32>(p[3]);
+    return (static_cast<u32>(p[0]) << 24U) | (static_cast<u32>(p[1]) << 16U) |
+           (static_cast<u32>(p[2]) << 8U) | static_cast<u32>(p[3]);
 }
 
 inline void store_be32(u8* p, u32 v) noexcept {
-    p[0] = static_cast<u8>(v >> 24);
-    p[1] = static_cast<u8>(v >> 16);
-    p[2] = static_cast<u8>(v >> 8);
+    p[0] = static_cast<u8>(v >> 24U);
+    p[1] = static_cast<u8>(v >> 16U);
+    p[2] = static_cast<u8>(v >> 8U);
     p[3] = static_cast<u8>(v);
 }
 
-inline u32 load_le32(const u8* p) noexcept {
-    return static_cast<u32>(p[0]) | (static_cast<u32>(p[1]) << 8) |
-           (static_cast<u32>(p[2]) << 16) | (static_cast<u32>(p[3]) << 24);
+inline u32 load_le32(const u8* _Nonnull p) noexcept {
+    return static_cast<u32>(p[0]) | (static_cast<u32>(p[1]) << 8U) |
+           (static_cast<u32>(p[2]) << 16U) | (static_cast<u32>(p[3]) << 24U);
 }
 
 inline void store_le32(u8* p, u32 v) noexcept {
     p[0] = static_cast<u8>(v);
-    p[1] = static_cast<u8>(v >> 8);
-    p[2] = static_cast<u8>(v >> 16);
-    p[3] = static_cast<u8>(v >> 24);
+    p[1] = static_cast<u8>(v >> 8U);
+    p[2] = static_cast<u8>(v >> 16U);
+    p[3] = static_cast<u8>(v >> 24U);
 }
 
 // ============================================================================
@@ -58,18 +58,22 @@ inline void sha256_compress(u32 state[8], const u8 block[64]) noexcept {
     using u32x4 = u32 __attribute__((ext_vector_type(4)));
 
     auto sha256h = [](u32x4 abcd, u32x4 efgh, u32x4 wk) noexcept -> u32x4 {
+        // NOLINTNEXTLINE(portability-no-assembler)
         asm("sha256h %q0, %q1, %2.4s" : "+w"(abcd) : "w"(efgh), "w"(wk));
         return abcd;
     };
     auto sha256h2 = [](u32x4 efgh, u32x4 abcd, u32x4 wk) noexcept -> u32x4 {
+        // NOLINTNEXTLINE(portability-no-assembler)
         asm("sha256h2 %q0, %q1, %2.4s" : "+w"(efgh) : "w"(abcd), "w"(wk));
         return efgh;
     };
     auto sha256su0 = [](u32x4 w0, u32x4 w1) noexcept -> u32x4 {
+        // NOLINTNEXTLINE(portability-no-assembler)
         asm("sha256su0 %0.4s, %1.4s" : "+w"(w0) : "w"(w1));
         return w0;
     };
     auto sha256su1 = [](u32x4 w0, u32x4 w2, u32x4 w3) noexcept -> u32x4 {
+        // NOLINTNEXTLINE(portability-no-assembler)
         asm("sha256su1 %0.4s, %1.4s, %2.4s" : "+w"(w0) : "w"(w2), "w"(w3));
         return w0;
     };
@@ -77,8 +81,12 @@ inline void sha256_compress(u32 state[8], const u8 block[64]) noexcept {
         return u32x4{kSha256K[idx], kSha256K[idx + 1], kSha256K[idx + 2], kSha256K[idx + 3]};
     };
     auto load_msg = [block](usize idx) noexcept -> u32x4 {
-        return u32x4{load_be32(block + (idx + 0) * 4), load_be32(block + (idx + 1) * 4),
-                     load_be32(block + (idx + 2) * 4), load_be32(block + (idx + 3) * 4)};
+        return u32x4{
+            load_be32(block + ((idx + 0) * 4)),
+            load_be32(block + ((idx + 1) * 4)),
+            load_be32(block + ((idx + 2) * 4)),
+            load_be32(block + ((idx + 3) * 4)),
+        };
     };
 
     const u32x4 abcd_init = u32x4{state[0], state[1], state[2], state[3]};
@@ -211,7 +219,7 @@ inline void blake2s_g(u32& a, u32& b, u32& c, u32& d, u32 x, u32 y) noexcept {
 inline void blake2s_compress(core_blake2s_ctx_t* ctx, const u8 block[64], bool is_last) noexcept {
     u32 m[16];
     for (usize i = 0; i < 16; ++i) {
-        m[i] = load_le32(block + i * 4);
+        m[i] = load_le32(block + (i * 4));
     }
 
     u32 v[16];
@@ -249,7 +257,7 @@ inline void blake2s_inc_counter(core_blake2s_ctx_t* ctx, u32 inc) noexcept {
     }
 }
 
-}  // namespace
+} // namespace
 
 extern "C" {
 
@@ -313,12 +321,12 @@ void core_sha256_final(core_sha256_ctx_t* ctx, u8* out_digest32) noexcept {
         ctx->buffer[ctx->buffer_len++] = 0;
     }
 
-    store_be32(ctx->buffer + 56, static_cast<u32>(bit_len >> 32));
+    store_be32(ctx->buffer + 56, static_cast<u32>(bit_len >> 32U));
     store_be32(ctx->buffer + 60, static_cast<u32>(bit_len));
     sha256_compress(ctx->state, ctx->buffer);
 
     for (usize i = 0; i < 8; ++i) {
-        store_be32(out_digest32 + i * 4, ctx->state[i]);
+        store_be32(out_digest32 + (i * 4), ctx->state[i]);
     }
 }
 
@@ -345,8 +353,8 @@ void core_blake2s_update(core_blake2s_ctx_t* ctx, const u8* data, usize len) noe
             blake2s_compress(ctx, ctx->buffer, false);
             ctx->buffer_len = 0;
         }
-        const usize take = (64U - ctx->buffer_len < len - offset) ? (64U - ctx->buffer_len)
-                                                                  : (len - offset);
+        const usize take =
+            (64U - ctx->buffer_len < len - offset) ? (64U - ctx->buffer_len) : (len - offset);
         for (usize i = 0; i < take; ++i) {
             ctx->buffer[ctx->buffer_len + i] = data[offset + i];
         }
@@ -362,7 +370,7 @@ void core_blake2s_final(core_blake2s_ctx_t* ctx, u8* out_digest32) noexcept {
     }
     blake2s_compress(ctx, ctx->buffer, true);
     for (usize i = 0; i < 8; ++i) {
-        store_le32(out_digest32 + i * 4, ctx->h[i]);
+        store_le32(out_digest32 + (i * 4), ctx->h[i]);
     }
 }
 
@@ -374,22 +382,22 @@ static inline u64 rotr64(u64 x, u32 n) noexcept {
     return (x >> n) | (x << (64U - n));
 }
 
-static inline u64 load_le64(const u8* p) noexcept {
-    return static_cast<u64>(p[0]) | (static_cast<u64>(p[1]) << 8) |
-           (static_cast<u64>(p[2]) << 16) | (static_cast<u64>(p[3]) << 24) |
-           (static_cast<u64>(p[4]) << 32) | (static_cast<u64>(p[5]) << 40) |
-           (static_cast<u64>(p[6]) << 48) | (static_cast<u64>(p[7]) << 56);
+static inline u64 load_le64(const u8* _Nonnull p) noexcept {
+    return static_cast<u64>(p[0]) | (static_cast<u64>(p[1]) << 8U) |
+           (static_cast<u64>(p[2]) << 16U) | (static_cast<u64>(p[3]) << 24U) |
+           (static_cast<u64>(p[4]) << 32U) | (static_cast<u64>(p[5]) << 40U) |
+           (static_cast<u64>(p[6]) << 48U) | (static_cast<u64>(p[7]) << 56U);
 }
 
 static inline void store_le64(u8* p, u64 v) noexcept {
     p[0] = static_cast<u8>(v);
-    p[1] = static_cast<u8>(v >> 8);
-    p[2] = static_cast<u8>(v >> 16);
-    p[3] = static_cast<u8>(v >> 24);
-    p[4] = static_cast<u8>(v >> 32);
-    p[5] = static_cast<u8>(v >> 40);
-    p[6] = static_cast<u8>(v >> 48);
-    p[7] = static_cast<u8>(v >> 56);
+    p[1] = static_cast<u8>(v >> 8U);
+    p[2] = static_cast<u8>(v >> 16U);
+    p[3] = static_cast<u8>(v >> 24U);
+    p[4] = static_cast<u8>(v >> 32U);
+    p[5] = static_cast<u8>(v >> 40U);
+    p[6] = static_cast<u8>(v >> 48U);
+    p[7] = static_cast<u8>(v >> 56U);
 }
 
 static inline void ascon_round(u64 s[5], u64 rc) noexcept {
@@ -500,24 +508,24 @@ void core_ascon256_final(core_ascon256_ctx_t* ctx, u8* out_digest32) noexcept {
 // ============================================================================
 
 static inline void rapid_mum(u64* a, u64* b) noexcept {
-#if defined(__SIZEOF_INT128__)
+#ifdef __SIZEOF_INT128__
     __uint128_t r = static_cast<__uint128_t>(*a) * static_cast<__uint128_t>(*b);
     *a = static_cast<u64>(r);
-    *b = static_cast<u64>(r >> 64);
+    *b = static_cast<u64>(r >> 64U);
 #else
-    u64 ha = *a >> 32;
-    u64 hb = *b >> 32;
+    u64 ha = *a >> 32U;
+    u64 hb = *b >> 32U;
     u64 la = static_cast<u32>(*a);
     u64 lb = static_cast<u32>(*b);
     u64 rh = ha * hb;
     u64 rm0 = ha * lb;
     u64 rm1 = hb * la;
     u64 rl = la * lb;
-    u64 t = rl + (rm0 << 32);
+    u64 t = rl + (rm0 << 32U);
     u64 c = t < rl ? 1ULL : 0ULL;
-    u64 lo = t + (rm1 << 32);
+    u64 lo = t + (rm1 << 32U);
     c += lo < t ? 1ULL : 0ULL;
-    u64 hi = rh + (rm0 >> 32) + (rm1 >> 32) + c;
+    u64 hi = rh + (rm0 >> 32U) + (rm1 >> 32U) + c;
     *a = lo;
     *b = hi;
 #endif
@@ -528,8 +536,8 @@ static inline u64 rapid_mix(u64 a, u64 b) noexcept {
     return a ^ b;
 }
 
-static inline u64 rapid_read_small(const u8* p, usize k) noexcept {
-    return (static_cast<u64>(p[0]) << 56) | (static_cast<u64>(p[k >> 1]) << 32) |
+static inline u64 rapid_read_small(const u8* _Nonnull p, usize k) noexcept {
+    return (static_cast<u64>(p[0]) << 56U) | (static_cast<u64>(p[k >> 1U]) << 32U) |
            static_cast<u64>(p[k - 1]);
 }
 
@@ -542,14 +550,17 @@ u64 core_rapidhash(const u8* data, usize len, u64 seed) noexcept {
     u64 a = 0;
     u64 b = 0;
 
-    if (len <= 16) {
+    if (data == nullptr || len == 0) {
+        a = 0;
+        b = 0;
+    } else if (len <= 16) {
         if (len >= 4) {
             const u8* plast = data + len - 4;
-            a = (static_cast<u64>(load_le32(data)) << 32) | static_cast<u64>(load_le32(plast));
+            a = (static_cast<u64>(load_le32(data)) << 32U) | static_cast<u64>(load_le32(plast));
             const u64 delta = (len & 24U) >> (len >> 3U);
-            b = (static_cast<u64>(load_le32(data + delta)) << 32) |
+            b = (static_cast<u64>(load_le32(data + delta)) << 32U) |
                 static_cast<u64>(load_le32(plast - delta));
-        } else if (len > 0) {
+        } else {
             a = rapid_read_small(data, len);
             b = 0;
         }
@@ -584,4 +595,4 @@ u64 core_rapidhash(const u8* data, usize len, u64 seed) noexcept {
     return rapid_mix(a ^ s0 ^ static_cast<u64>(len), b ^ s1);
 }
 
-}  // extern "C"
+} // extern "C"

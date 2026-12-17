@@ -13,7 +13,7 @@ public struct Digest256: Sendable, BitwiseCopyable, Equatable, Hashable {
     public var w2: UInt64
     public var w3: UInt64
 
-    public static let zero = Digest256(w0: 0, w1: 0, w2: 0, w3: 0)
+    public static let zero = Self(w0: 0, w1: 0, w2: 0, w3: 0)
 
     @inline(__always)
     public init(w0: UInt64, w1: UInt64, w2: UInt64, w3: UInt64) {
@@ -26,7 +26,7 @@ public struct Digest256: Sendable, BitwiseCopyable, Equatable, Hashable {
     /// Initializes from an exact 32-byte `ByteSpan`. Returns `nil` if `bytes.count != 32`.
     public init?(bytes: ByteSpan) {
         guard bytes.count == 32 else { return nil }
-        var d = Digest256.zero
+        var d = Self.zero
         bytes.withUnsafeBufferPointer { src in
             guard let s = src.baseAddress else { return }
             withUnsafeMutableBytes(of: &d) { dst in
@@ -43,7 +43,7 @@ public struct Digest256: Sendable, BitwiseCopyable, Equatable, Hashable {
 
     /// Constant-time equality comparison (immune to timing side-channels on MAC/digest checks).
     @inline(__always)
-    public func constantTimeEquals(_ other: Digest256) -> Bool {
+    public func constantTimeEquals(_ other: Self) -> Bool {
         ((w0 ^ other.w0) | (w1 ^ other.w1) | (w2 ^ other.w2) | (w3 ^ other.w3)) == 0
     }
 

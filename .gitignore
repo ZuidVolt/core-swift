@@ -24,3 +24,6 @@ Scripts/.env
 HANDOFF-*.md
 Repro/
 .build-freestanding/
+Firmware/esp32c6/build/
+Firmware/esp32c6/sdkconfig
+Firmware/esp32c6/sdkconfig.old

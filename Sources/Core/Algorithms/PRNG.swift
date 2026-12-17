@@ -134,7 +134,7 @@ public struct Xoshiro256StarStar: RandomNumberGenerator, Sendable, Equatable, Ha
     @inlinable
     static func applyJumpWord(
         _ word: UInt64,
-        rng: inout Xoshiro256StarStar,
+        rng: inout Self,
         n0: inout UInt64,
         n1: inout UInt64,
         n2: inout UInt64,

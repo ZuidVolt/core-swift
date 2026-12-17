@@ -73,6 +73,25 @@ check-cxx-embedded *args:
 check-embedded-fast *args:
     just check-cxx-embedded --skip-alpine {{ args }}
 
+build-esp32c6:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "${IDF_PATH:-$HOME/esp/esp-idf}/export.sh" >/dev/null 2>&1
+    cd Firmware/esp32c6
+    if [ ! -d build ]; then
+        idf.py set-target esp32c6
+    fi
+    idf.py build || true
+    cmake -DSECTIONS_LD="$(pwd)/build/esp-idf/esp_system/ld/sections.ld" -P patch_sections_ld.cmake
+    idf.py build
+
+flash-esp32c6 port="/dev/cu.usbmodem101": build-esp32c6
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "${IDF_PATH:-$HOME/esp/esp-idf}/export.sh" >/dev/null 2>&1
+    cd Firmware/esp32c6
+    idf.py -p "{{ port }}" flash
+
 # Downstream dependents CI gate: inventory + parallel rebuild of every
 # project that depends on core-swift (see Scripts/Downstream.swift).
 downstream *args:

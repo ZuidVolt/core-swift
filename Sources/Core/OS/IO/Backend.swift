@@ -37,6 +37,13 @@ public typealias ReadHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Uns
 public typealias WriteHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int) -> Int
 public typealias SendHook =
     @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int, Int32) -> Int
+public typealias SendToHook =
+    @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int, Int32, UnsafeRawPointer?, UInt32) -> Int
+public typealias RecvFromHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int, Int32, UnsafeMutableRawPointer?,
+        UnsafeMutablePointer<UInt32>?
+    ) -> Int
 public typealias PReadHook =
     @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeMutableRawPointer?, Int, Int64) -> Int
 public typealias PWriteHook = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int, Int64) -> Int
@@ -236,6 +243,8 @@ extension IO {
 
         #if Net
             public var sendHook: SendHook
+            public var sendToHook: SendToHook
+            public var recvFromHook: RecvFromHook
             public var socketHook: SocketHook
             public var socketPairHook: SocketPairHook
             public var bindHook: BindHook
@@ -335,8 +344,7 @@ extension IO {
             @inlinable
             public static func with<R, E: Swift.Error>(_ newBackend: IO.Backend, _ body: () async throws(E) -> R)
                 async rethrows
-                -> R
-            {
+                -> R {
                 #if AsyncIO
                     let driver = try? IO.Reactor.Driver(backend: newBackend)
                     return try await $localBackend.withValue(newBackend) {
@@ -413,6 +421,8 @@ extension IO {
                 #endif
                 #if Net
                     self.sendHook = hostSend
+                    self.sendToHook = hostSendTo
+                    self.recvFromHook = hostRecvFrom
                     self.socketHook = hostSocket
                     self.socketPairHook = hostSocketPair
                     self.bindHook = hostBind
@@ -474,6 +484,8 @@ extension IO {
                 #endif
                 #if Net
                     self.sendHook = unconfiguredSend
+                    self.sendToHook = unconfiguredSendTo
+                    self.recvFromHook = unconfiguredRecvFrom
                     self.socketHook = unconfiguredSocket
                     self.socketPairHook = unconfiguredSocketPair
                     self.bindHook = unconfiguredBind
@@ -599,6 +611,8 @@ extension IO {
                     self.setSockOptHook = setsockopt ?? hostSetSockOpt
                     self.getSockOptHook = getsockopt ?? hostGetSockOpt
                     self.sendHook = send ?? hostSend
+                    self.sendToHook = hostSendTo
+                    self.recvFromHook = hostRecvFrom
                     self.reactorCreateHook = reactorCreate ?? hostReactorCreate
                     self.reactorCtlHook = reactorCtl ?? hostReactorCtl
                     self.reactorPollHook = reactorPoll ?? hostReactorPoll
@@ -634,6 +648,8 @@ extension IO {
                     self.setSockOptHook = setsockopt ?? unconfiguredSetSockOpt
                     self.getSockOptHook = getsockopt ?? unconfiguredGetSockOpt
                     self.sendHook = send ?? unconfiguredSend
+                    self.sendToHook = unconfiguredSendTo
+                    self.recvFromHook = unconfiguredRecvFrom
                     self.reactorCreateHook = reactorCreate ?? unconfiguredReactorCreate
                     self.reactorCtlHook = reactorCtl ?? unconfiguredReactorCtl
                     self.reactorPollHook = reactorPoll ?? unconfiguredReactorPoll
@@ -900,8 +916,7 @@ extension IO {
                 getcwdHook(context, buf, count)
             }
 
-            public func realpath(_ path: UnsafePointer<CChar>?, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32
-            {
+            public func realpath(_ path: UnsafePointer<CChar>?, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32 {
                 realpathHook(context, path, buf, count)
             }
 
@@ -964,11 +979,24 @@ extension IO {
                 sendHook(context, fd, buf, count, flags)
             }
 
+            public func sendTo(
+                _ fd: Int32, _ buf: UnsafeRawPointer?, _ count: Int, _ flags: Int32, _ addr: UnsafeRawPointer?,
+                _ addrLen: UInt32
+            ) -> Int {
+                sendToHook(context, fd, buf, count, flags, addr, addrLen)
+            }
+
+            public func recvFrom(
+                _ fd: Int32, _ buf: UnsafeMutableRawPointer?, _ count: Int, _ flags: Int32,
+                _ addr: UnsafeMutableRawPointer?, _ addrLen: UnsafeMutablePointer<UInt32>?
+            ) -> Int {
+                recvFromHook(context, fd, buf, count, flags, addr, addrLen)
+            }
+
             public func socket(
                 _ domain: Int32, _ type: Int32, _ protocol: Int32, _ nonblocking: Int32, _ cloexec: Int32
             )
-                -> Int32
-            {
+                -> Int32 {
                 socketHook(context, domain, type, `protocol`, nonblocking, cloexec)
             }
 
@@ -1005,16 +1033,14 @@ extension IO {
             public func getsockname(
                 _ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?
             )
-                -> Int32
-            {
+                -> Int32 {
                 getSockNameHook(context, fd, addr, addrlen)
             }
 
             public func getpeername(
                 _ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?
             )
-                -> Int32
-            {
+                -> Int32 {
                 getPeerNameHook(context, fd, addr, addrlen)
             }
 
@@ -1040,8 +1066,7 @@ extension IO {
             public func reactorCtl(
                 _ reactorFd: Int32, _ op: Int32, _ targetFd: Int32, _ interests: UInt32, _ token: UInt64
             )
-                -> Int32
-            {
+                -> Int32 {
                 reactorCtlHook(context, reactorFd, op, targetFd, interests, token)
             }
 
