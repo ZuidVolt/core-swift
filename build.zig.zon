@@ -1,0 +1,16 @@
+.{
+    .name = .core_swift,
+    .version = "0.1.0",
+    .fingerprint = 0xfbf05d6c7fa36941,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "Sources/CoreCxx",
+        "Sources/Core",
+        "Sources/CoreESP",
+        "Sources/CoreESPShims",
+        "Sources/CorePico",
+    },
+}
