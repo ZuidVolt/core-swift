@@ -8,7 +8,7 @@ import Testing
 struct PicoIOTests {
     @Test("Standard output writes direct bytes to virtual UART0 TX FIFO")
     func testStandardOutputWriting() throws {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         try platform.run {
             try FS.File.standardOutput.writeAll(from: "Hello, Pico RP2040!\n")
             #expect(platform.uart0.peekTxString() == "Hello, Pico RP2040!\n")
@@ -19,7 +19,7 @@ struct PicoIOTests {
 
     @Test("Standard input reads bytes injected into virtual UART0 RX FIFO")
     func testStandardInputReading() throws {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         try platform.run {
             platform.uart0.injectRx("PicoInput")
             var buffer = [UInt8](repeating: 0, count: 16)
@@ -36,11 +36,11 @@ struct PicoIOTests {
 
     @Test("BufferedReader streams lines across virtual UART")
     func testBufferedReaderOverVirtualUART() throws {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         try platform.run {
             platform.uart0.injectRx("Line 1\nLine 2\nLine 3\n")
             let stdin = FS.File.standardInput
-            var reader = IO.BufferedReader<64>(stdin)
+            var reader = Core::IO.BufferedReader<64>(stdin)
             var list = List<UInt8>()
 
             let ok1 = try reader.readLine(into: &list, strippingNewline: true)
@@ -65,7 +65,7 @@ struct PicoIOTests {
 
     @Test("PL011 32-byte FIFO overrun detection")
     func testFifoOverrunDetection() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         #expect(!platform.uart0.hasRxOverrun)
 
         // Inject exactly 32 bytes (boundary limit)
@@ -83,15 +83,15 @@ struct PicoIOTests {
 
     @Test("Dual-UART: UART1 communication on virtual platform")
     func testDualUARTVirtualPlatform() {
-        PicoPeripherals.resetForTesting()
-        defer { PicoPeripherals.resetForTesting() }
-        let platform = PicoVirtualPlatform()
+        Peripherals.resetForTesting()
+        defer { Peripherals.resetForTesting() }
+        let platform = VirtualPlatform()
         platform.run {
-            guard let peripherals = PicoPeripherals.take() else {
+            guard let peripherals = Peripherals.take() else {
                 Issue.record("Failed to take peripherals")
                 return
             }
-            defer { PicoPeripherals.resetForTesting() }
+            defer { Peripherals.resetForTesting() }
 
             let writableBefore = peripherals.uart1.isWritable
             #expect(writableBefore)
@@ -120,45 +120,45 @@ struct PicoIOTests {
         }
     }
 
-    @Test("PicoPeripherals singleton take and consumption binding")
+    @Test("Peripherals singleton take and consumption binding")
     func testPeripheralsSingleton() {
-        PicoPeripherals.resetForTesting()
-        guard var peripherals = PicoPeripherals.take() else {
-            Issue.record("Expected first PicoPeripherals.take() to succeed")
+        Peripherals.resetForTesting()
+        guard var peripherals = Peripherals.take() else {
+            Issue.record("Expected first Peripherals.take() to succeed")
             return
         }
 
         // Second take must fail
-        if PicoPeripherals.take() != nil {
-            Issue.record("Expected second PicoPeripherals.take() to return nil")
+        if Peripherals.take() != nil {
+            Issue.record("Expected second Peripherals.take() to return nil")
         }
 
         // Bind UART0 to standard I/O
         peripherals.bindStandardIO()
 
         // After reset, take succeeds again
-        PicoPeripherals.resetForTesting()
-        if let secondTake = PicoPeripherals.take() {
+        Peripherals.resetForTesting()
+        if let secondTake = Peripherals.take() {
             _ = secondTake
         } else {
             Issue.record("Expected take() to succeed after reset")
         }
-        PicoPeripherals.resetForTesting()
+        Peripherals.resetForTesting()
     }
 
-    @Test("PicoPeripherals concurrent take contention guarantees exact single acquisition with zero race")
+    @Test("Peripherals concurrent take contention guarantees exact single acquisition with zero race")
     func testPeripheralsConcurrentContention() {
         for _ in 0..<20 {
-            PicoPeripherals.resetForTesting()
+            Peripherals.resetForTesting()
             let successes = Atomic<Int>(0)
             DispatchQueue.concurrentPerform(iterations: 16) { _ in
-                if let p = PicoPeripherals.take() {
+                if let p = Peripherals.take() {
                     _ = p
                     successes.wrappingAdd(1, ordering: .relaxed)
                 }
             }
             #expect(successes.load(ordering: .relaxed) == 1)
         }
-        PicoPeripherals.resetForTesting()
+        Peripherals.resetForTesting()
     }
 }

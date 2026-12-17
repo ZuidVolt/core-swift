@@ -1,6 +1,6 @@
 import Core
 
-public enum PicoIO {
+public enum IO {
     /// RP2040 UART0 peripheral base address.
     public static let uart0Base: UInt = 0x4003_4000
 

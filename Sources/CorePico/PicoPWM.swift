@@ -14,7 +14,7 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public init(sliceNumber: UInt32) {
         self.sliceNumber = sliceNumber
-        self.baseAddress = PicoIO.pwmSliceBase(slice: sliceNumber)
+        self.baseAddress = IO.pwmSliceBase(slice: sliceNumber)
     }
 
     /// Sets the counter wrap value (TOP register).
@@ -24,9 +24,9 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public func setWrap(_ top: UInt16) {
         #if Embedded
-            PicoIO.write(baseAddress + PicoIO.pwmTopOffset, UInt32(top))
+            IO.write(baseAddress + IO.pwmTopOffset, UInt32(top))
         #else
-            PicoVirtualPlatform.setPWMWrap(slice: sliceNumber, top: top)
+            VirtualPlatform.setPWMWrap(slice: sliceNumber, top: top)
         #endif
     }
 
@@ -34,9 +34,9 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public var wrap: UInt16 {
         #if Embedded
-            UInt16(truncatingIfNeeded: PicoIO.read(baseAddress + PicoIO.pwmTopOffset))
+            UInt16(truncatingIfNeeded: IO.read(baseAddress + IO.pwmTopOffset))
         #else
-            PicoVirtualPlatform.getPWMSlice(sliceNumber).top
+            VirtualPlatform.getPWMSlice(sliceNumber).top
         #endif
     }
 
@@ -46,11 +46,11 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public func setChannelA(_ compare: UInt16) {
         #if Embedded
-            let current = PicoIO.read(baseAddress + PicoIO.pwmCcOffset)
+            let current = IO.read(baseAddress + IO.pwmCcOffset)
             let updated = (current & 0xFFFF_0000) | UInt32(compare)
-            PicoIO.write(baseAddress + PicoIO.pwmCcOffset, updated)
+            IO.write(baseAddress + IO.pwmCcOffset, updated)
         #else
-            PicoVirtualPlatform.setPWMCompare(slice: sliceNumber, channelA: compare, channelB: nil)
+            VirtualPlatform.setPWMCompare(slice: sliceNumber, channelA: compare, channelB: nil)
         #endif
     }
 
@@ -60,11 +60,11 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public func setChannelB(_ compare: UInt16) {
         #if Embedded
-            let current = PicoIO.read(baseAddress + PicoIO.pwmCcOffset)
+            let current = IO.read(baseAddress + IO.pwmCcOffset)
             let updated = (current & 0x0000_FFFF) | (UInt32(compare) << 16)
-            PicoIO.write(baseAddress + PicoIO.pwmCcOffset, updated)
+            IO.write(baseAddress + IO.pwmCcOffset, updated)
         #else
-            PicoVirtualPlatform.setPWMCompare(slice: sliceNumber, channelA: nil, channelB: compare)
+            VirtualPlatform.setPWMCompare(slice: sliceNumber, channelA: nil, channelB: compare)
         #endif
     }
 
@@ -73,9 +73,9 @@ public struct PWMSlice: ~Copyable {
     public func setChannels(a: UInt16, b: UInt16) {
         #if Embedded
             let value = UInt32(a) | (UInt32(b) << 16)
-            PicoIO.write(baseAddress + PicoIO.pwmCcOffset, value)
+            IO.write(baseAddress + IO.pwmCcOffset, value)
         #else
-            PicoVirtualPlatform.setPWMCompare(slice: sliceNumber, channelA: a, channelB: b)
+            VirtualPlatform.setPWMCompare(slice: sliceNumber, channelA: a, channelB: b)
         #endif
     }
 
@@ -125,9 +125,9 @@ public struct PWMSlice: ~Copyable {
     public func setClockDivider(integer: UInt8, fraction: UInt8 = 0) {
         #if Embedded
             let val = (UInt32(integer) << 4) | UInt32(fraction & 0x0F)
-            PicoIO.write(baseAddress + PicoIO.pwmDivOffset, val)
+            IO.write(baseAddress + IO.pwmDivOffset, val)
         #else
-            PicoVirtualPlatform.setPWMDivider(slice: sliceNumber, int: integer, frac: fraction)
+            VirtualPlatform.setPWMDivider(slice: sliceNumber, int: integer, frac: fraction)
         #endif
     }
 
@@ -135,10 +135,10 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public func enable() {
         #if Embedded
-            let current = PicoIO.read(baseAddress + PicoIO.pwmCsrOffset)
-            PicoIO.write(baseAddress + PicoIO.pwmCsrOffset, current | 1)
+            let current = IO.read(baseAddress + IO.pwmCsrOffset)
+            IO.write(baseAddress + IO.pwmCsrOffset, current | 1)
         #else
-            PicoVirtualPlatform.setPWMEnabled(slice: sliceNumber, enabled: true)
+            VirtualPlatform.setPWMEnabled(slice: sliceNumber, enabled: true)
         #endif
     }
 
@@ -146,10 +146,10 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public func disable() {
         #if Embedded
-            let current = PicoIO.read(baseAddress + PicoIO.pwmCsrOffset)
-            PicoIO.write(baseAddress + PicoIO.pwmCsrOffset, current & ~1)
+            let current = IO.read(baseAddress + IO.pwmCsrOffset)
+            IO.write(baseAddress + IO.pwmCsrOffset, current & ~1)
         #else
-            PicoVirtualPlatform.setPWMEnabled(slice: sliceNumber, enabled: false)
+            VirtualPlatform.setPWMEnabled(slice: sliceNumber, enabled: false)
         #endif
     }
 
@@ -157,9 +157,9 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public var isEnabled: Bool {
         #if Embedded
-            (PicoIO.read(baseAddress + PicoIO.pwmCsrOffset) & 1) != 0
+            (IO.read(baseAddress + IO.pwmCsrOffset) & 1) != 0
         #else
-            PicoVirtualPlatform.getPWMSlice(sliceNumber).enabled
+            VirtualPlatform.getPWMSlice(sliceNumber).enabled
         #endif
     }
 
@@ -167,9 +167,9 @@ public struct PWMSlice: ~Copyable {
     @inlinable
     public var counter: UInt16 {
         #if Embedded
-            UInt16(truncatingIfNeeded: PicoIO.read(baseAddress + PicoIO.pwmCtrOffset))
+            UInt16(truncatingIfNeeded: IO.read(baseAddress + IO.pwmCtrOffset))
         #else
-            PicoVirtualPlatform.getPWMSlice(sliceNumber).counter
+            VirtualPlatform.getPWMSlice(sliceNumber).counter
         #endif
     }
 }

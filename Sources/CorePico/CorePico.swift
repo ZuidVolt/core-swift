@@ -10,30 +10,30 @@ public import Core
     @usableFromInline
     @inline(__always)
     func rp2040TimeUs64() -> UInt64 {
-        let low = UInt64(PicoIO.read(PicoIO.timerBase + PicoIO.timerTimeLrOffset))
-        let high = UInt64(PicoIO.read(PicoIO.timerBase + PicoIO.timerTimeHrOffset))
+        let low = UInt64(IO.read(IO.timerBase + IO.timerTimeLrOffset))
+        let high = UInt64(IO.read(IO.timerBase + IO.timerTimeHrOffset))
         return (high << 32) | low
     }
 
     /// Pure Swift PL011 blocking transmission.
     @usableFromInline
     func picoUartWriteBlocking(_ base: UInt, _ src: UnsafePointer<UInt8>, _ len: Int) {
-        let frAddr = base + PicoIO.uartFrOffset
-        let drAddr = base + PicoIO.uartDrOffset
+        let frAddr = base + IO.uartFrOffset
+        let drAddr = base + IO.uartDrOffset
         for i in 0..<len {
-            while (PicoIO.read(frAddr) & PicoIO.uartFrTxFull) != 0 {}
-            PicoIO.write(drAddr, UInt32(src[i]))
+            while (IO.read(frAddr) & IO.uartFrTxFull) != 0 {}
+            IO.write(drAddr, UInt32(src[i]))
         }
     }
 
     /// Pure Swift PL011 blocking reception.
     @usableFromInline
     func picoUartReadBlocking(_ base: UInt, _ dst: UnsafeMutablePointer<UInt8>, _ len: Int) {
-        let frAddr = base + PicoIO.uartFrOffset
-        let drAddr = base + PicoIO.uartDrOffset
+        let frAddr = base + IO.uartFrOffset
+        let drAddr = base + IO.uartDrOffset
         for i in 0..<len {
-            while (PicoIO.read(frAddr) & PicoIO.uartFrRxEmpty) != 0 {}
-            dst[i] = UInt8(truncatingIfNeeded: PicoIO.read(drAddr))
+            while (IO.read(frAddr) & IO.uartFrRxEmpty) != 0 {}
+            dst[i] = UInt8(truncatingIfNeeded: IO.read(drAddr))
         }
     }
 
@@ -41,14 +41,14 @@ public import Core
     @usableFromInline
     @inline(__always)
     func picoUartIsReadable(_ base: UInt) -> Bool {
-        (PicoIO.read(base + PicoIO.uartFrOffset) & PicoIO.uartFrRxEmpty) == 0
+        (IO.read(base + IO.uartFrOffset) & IO.uartFrRxEmpty) == 0
     }
 
     /// Whether UART transmit FIFO has space available.
     @usableFromInline
     @inline(__always)
     func picoUartIsWritable(_ base: UInt) -> Bool {
-        (PicoIO.read(base + PicoIO.uartFrOffset) & PicoIO.uartFrTxFull) == 0
+        (IO.read(base + IO.uartFrOffset) & IO.uartFrTxFull) == 0
     }
 
     private func picoWallTicks() -> Int64 {
@@ -64,7 +64,7 @@ public import Core
         guard let buf, count > 0 else { return 0 }
         guard fd == 1 || fd == 2 else { return -1 }
         let ptr = buf.assumingMemoryBound(to: UInt8.self)
-        picoUartWriteBlocking(PicoIO.uart0Base, ptr, count)
+        picoUartWriteBlocking(IO.uart0Base, ptr, count)
         return count
     }
 
@@ -77,7 +77,7 @@ public import Core
         guard let buf, count > 0 else { return 0 }
         guard fd == 0 else { return -1 }
         let ptr = buf.assumingMemoryBound(to: UInt8.self)
-        picoUartReadBlocking(PicoIO.uart0Base, ptr, count)
+        picoUartReadBlocking(IO.uart0Base, ptr, count)
         return count
     }
 #endif
@@ -91,7 +91,7 @@ public enum CorePico {
                 nowTicks: rp2040TimeUs64,
                 sleepTicks: sleepUs,
                 wallTicks: picoWallTicks,
-                minimumResolution: PicoClock.minimumResolution
+                minimumResolution: Clock.minimumResolution
             )
         #endif
     }
@@ -101,22 +101,22 @@ public enum CorePico {
     public static func installStandardIO() {
         #if Embedded
             // Configure GPIO 0 (TX) and GPIO 1 (RX) to UART function (2)
-            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: 0), PicoIO.gpioFuncUart)
-            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: 1), PicoIO.gpioFuncUart)
-            IO.Backend.defaultBackend = IO.Backend.defaultBackend.with {
+            IO.write(IO.ioBank0GpioCtrl(pin: 0), IO.gpioFuncUart)
+            IO.write(IO.ioBank0GpioCtrl(pin: 1), IO.gpioFuncUart)
+            Core::IO.Backend.defaultBackend = Core::IO.Backend.defaultBackend.with {
                 $0.readHook = picoReadHook
                 $0.writeHook = picoWriteHook
             }
         #endif
     }
 
-    /// Configures `Core.IO.Backend.defaultBackend` to route stdio through custom
+    /// Configures `Core.Core::IO.Backend.defaultBackend` to route stdio through custom
     /// `@convention(c)` read/write hooks (e.g., `PicoUSB.CDCDevice` instead of UART0).
     public static func installStandardIO(
         read: ReadHook,
         write: WriteHook
     ) {
-        IO.Backend.defaultBackend = IO.Backend.defaultBackend.with {
+        Core::IO.Backend.defaultBackend = Core::IO.Backend.defaultBackend.with {
             $0.readHook = read
             $0.writeHook = write
         }
@@ -124,7 +124,7 @@ public enum CorePico {
 
     /// Configures `Core.Panic.handler` to report crash diagnostics over raw UART0 and pulse GPIO 25.
     public static func installPanicHandler() {
-        PicoPanic.install()
+        Panic.install()
     }
 
     /// Opt-in: initializes `Core.Allocator.default` using the platform heap (`malloc`/`free`).

@@ -134,4 +134,55 @@ struct CoreESPTests {
             #expect(Watchdog.bootReason == 0xCAFE)
         }
     }
+
+    @Test("I2C.Bus writeRead, probe, and scan on I2C.VirtualBus")
+    func i2cVirtualBusOperations() throws {
+        let vbus = I2C.VirtualBus()
+        vbus.registerDevice(address: 0x3C, response: [0xDE, 0xAD])
+        vbus.registerDevice(address: 0x76, response: [0x60])
+
+        try vbus.withInstalled {
+            let bus = try I2C.Bus(port: 0, sda: 22, scl: 23, frequencyHz: 400_000)
+            let oled = try #require(I2CAddress(0x3C))
+            let foundOled = bus.probe(oled)
+            let foundMissing = bus.probe(I2CAddress(unchecked: 0x55))
+            #expect(foundOled)
+            #expect(!foundMissing)
+
+            let txBytes: [UInt8] = [0x00, 0xAF]
+            var rxBytes = [UInt8](repeating: 0, count: 2)
+            try txBytes.withUnsafeBufferPointer { txBuf in
+                try rxBytes.withUnsafeMutableBufferPointer { rxBuf in
+                    var rxSpan = MutableByteSpan(MutableSpan(_unsafeElements: rxBuf))
+                    try bus.writeRead(
+                        address: oled,
+                        tx: ByteSpan(Span(_unsafeElements: txBuf)),
+                        rx: &rxSpan
+                    )
+                }
+            }
+            #expect(rxBytes == [0xDE, 0xAD])
+            #expect(vbus.lastWritten[0x3C] == [0x00, 0xAF])
+
+            var found = [UInt8](repeating: 0, count: 8)
+            let count = found.withUnsafeMutableBufferPointer { buf in
+                var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
+                return bus.scan(into: &span)
+            }
+            #expect(count == 2)
+            #expect(Array(found.prefix(2)) == [0x3C, 0x76])
+        }
+    }
+
+    @Test("ADC.Channel readRaw and readMillivolts on ADC.VirtualADC")
+    func adcVirtualOperations() throws {
+        let vadc = ADC.VirtualADC()
+        vadc.set(channel: 0, raw: 2048, millivolts: 1650)
+
+        try vadc.withInstalled {
+            let ch = try ADC.Channel(unit: 0, channel: 0, attenuation: .db12)
+            #expect(try ch.readRaw() == 2048)
+            #expect(try ch.readMillivolts() == 1650)
+        }
+    }
 }

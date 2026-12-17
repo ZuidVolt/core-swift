@@ -18,11 +18,11 @@ public struct Watchdog: ~Copyable {
         let us = UInt32(min(max(timeout.nanoseconds / 1_000, 1), 0x7F_FFFF))
         #if Embedded
             // Load timer with 2 * us (RP2040 watchdog counts down at 2 ticks per µs)
-            PicoIO.write(PicoIO.watchdogBase + 0x04, us &* 2)
+            IO.write(IO.watchdogBase + 0x04, us &* 2)
             // Enable watchdog timer
-            PicoIO.write(PicoIO.watchdogBase, (1 << 30) | (us &* 2))
+            IO.write(IO.watchdogBase, (1 << 30) | (us &* 2))
         #else
-            PicoVirtualPlatform.startWatchdog(timeoutMicros: us)
+            VirtualPlatform.startWatchdog(timeoutMicros: us)
         #endif
     }
 
@@ -30,10 +30,10 @@ public struct Watchdog: ~Copyable {
     @inlinable
     public func feed() {
         #if Embedded
-            let time = PicoIO.read(PicoIO.watchdogBase) & 0x00FF_FFFF
-            PicoIO.write(PicoIO.watchdogBase + 0x04, time)
+            let time = IO.read(IO.watchdogBase) & 0x00FF_FFFF
+            IO.write(IO.watchdogBase + 0x04, time)
         #else
-            PicoVirtualPlatform.feedWatchdog()
+            VirtualPlatform.feedWatchdog()
         #endif
     }
 
@@ -43,12 +43,12 @@ public struct Watchdog: ~Copyable {
     public func reboot(reason: UInt32 = 0) -> Never {
         #if Embedded
             // Store reason code in scratch register 4 (survives watchdog reboot)
-            PicoIO.write(PicoIO.watchdogScratch4, reason)
+            IO.write(IO.watchdogScratch4, reason)
             // Trigger immediate watchdog reset
-            PicoIO.write(PicoIO.watchdogBase, 1 << 31)
+            IO.write(IO.watchdogBase, 1 << 31)
             while true {}
         #else
-            PicoVirtualPlatform.triggerWatchdogReboot(reason: reason)
+            VirtualPlatform.triggerWatchdogReboot(reason: reason)
             fatalError("Watchdog reboot simulated")
         #endif
     }
@@ -57,12 +57,12 @@ public struct Watchdog: ~Copyable {
     @inlinable
     public var causedReboot: Bool {
         #if Embedded
-            if let reasonPtr = UnsafePointer<UInt32>(bitPattern: PicoIO.watchdogBase + 0x08) {
+            if let reasonPtr = UnsafePointer<UInt32>(bitPattern: IO.watchdogBase + 0x08) {
                 return reasonPtr.pointee != 0
             }
             return false
         #else
-            return PicoVirtualPlatform.watchdogCausedReboot
+            return VirtualPlatform.watchdogCausedReboot
         #endif
     }
 
@@ -70,12 +70,12 @@ public struct Watchdog: ~Copyable {
     @inlinable
     public static var bootReason: UInt32 {
         #if Embedded
-            if let scratchPtr = UnsafePointer<UInt32>(bitPattern: PicoIO.watchdogScratch4) {
+            if let scratchPtr = UnsafePointer<UInt32>(bitPattern: IO.watchdogScratch4) {
                 return scratchPtr.pointee
             }
             return 0
         #else
-            return PicoVirtualPlatform.watchdogBootReason
+            return VirtualPlatform.watchdogBootReason
         #endif
     }
 }

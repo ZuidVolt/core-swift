@@ -6,7 +6,7 @@ import Core
 struct PicoPWMTests {
     @Test("PWMSlice wrap, compare, and duty cycles on virtual platform")
     func testPWMSliceOperations() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             let slice = PWMSlice(sliceNumber: 2)
             slice.setWrap(1000)
@@ -15,27 +15,27 @@ struct PicoPWMTests {
             // Test Channel A & B compare
             slice.setChannelA(250)
             slice.setChannelB(750)
-            let state1 = PicoVirtualPlatform.getPWMSlice(2)
+            let state1 = VirtualPlatform.getPWMSlice(2)
             #expect(state1.compareA == 250)
             #expect(state1.compareB == 750)
 
             // Test integer permille duty cycle
             slice.setDutyCycleA(permille: 500) // 50% of 1000 = 500
             slice.setDutyCycleB(permille: 100) // 10% of 1000 = 100
-            let state2 = PicoVirtualPlatform.getPWMSlice(2)
+            let state2 = VirtualPlatform.getPWMSlice(2)
             #expect(state2.compareA == 500)
             #expect(state2.compareB == 100)
 
             // Test float percent duty cycle
             slice.setDutyCycleA(percent: 0.25) // 25% of 1000 = 250
             slice.setDutyCycleB(percent: 0.80) // 80% of 1000 = 800
-            let state3 = PicoVirtualPlatform.getPWMSlice(2)
+            let state3 = VirtualPlatform.getPWMSlice(2)
             #expect(state3.compareA == 250)
             #expect(state3.compareB == 800)
 
             // Test clock divider
             slice.setClockDivider(integer: 4, fraction: 8)
-            let stateDiv = PicoVirtualPlatform.getPWMSlice(2)
+            let stateDiv = VirtualPlatform.getPWMSlice(2)
             #expect(stateDiv.divInt == 4)
             #expect(stateDiv.divFrac == 8)
 
@@ -53,18 +53,18 @@ struct PicoPWMTests {
 
     @Test("Pin intoPWM type-state transition configures GPIO pad function 4")
     func testPinIntoPWM() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             let pins = Pins()
             let pwmPin = pins.gpio15.intoPWM()
             _ = pwmPin
-            #expect(PicoVirtualPlatform.getPinFunction(15) == PicoIO.gpioFuncPwm)
+            #expect(VirtualPlatform.getPinFunction(15) == IO.gpioFuncPwm)
         }
     }
 
     @Test("Pin conformance to DigitalOutput and DigitalInput HAL traits")
     func testPinHALConformance() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             let pins = Pins()
             var outPin = pins.gpio25.intoOutput()
@@ -73,12 +73,12 @@ struct PicoPWMTests {
             outPin.setHigh()
             let high1 = outPin.isHigh
             #expect(high1)
-            #expect(PicoVirtualPlatform.getPinLevel(25) == true)
+            #expect(VirtualPlatform.getPinLevel(25) == true)
 
             outPin.setLow()
             let high2 = outPin.isHigh
             #expect(!high2)
-            #expect(PicoVirtualPlatform.getPinLevel(25) == false)
+            #expect(VirtualPlatform.getPinLevel(25) == false)
 
             outPin.toggle()
             let high3 = outPin.isHigh
@@ -100,7 +100,7 @@ struct PicoPWMTests {
 
     @Test("UART streaming and UARTStream TextOutputStream on virtual platform")
     func testUARTStreaming() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             let uart0 = UART0()
             uart0.write("Hello UART0!")

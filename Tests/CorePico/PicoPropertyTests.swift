@@ -9,7 +9,7 @@ struct PicoPropertyTests {
     @Test("Arbitrary byte chunks round-trip identically through virtual UART0")
     func testUartRoundTripProperty() async {
         await propertyCheck(input: Gen<[UInt8]>.uartPayload()) { payload in
-            let platform = PicoVirtualPlatform()
+            let platform = VirtualPlatform()
             platform.run {
                 payload.withSpan { span in
                     try? FS.File.standardOutput.writeAll(from: ByteSpan(span))
@@ -23,7 +23,7 @@ struct PicoPropertyTests {
     @Test("Virtual monotonic clock increases monotonically under random time advances")
     func testClockMonotonicProperty() async {
         await propertyCheck(input: Gen<UInt32>.picoMicroseconds()) { step in
-            let platform = PicoVirtualPlatform()
+            let platform = VirtualPlatform()
             platform.run {
                 let t1 = Instant.now()
                 platform.advanceTime(micros: UInt64(step))
@@ -37,10 +37,10 @@ struct PicoPropertyTests {
     @Test("Arbitrary sequences of GPIO pin operations match reference state machine")
     func testGPIOPinStateProperty() async {
         await propertyCheck(input: Gen<[GPIOOp]>.gpioOps()) { ops in
-            let platform = PicoVirtualPlatform()
+            let platform = VirtualPlatform()
             platform.run {
-                PicoPeripherals.resetForTesting()
-                guard let peripherals = PicoPeripherals.take() else {
+                Peripherals.resetForTesting()
+                guard let peripherals = Peripherals.take() else {
                     Issue.record("Failed to take peripherals")
                     return
                 }
@@ -72,10 +72,10 @@ struct PicoPropertyTests {
     @Test("Arbitrary SIO FIFO push/pop sequences match FIFO queue invariants")
     func testSIOFifoProperty() async {
         await propertyCheck(input: Gen<[SIOOp]>.sioOps()) { ops in
-            let platform = PicoVirtualPlatform()
+            let platform = VirtualPlatform()
             platform.run {
-                PicoPeripherals.resetForTesting()
-                guard let peripherals = PicoPeripherals.take() else {
+                Peripherals.resetForTesting()
+                guard let peripherals = Peripherals.take() else {
                     Issue.record("Failed to take peripherals")
                     return
                 }

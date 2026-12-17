@@ -6,21 +6,21 @@ import Testing
 struct PicoClockTests {
     @Test("RP2040 timer peripheral constants and conversions")
     func testPicoClockConstants() {
-        #expect(PicoClock.minimumResolution == .microseconds(1))
-        #expect(PicoClock.frequencyHz == 1_000_000)
-        #expect(PicoClock.defaultSpinThreshold == .microseconds(5))
+        #expect(CorePico::Clock.minimumResolution == .microseconds(1))
+        #expect(CorePico::Clock.frequencyHz == 1_000_000)
+        #expect(CorePico::Clock.defaultSpinThreshold == .microseconds(5))
 
-        #expect(PicoClock.nanosecondsToMicroseconds(1_000) == 1)
-        #expect(PicoClock.nanosecondsToMicroseconds(2_500) == 2)
-        #expect(PicoClock.nanosecondsToMicroseconds(999) == 0)
+        #expect(Clock.nanosecondsToMicroseconds(1_000) == 1)
+        #expect(Clock.nanosecondsToMicroseconds(2_500) == 2)
+        #expect(Clock.nanosecondsToMicroseconds(999) == 0)
 
-        #expect(PicoClock.microsecondsToNanoseconds(1) == 1_000)
-        #expect(PicoClock.microsecondsToNanoseconds(50) == 50_000)
+        #expect(CorePico::Clock.microsecondsToNanoseconds(1) == 1_000)
+        #expect(CorePico::Clock.microsecondsToNanoseconds(50) == 50_000)
     }
 
     @Test("Virtual clock advances deterministically with advanceTime")
     func testVirtualClockAdvancement() {
-        let platform = PicoVirtualPlatform(initialMicros: 10_000)
+        let platform = VirtualPlatform(initialMicros: 10_000)
         platform.run {
             let start = Instant.now()
 
@@ -39,12 +39,12 @@ struct PicoClockTests {
         }
     }
 
-    @Test("Clock.sleep advances virtual time deterministically without overshoot")
+    @Test("Core::Clock.sleep advances virtual time deterministically without overshoot")
     func testVirtualClockSleep() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             let start = Instant.now()
-            Clock.sleep(.milliseconds(5))
+            Core::Clock.sleep(.milliseconds(5))
             let elapsed = start.elapsed()
             #expect(elapsed == .milliseconds(5))
             #expect(platform.currentMicros == 5_000)
@@ -53,7 +53,7 @@ struct PicoClockTests {
 
     @Test("Stopwatch measures virtual Pico time with microsecond accuracy")
     func testStopwatchMeasurement() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             var sw = Stopwatch()
             sw.start()

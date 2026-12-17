@@ -1,4 +1,4 @@
-// Sources/CorePico/PicoPanic.swift
+// Sources/CorePico/Panic.swift
 
 public import Core
 
@@ -8,12 +8,12 @@ public import Core
 /// - Writes panic diagnostics directly to hardware UART0 registers.
 /// - Flashes the onboard LED (GPIO 25) with an SOS beacon pattern (`... --- ...`).
 /// - Halts the core in a low-power sleep loop.
-public enum PicoPanic {
+public enum Panic {
 
     #if Embedded
         @usableFromInline
         internal static func writeRawUart0(_ byte: UInt8) {
-            let uartBase = PicoIO.uart0Base
+            let uartBase = IO.uart0Base
             // Poll UART0 Flag Register (UARTFR at offset 0x18, bit 5 = TXFF)
             guard let frPtr = UnsafePointer<UInt32>(bitPattern: uartBase + 0x18),
                 let drPtr = UnsafeMutablePointer<UInt32>(bitPattern: uartBase + 0x00)
@@ -64,13 +64,13 @@ public enum PicoPanic {
         @usableFromInline
         internal static func pulseLed(delayCycles: Int) {
             // SIO_GPIO_OUT_SET (0x14) for GPIO 25 (bit 25 = 0x02000000)
-            if let setPtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x14) {
+            if let setPtr = UnsafeMutablePointer<UInt32>(bitPattern: IO.sioBase + 0x14) {
                 setPtr.pointee = 1 << 25
             }
             var c = 0
             while c < delayCycles { c &+= 1 }
             // SIO_GPIO_OUT_CLR (0x18) for GPIO 25
-            if let clrPtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x18) {
+            if let clrPtr = UnsafeMutablePointer<UInt32>(bitPattern: IO.sioBase + 0x18) {
                 clrPtr.pointee = 1 << 25
             }
             c = 0
@@ -120,19 +120,19 @@ public enum PicoPanic {
             writeRawUart0String("Halting system & blinking SOS beacon on GPIO 25...\r\n")
 
             // Ensure GPIO 25 is enabled as output
-            if let oePtr = UnsafeMutablePointer<UInt32>(bitPattern: PicoIO.sioBase + 0x24) {
+            if let oePtr = UnsafeMutablePointer<UInt32>(bitPattern: IO.sioBase + 0x24) {
                 oePtr.pointee = 1 << 25
             }
 
             flashSOS()
         #else
             // In hosted simulation / test environments, record event without halting
-            PicoVirtualPlatform.recordPanic(message: message, file: file, line: line)
+            VirtualPlatform.recordPanic(message: message, file: file, line: line)
         #endif
     }
 
     /// Installs this bare-metal panic handler as `Core.Panic.handler`.
     public static func install() {
-        Panic.handler = PanicHandler(hook: hook)
+        Core::Panic.handler = PanicHandler(hook: hook)
     }
 }

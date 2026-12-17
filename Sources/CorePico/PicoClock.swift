@@ -1,8 +1,8 @@
-// Sources/CorePico/PicoClock.swift
+// Sources/CorePico/Clock.swift
 
 public import Core
 
-public enum PicoClock {
+public enum Clock {
     /// RP2040 timer peripheral resolution: 1 microsecond.
     public static let minimumResolution: Duration = .microseconds(1)
 

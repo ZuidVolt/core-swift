@@ -1,5 +1,5 @@
 #if VirtualIO
-    // Sources/CorePico/PicoVirtualPlatform.swift
+    // Sources/CorePico/VirtualPlatform.swift
 
     #if !Embedded
 
@@ -14,9 +14,9 @@
         /// - 30-pin GPIO directional and state registers.
         /// - Hardware Watchdog with reboot latch and scratch 4 telemetry.
         /// - Scoped execution harness (`run`) binding `Clock.backend` and standard I/O in `FS.File.backend`.
-        public final class PicoVirtualPlatform: @unchecked Sendable {
+        public final class VirtualPlatform: @unchecked Sendable {
             @TaskLocal
-            public static var activePlatform: PicoVirtualPlatform?
+            public static var activePlatform: VirtualPlatform?
 
             public private(set) var currentMicros: UInt64
 
@@ -58,7 +58,7 @@
             public internal(set) var watchdogCausedReboot: Bool
             public internal(set) var watchdogBootReason: UInt32
 
-            public static let fifoCapacity: Int = PicoIO.fifoDepth
+            public static let fifoCapacity: Int = IO.fifoDepth
 
             public struct PanicEvent: Sendable, Equatable {
                 public let message: String?
@@ -73,16 +73,16 @@
                 self.currentMicros = initialMicros
                 self.uart0 = VirtualIO.VirtualSerialPort(
                     name: "uart0",
-                    baudRate: PicoIO.defaultBaudRate,
-                    rxCapacity: PicoIO.fifoDepth,
+                    baudRate: IO.defaultBaudRate,
+                    rxCapacity: IO.fifoDepth,
                     txCapacity: 65_536,
                     platform: .freestanding,
                     eofOnEmpty: true
                 )
                 self.uart1 = VirtualIO.VirtualSerialPort(
                     name: "uart1",
-                    baudRate: PicoIO.defaultBaudRate,
-                    rxCapacity: PicoIO.fifoDepth,
+                    baudRate: IO.defaultBaudRate,
+                    rxCapacity: IO.fifoDepth,
                     txCapacity: 65_536,
                     platform: .freestanding,
                     eofOnEmpty: true
@@ -272,7 +272,7 @@
 
             // MARK: - Standard I/O Backend
 
-            public func makeIOBackend() -> IO.Backend {
+            public func makeIOBackend() -> Core::IO.Backend {
                 uart0.makeBackend(platform: .freestanding)
             }
 
@@ -285,11 +285,11 @@
                     nowTicks: picoVirtualNowHook,
                     sleepTicks: picoVirtualSleepHook,
                     wallTicks: picoVirtualWallHook,
-                    minimumResolution: PicoClock.minimumResolution
+                    minimumResolution: Clock.minimumResolution
                 )
 
                 return try Self.$activePlatform.withValue(self) {
-                    try Clock.withBackend(clock) {
+                    try Core::Clock.withBackend(clock) {
                         try FS.File.withBackend(makeIOBackend()) {
                             try body()
                         }
@@ -299,15 +299,15 @@
         }
 
         private func picoVirtualNowHook() -> UInt64 {
-            PicoVirtualPlatform.activePlatform?.currentMicros ?? 0
+            VirtualPlatform.activePlatform?.currentMicros ?? 0
         }
 
         private func picoVirtualSleepHook(_ micros: UInt64) {
-            PicoVirtualPlatform.activePlatform?.advanceTime(micros: micros)
+            VirtualPlatform.activePlatform?.advanceTime(micros: micros)
         }
 
         private func picoVirtualWallHook() -> Int64 {
-            Int64(PicoVirtualPlatform.activePlatform?.currentMicros ?? 0)
+            Int64(VirtualPlatform.activePlatform?.currentMicros ?? 0)
         }
 
     #endif

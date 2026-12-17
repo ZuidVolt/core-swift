@@ -1,4 +1,4 @@
-// Sources/CorePico/PicoPeripherals.swift
+// Sources/CorePico/Peripherals.swift
 
 public import Core
 import Synchronization
@@ -6,7 +6,7 @@ import Synchronization
 /// Peripheral handle for Raspberry Pi Pico UART0.
 @frozen
 public struct UART0: ~Copyable {
-    public let baseAddress: UInt = PicoIO.uart0Base
+    public let baseAddress: UInt = IO.uart0Base
 
     @inlinable
     public init() {}
@@ -20,7 +20,7 @@ public struct UART0: ~Copyable {
                 picoUartWriteBlocking(baseAddress, base, ptr.count)
             }
         #else
-            if let platform = PicoVirtualPlatform.activePlatform {
+            if let platform = VirtualPlatform.activePlatform {
                 bytes.withUnsafeBufferPointer { ptr in
                     guard let base = ptr.baseAddress else { return }
                     _ = platform.uart0.write(from: base, count: ptr.count)
@@ -93,7 +93,7 @@ public struct UART0: ~Copyable {
             }
             return count
         #else
-            if let platform = PicoVirtualPlatform.activePlatform {
+            if let platform = VirtualPlatform.activePlatform {
                 return buffer.withUnsafeMutableBufferPointer { ptr in
                     guard let base = ptr.baseAddress else { return 0 }
                     let res = platform.uart0.read(into: base, count: ptr.count)
@@ -110,7 +110,7 @@ public struct UART0: ~Copyable {
         #if Embedded
             picoUartIsReadable(baseAddress)
         #else
-            (PicoVirtualPlatform.activePlatform?.uart0.availableRxBytes ?? 0) > 0
+            (VirtualPlatform.activePlatform?.uart0.availableRxBytes ?? 0) > 0
         #endif
     }
 
@@ -120,7 +120,7 @@ public struct UART0: ~Copyable {
         #if Embedded
             picoUartIsWritable(baseAddress)
         #else
-            (PicoVirtualPlatform.activePlatform?.uart0.availableTxBytes ?? 0) < PicoIO.fifoDepth
+            (VirtualPlatform.activePlatform?.uart0.availableTxBytes ?? 0) < IO.fifoDepth
         #endif
     }
 }
@@ -128,7 +128,7 @@ public struct UART0: ~Copyable {
 /// Peripheral handle for Raspberry Pi Pico UART1.
 @frozen
 public struct UART1: ~Copyable {
-    public let baseAddress: UInt = PicoIO.uart1Base
+    public let baseAddress: UInt = IO.uart1Base
 
     @inlinable
     public init() {}
@@ -142,7 +142,7 @@ public struct UART1: ~Copyable {
                 picoUartWriteBlocking(baseAddress, base, ptr.count)
             }
         #else
-            if let platform = PicoVirtualPlatform.activePlatform {
+            if let platform = VirtualPlatform.activePlatform {
                 bytes.withUnsafeBufferPointer { ptr in
                     guard let base = ptr.baseAddress else { return }
                     _ = platform.uart1.write(from: base, count: ptr.count)
@@ -215,7 +215,7 @@ public struct UART1: ~Copyable {
             }
             return count
         #else
-            if let platform = PicoVirtualPlatform.activePlatform {
+            if let platform = VirtualPlatform.activePlatform {
                 return buffer.withUnsafeMutableBufferPointer { ptr in
                     guard let base = ptr.baseAddress else { return 0 }
                     let res = platform.uart1.read(into: base, count: ptr.count)
@@ -232,7 +232,7 @@ public struct UART1: ~Copyable {
         #if Embedded
             picoUartIsReadable(baseAddress)
         #else
-            (PicoVirtualPlatform.activePlatform?.uart1.availableRxBytes ?? 0) > 0
+            (VirtualPlatform.activePlatform?.uart1.availableRxBytes ?? 0) > 0
         #endif
     }
 
@@ -242,7 +242,7 @@ public struct UART1: ~Copyable {
         #if Embedded
             picoUartIsWritable(baseAddress)
         #else
-            (PicoVirtualPlatform.activePlatform?.uart1.availableTxBytes ?? 0) < PicoIO.fifoDepth
+            (VirtualPlatform.activePlatform?.uart1.availableTxBytes ?? 0) < IO.fifoDepth
         #endif
     }
 }
@@ -266,10 +266,10 @@ public struct UARTStream: TextOutputStream, Sendable {
             #if Embedded
                 picoUartWriteBlocking(baseAddress, base, utf8.count)
             #else
-                if let platform = PicoVirtualPlatform.activePlatform {
-                    if baseAddress == PicoIO.uart0Base {
+                if let platform = VirtualPlatform.activePlatform {
+                    if baseAddress == IO.uart0Base {
                         _ = platform.uart0.write(from: base, count: utf8.count)
-                    } else if baseAddress == PicoIO.uart1Base {
+                    } else if baseAddress == IO.uart1Base {
                         _ = platform.uart1.write(from: base, count: utf8.count)
                     }
                 }
@@ -281,10 +281,10 @@ public struct UARTStream: TextOutputStream, Sendable {
 /// Hardware Peripheral Access Controller (PAC) for Raspberry Pi Pico microcontrollers.
 ///
 /// Follows the single-ownership singleton pattern: peripherals can only be taken once
-/// via `PicoPeripherals.take()`. Taking peripherals automatically initializes the RP2040
+/// via `Peripherals.take()`. Taking peripherals automatically initializes the RP2040
 /// 64-bit hardware timer and installs it into `Core.Clock.backend`.
 @frozen
-public struct PicoPeripherals: ~Copyable {
+public struct Peripherals: ~Copyable {
     private static let _taken = Atomic<Bool>(false)
 
     public var uart0: UART0

@@ -80,13 +80,13 @@ public struct Pin<ID: PinID, Mode: PinMode>: ~Copyable {
     public consuming func intoOutput() -> Pin<ID, Output> {
         #if Embedded
             // Select SIO function (5) in IO_BANK0_GPIO_CTRL
-            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: ID.pinNumber), PicoIO.gpioFuncSio)
+            IO.write(IO.ioBank0GpioCtrl(pin: ID.pinNumber), IO.gpioFuncSio)
             // Configure PADS_BANK0: IE = 1 (bit 6), OD = 0 (bit 7)
-            PicoIO.write(PicoIO.padsBank0Gpio(pin: ID.pinNumber), 1 << 6)
+            IO.write(IO.padsBank0Gpio(pin: ID.pinNumber), 1 << 6)
             // Set output enable in SIO_GPIO_OE_SET
-            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOeSetOffset, mask)
+            IO.write(IO.sioBase + IO.sioGpioOeSetOffset, mask)
         #else
-            PicoVirtualPlatform.setPinDirection(ID.pinNumber, isOutput: true)
+            VirtualPlatform.setPinDirection(ID.pinNumber, isOutput: true)
         #endif
         return Pin<ID, Output>()
     }
@@ -96,7 +96,7 @@ public struct Pin<ID: PinID, Mode: PinMode>: ~Copyable {
     public consuming func intoInput<Pull: PinPull>(pull: Pull.Type = Pull.self) -> Pin<ID, Input<Pull>> {
         #if Embedded
             // Select SIO function (5) in IO_BANK0_GPIO_CTRL
-            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: ID.pinNumber), PicoIO.gpioFuncSio)
+            IO.write(IO.ioBank0GpioCtrl(pin: ID.pinNumber), IO.gpioFuncSio)
             // Configure PADS_BANK0: IE = 1 (bit 6), OD = 1 (bit 7), plus pull resistors
             var padVal: UInt32 = (1 << 7) | (1 << 6)
             if Pull.self == PullUp.self {
@@ -104,11 +104,11 @@ public struct Pin<ID: PinID, Mode: PinMode>: ~Copyable {
             } else if Pull.self == PullDown.self {
                 padVal |= (1 << 2)
             }
-            PicoIO.write(PicoIO.padsBank0Gpio(pin: ID.pinNumber), padVal)
+            IO.write(IO.padsBank0Gpio(pin: ID.pinNumber), padVal)
             // Clear output enable in SIO_GPIO_OE_CLR
-            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOeClrOffset, mask)
+            IO.write(IO.sioBase + IO.sioGpioOeClrOffset, mask)
         #else
-            PicoVirtualPlatform.setPinDirection(ID.pinNumber, isOutput: false)
+            VirtualPlatform.setPinDirection(ID.pinNumber, isOutput: false)
         #endif
         return Pin<ID, Input<Pull>>()
     }
@@ -118,9 +118,9 @@ public struct Pin<ID: PinID, Mode: PinMode>: ~Copyable {
     public consuming func intoPWM() -> Pin<ID, Function<PWMFunction>> {
         #if Embedded
             // Select PWM function (4) in IO_BANK0_GPIO_CTRL
-            PicoIO.write(PicoIO.ioBank0GpioCtrl(pin: ID.pinNumber), PicoIO.gpioFuncPwm)
+            IO.write(IO.ioBank0GpioCtrl(pin: ID.pinNumber), IO.gpioFuncPwm)
         #else
-            PicoVirtualPlatform.setPinFunction(ID.pinNumber, function: PicoIO.gpioFuncPwm)
+            VirtualPlatform.setPinFunction(ID.pinNumber, function: IO.gpioFuncPwm)
         #endif
         return Pin<ID, Function<PWMFunction>>()
     }
@@ -133,9 +133,9 @@ extension Pin: DigitalOutput where Mode == Output {
     @inlinable
     public func setHigh() {
         #if Embedded
-            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOutSetOffset, mask)
+            IO.write(IO.sioBase + IO.sioGpioOutSetOffset, mask)
         #else
-            PicoVirtualPlatform.setPinLevel(ID.pinNumber, high: true)
+            VirtualPlatform.setPinLevel(ID.pinNumber, high: true)
         #endif
     }
 
@@ -143,9 +143,9 @@ extension Pin: DigitalOutput where Mode == Output {
     @inlinable
     public func setLow() {
         #if Embedded
-            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOutClrOffset, mask)
+            IO.write(IO.sioBase + IO.sioGpioOutClrOffset, mask)
         #else
-            PicoVirtualPlatform.setPinLevel(ID.pinNumber, high: false)
+            VirtualPlatform.setPinLevel(ID.pinNumber, high: false)
         #endif
     }
 
@@ -153,9 +153,9 @@ extension Pin: DigitalOutput where Mode == Output {
     @inlinable
     public func toggle() {
         #if Embedded
-            PicoIO.write(PicoIO.sioBase + PicoIO.sioGpioOutXorOffset, mask)
+            IO.write(IO.sioBase + IO.sioGpioOutXorOffset, mask)
         #else
-            PicoVirtualPlatform.togglePin(ID.pinNumber)
+            VirtualPlatform.togglePin(ID.pinNumber)
         #endif
     }
 
@@ -173,9 +173,9 @@ extension Pin: DigitalOutput where Mode == Output {
     @inlinable
     public var isHigh: Bool {
         #if Embedded
-            (PicoIO.read(PicoIO.sioBase + PicoIO.sioGpioOutOffset) & mask) != 0
+            (IO.read(IO.sioBase + IO.sioGpioOutOffset) & mask) != 0
         #else
-            PicoVirtualPlatform.getPinLevel(ID.pinNumber)
+            VirtualPlatform.getPinLevel(ID.pinNumber)
         #endif
     }
 }
@@ -187,9 +187,9 @@ extension Pin: DigitalInput where Mode: AnyInputMode {
     @inlinable
     public var isHigh: Bool {
         #if Embedded
-            (PicoIO.read(PicoIO.sioBase + PicoIO.sioGpioInOffset) & mask) != 0
+            (IO.read(IO.sioBase + IO.sioGpioInOffset) & mask) != 0
         #else
-            PicoVirtualPlatform.getPinLevel(ID.pinNumber)
+            VirtualPlatform.getPinLevel(ID.pinNumber)
         #endif
     }
 

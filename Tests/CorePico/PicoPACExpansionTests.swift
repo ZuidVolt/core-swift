@@ -7,10 +7,10 @@ struct PicoPACExpansionTests {
 
     @Test("GPIO Pin type-state transitions and output operations")
     func testGPIOPinOperations() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
-            PicoPeripherals.resetForTesting()
-            guard let peripherals = PicoPeripherals.take() else {
+            Peripherals.resetForTesting()
+            guard let peripherals = Peripherals.take() else {
                 Issue.record("Failed to take peripherals")
                 return
             }
@@ -41,10 +41,10 @@ struct PicoPACExpansionTests {
 
     @Test("GPIO Input pin reading and virtual level simulation")
     func testGPIOInputPin() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
-            PicoPeripherals.resetForTesting()
-            guard let peripherals = PicoPeripherals.take() else {
+            Peripherals.resetForTesting()
+            guard let peripherals = Peripherals.take() else {
                 Issue.record("Failed to take peripherals")
                 return
             }
@@ -57,14 +57,14 @@ struct PicoPACExpansionTests {
             #expect(isLow0)
 
             // Simulate external button press (high)
-            PicoVirtualPlatform.setPinLevel(16, high: true)
+            VirtualPlatform.setPinLevel(16, high: true)
             let isHigh1 = button.isHigh
             #expect(isHigh1)
             let isLow1 = button.isLow
             #expect(!isLow1)
 
             // Simulate release
-            PicoVirtualPlatform.setPinLevel(16, high: false)
+            VirtualPlatform.setPinLevel(16, high: false)
             let isLow2 = button.isLow
             #expect(isLow2)
         }
@@ -72,10 +72,10 @@ struct PicoPACExpansionTests {
 
     @Test("SIO Inter-Core Mailbox FIFO push, pop, and capacity")
     func testSIOFifo() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
-            PicoPeripherals.resetForTesting()
-            guard let peripherals = PicoPeripherals.take() else {
+            Peripherals.resetForTesting()
+            guard let peripherals = Peripherals.take() else {
                 Issue.record("Failed to take peripherals")
                 return
             }
@@ -116,10 +116,10 @@ struct PicoPACExpansionTests {
 
     @Test("Watchdog countdown start, feed, and scratch boot reason telemetry")
     func testWatchdogTelemetry() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
-            PicoPeripherals.resetForTesting()
-            guard let peripherals = PicoPeripherals.take() else {
+            Peripherals.resetForTesting()
+            guard let peripherals = Peripherals.take() else {
                 Issue.record("Failed to take peripherals")
                 return
             }
@@ -143,7 +143,7 @@ struct PicoPACExpansionTests {
             #expect(bootReason0 == 0)
 
             // Simulate previous crash reset with error code 0xDEAD_BEEF
-            PicoVirtualPlatform.triggerWatchdogReboot(reason: 0xDEAD_BEEF)
+            VirtualPlatform.triggerWatchdogReboot(reason: 0xDEAD_BEEF)
             let causedReboot1 = watchdog.causedReboot
             #expect(causedReboot1)
             let bootReason1 = Watchdog.bootReason

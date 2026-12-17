@@ -8,7 +8,7 @@ struct PicoPanicInterruptsTests {
 
     @Test("Panic handler records diagnostic failure event")
     func testPanicHandlerRecording() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             CorePico.installPanicHandler()
 
@@ -20,7 +20,7 @@ struct PicoPanicInterruptsTests {
 
             msg.withCString { msgPtr in
                 file.withCString { filePtr in
-                    Panic.handler.hook(msgPtr, filePtr, line, nil)
+                    Core::Panic.handler.hook(msgPtr, filePtr, line, nil)
                 }
             }
 
@@ -37,31 +37,31 @@ struct PicoPanicInterruptsTests {
 
     @Test("PendSV software interrupt triggering simulation")
     func testPendSVTrigger() {
-        let platform = PicoVirtualPlatform()
+        let platform = VirtualPlatform()
         platform.run {
             #expect(platform.virtualPendSVCount == 0)
 
-            PicoInterrupts.triggerPendSV()
+            Interrupts.triggerPendSV()
             #expect(platform.virtualPendSVCount == 1)
 
-            PicoInterrupts.triggerPendSV()
-            PicoInterrupts.triggerPendSV()
+            Interrupts.triggerPendSV()
+            Interrupts.triggerPendSV()
             #expect(platform.virtualPendSVCount == 3)
         }
     }
 
     @Test("RP2040 NVIC hardware IRQ line number mappings")
     func testIRQConstants() {
-        #expect(PicoIRQ.timer0 == 0)
-        #expect(PicoIRQ.timer1 == 1)
-        #expect(PicoIRQ.timer2 == 2)
-        #expect(PicoIRQ.timer3 == 3)
-        #expect(PicoIRQ.pwm == 4)
-        #expect(PicoIRQ.usbCtrl == 5)
-        #expect(PicoIRQ.dma0 == 11)
-        #expect(PicoIRQ.sioProc0 == 15)
-        #expect(PicoIRQ.sioProc1 == 16)
-        #expect(PicoIRQ.uart0 == 20)
-        #expect(PicoIRQ.uart1 == 21)
+        #expect(IRQ.timer0 == 0)
+        #expect(IRQ.timer1 == 1)
+        #expect(IRQ.timer2 == 2)
+        #expect(IRQ.timer3 == 3)
+        #expect(IRQ.pwm == 4)
+        #expect(IRQ.usbCtrl == 5)
+        #expect(IRQ.dma0 == 11)
+        #expect(IRQ.sioProc0 == 15)
+        #expect(IRQ.sioProc1 == 16)
+        #expect(IRQ.uart0 == 20)
+        #expect(IRQ.uart1 == 21)
     }
 }

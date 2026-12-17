@@ -1,7 +1,7 @@
 import Core
 
 /// Hardware interrupt identifiers and NVIC configuration for RP2040.
-public enum PicoIRQ {
+public enum IRQ {
     /// Timer Alarm 0 IRQ (Interrupt 0).
     public static let timer0: UInt32 = 0
     /// Timer Alarm 1 IRQ (Interrupt 1).
@@ -31,7 +31,7 @@ public enum PicoIRQ {
 /// Ensures all Swift `UnsafeContinuation` resumptions occur in **Thread mode**
 /// on the process stack (via ARM PendSV), preventing task frames from executing
 /// in Handler mode on the Main Stack Pointer (MSP).
-public enum PicoInterrupts {
+public enum Interrupts {
 
     /// Address of ARM Cortex-M0+ Interrupt Control and State Register (ICSR).
     public static let icsrAddress: UInt = 0xE000_ED04
@@ -73,7 +73,7 @@ public enum PicoInterrupts {
                 icsr.pointee = pendSvSetBit
             }
         #else
-            PicoVirtualPlatform.triggerVirtualPendSV()
+            VirtualPlatform.triggerVirtualPendSV()
         #endif
     }
 }

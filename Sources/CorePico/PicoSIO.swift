@@ -14,9 +14,9 @@ public struct SIOFifo: ~Copyable {
     @inlinable
     public var isReadReady: Bool {
         #if Embedded
-            (PicoIO.read(PicoIO.sioFifoStatus) & 0x01) != 0
+            (IO.read(IO.sioFifoStatus) & 0x01) != 0
         #else
-            PicoVirtualPlatform.isSIOReadReady
+            VirtualPlatform.isSIOReadReady
         #endif
     }
 
@@ -24,9 +24,9 @@ public struct SIOFifo: ~Copyable {
     @inlinable
     public var isWriteReady: Bool {
         #if Embedded
-            (PicoIO.read(PicoIO.sioFifoStatus) & 0x02) != 0
+            (IO.read(IO.sioFifoStatus) & 0x02) != 0
         #else
-            PicoVirtualPlatform.isSIOWriteReady
+            VirtualPlatform.isSIOWriteReady
         #endif
     }
 
@@ -37,9 +37,9 @@ public struct SIOFifo: ~Copyable {
     public func push(_ value: UInt32) -> Bool {
         guard isWriteReady else { return false }
         #if Embedded
-            PicoIO.write(PicoIO.sioFifoWrite, value)
+            IO.write(IO.sioFifoWrite, value)
         #else
-            PicoVirtualPlatform.pushSIO(value)
+            VirtualPlatform.pushSIO(value)
         #endif
         return true
     }
@@ -56,9 +56,9 @@ public struct SIOFifo: ~Copyable {
     public func pop() -> UInt32? {
         guard isReadReady else { return nil }
         #if Embedded
-            return PicoIO.read(PicoIO.sioFifoRead)
+            return IO.read(IO.sioFifoRead)
         #else
-            return PicoVirtualPlatform.popSIO()
+            return VirtualPlatform.popSIO()
         #endif
     }
 
