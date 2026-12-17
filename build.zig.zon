@@ -9,8 +9,5 @@
         "build.zig.zon",
         "Sources/CoreCxx",
         "Sources/Core",
-        "Sources/CoreESP",
-        "Sources/CoreESPShims",
-        "Sources/CorePico",
     },
 }

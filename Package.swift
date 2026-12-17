@@ -68,14 +68,6 @@ let package = Package(
             name: "Core",
             targets: ["Core"]
         ),
-        .library(
-            name: "CorePico",
-            targets: ["CorePico"]
-        ),
-        .library(
-            name: "CoreESP",
-            targets: ["CoreESP"]
-        ),
     ],
     traits: [
         .default(enabledTraits: ["FS", "Parsers", "AsyncIO", "Net", "Process", "Terminal", "VirtualIO"]),
@@ -133,16 +125,6 @@ let package = Package(
             dependencies: ["CoreCxx"],
             swiftSettings: coreSettings
         ),
-        .target(
-            name: "CorePico",
-            dependencies: ["Core"],
-            swiftSettings: coreSettings
-        ),
-        .target(
-            name: "CoreESP",
-            dependencies: ["Core"],
-            swiftSettings: coreSettings
-        ),
         .testTarget(
             name: "CoreTests",
             dependencies: [
@@ -150,26 +132,6 @@ let package = Package(
                 .product(name: "PropertyBased", package: "swift-property-based"),
             ],
             path: "Tests/Core",
-            swiftSettings: testSettings
-        ),
-        .testTarget(
-            name: "CorePicoTests",
-            dependencies: [
-                "CorePico",
-                "Core",
-                .product(name: "PropertyBased", package: "swift-property-based"),
-            ],
-            path: "Tests/CorePico",
-            swiftSettings: testSettings
-        ),
-        .testTarget(
-            name: "CoreESPTests",
-            dependencies: [
-                "CoreESP",
-                "Core",
-                .product(name: "PropertyBased", package: "swift-property-based"),
-            ],
-            path: "Tests/CoreESP",
             swiftSettings: testSettings
         ),
         .executableTarget(
