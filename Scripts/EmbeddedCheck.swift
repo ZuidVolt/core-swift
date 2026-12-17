@@ -1286,6 +1286,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                     "-wmo", "-Osize",
                     "-D", "Embedded",
                     "-D", "CORE_FREESTANDING",
+                    "-enable-experimental-feature", "Extern",
                     "-parse-as-library",
                     "-module-name", "CoreESP",
                     "-package-name", "Core",

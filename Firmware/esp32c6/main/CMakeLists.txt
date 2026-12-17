@@ -53,6 +53,7 @@ if(CORE_ESP_ENABLE_NET)
             -enable-experimental-feature Embedded
             -enable-experimental-feature Lifetimes
             -enable-experimental-feature NonescapableTypes
+            -enable-experimental-feature Extern
             -target riscv32-none-none-eabi
             -Xcc -march=rv32imac -Xcc -mabi=ilp32
             -wmo -Osize -D Embedded -D CORE_FREESTANDING -D Net

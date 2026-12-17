@@ -1,71 +1,16 @@
 // Firmware/esp32c6/main/Main.swift
 //
 // Seeed Studio XIAO ESP32-C6 bring-up firmware built on Core + CoreESP.
-// Wires EspPlatform.Hooks to ESP-IDF via core_esp_shim.c, verifies Core
-// cryptography + hardware RNG UUIDs with zero heap allocations, and blinks
-// the onboard user LED (GPIO15).
+// Uses CoreESP.initializeHardware() (zero manual @_extern boilerplate),
+// verifies Core cryptography + hardware TRNG UUIDs (+ EspWiFi & lwIP under -D Net),
+// and blinks the onboard user LED (GPIO15).
 
 import Core
 import CoreESP
 
-@_extern(c, "core_esp_gpio_config")
-func coreEspGpioConfig(_ ctx: UnsafeMutableRawPointer?, _ pin: UInt32, _ dir: UInt8, _ pull: UInt8) -> Int32
-
-@_extern(c, "core_esp_gpio_read")
-func coreEspGpioRead(_ ctx: UnsafeMutableRawPointer?, _ pin: UInt32) -> Int32
-
-@_extern(c, "core_esp_gpio_write")
-func coreEspGpioWrite(_ ctx: UnsafeMutableRawPointer?, _ pin: UInt32, _ level: UInt8) -> Int32
-
-@_extern(c, "core_esp_clock_micros")
-func coreEspClockMicros(_ ctx: UnsafeMutableRawPointer?) -> UInt64
-
-@_extern(c, "core_esp_delay_micros")
-func coreEspDelayMicros(_ ctx: UnsafeMutableRawPointer?, _ us: UInt64)
-
-@_extern(c, "core_esp_fill_random")
-func coreEspFillRandom(_ ctx: UnsafeMutableRawPointer?, _ buf: UnsafeMutableRawPointer?, _ len: Int) -> Int32
-
-@_extern(c, "core_esp_free_heap")
-func coreEspFreeHeap(_ ctx: UnsafeMutableRawPointer?) -> UInt32
-
-@_extern(c, "core_esp_console_write")
-func coreEspConsoleWrite(_ ctx: UnsafeMutableRawPointer?, _ buf: UnsafeRawPointer?, _ count: Int) -> Int
-
-@_extern(c, "core_esp_console_read")
-func coreEspConsoleRead(_ ctx: UnsafeMutableRawPointer?, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int
-
 #if Net
-@_extern(c, "core_esp_wifi_init")
-func coreEspWifiInit(_ ctx: UnsafeMutableRawPointer?) -> Int32
-
-@_extern(c, "core_esp_wifi_connect")
-func coreEspWifiConnect(
-    _ ctx: UnsafeMutableRawPointer?,
-    _ ssid: UnsafePointer<UInt8>?,
-    _ ssidLen: Int,
-    _ pass: UnsafePointer<UInt8>?,
-    _ passLen: Int
-) -> Int32
-
-@_extern(c, "core_esp_wifi_disconnect")
-func coreEspWifiDisconnect(_ ctx: UnsafeMutableRawPointer?) -> Int32
-
-@_extern(c, "core_esp_wifi_status")
-func coreEspWifiStatus(
-    _ ctx: UnsafeMutableRawPointer?,
-    _ outIpv4: UnsafeMutablePointer<UInt32>?,
-    _ outRssi: UnsafeMutablePointer<Int8>?
-) -> Int32
-
 @_extern(c, "core_esp_net_socket")
 func coreEspNetSocket(_ domain: Int32, _ type: Int32, _ proto: Int32) -> Int32
-
-@_extern(c, "core_esp_net_bind")
-func coreEspNetBind(_ fd: Int32, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> Int32
-
-@_extern(c, "core_esp_net_getsockname")
-func coreEspNetGetsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?) -> Int32
 #endif
 
 private func consolePuts(_ s: StaticString) {
@@ -74,26 +19,10 @@ private func consolePuts(_ s: StaticString) {
 
 @_cdecl("core_esp_firmware_main")
 public func coreEspFirmwareMain() {
-    let hooks = EspPlatform.Hooks(
-        gpioConfig: { ctx, pin, dir, pull in coreEspGpioConfig(ctx, pin, dir, pull) },
-        gpioRead: { ctx, pin in coreEspGpioRead(ctx, pin) },
-        gpioWrite: { ctx, pin, level in coreEspGpioWrite(ctx, pin, level) },
-        clockMicros: { ctx in coreEspClockMicros(ctx) },
-        delayMicros: { ctx, us in coreEspDelayMicros(ctx, us) },
-        fillRandom: { ctx, buf, len in coreEspFillRandom(ctx, buf, len) },
-        freeHeapBytes: { ctx in coreEspFreeHeap(ctx) },
-        consoleWrite: { ctx, buf, count in coreEspConsoleWrite(ctx, buf, count) },
-        consoleRead: { ctx, buf, count in coreEspConsoleRead(ctx, buf, count) }
-    )
     #if Net
-    var netHooks = hooks
-    netHooks.wifiInit = { ctx in coreEspWifiInit(ctx) }
-    netHooks.wifiConnect = { ctx, s, sl, p, pl in coreEspWifiConnect(ctx, s, sl, p, pl) }
-    netHooks.wifiDisconnect = { ctx in coreEspWifiDisconnect(ctx) }
-    netHooks.wifiStatus = { ctx, ip, rssi in coreEspWifiStatus(ctx, ip, rssi) }
-    CoreESP.initialize(with: netHooks)
+    CoreESP.initializeHardwareWithNet()
     #else
-    CoreESP.initialize(with: hooks)
+    CoreESP.initializeHardware()
     #endif
 
     consolePuts("\n=== CoreESP XIAO ESP32-C6 Bring-Up ===\n")
@@ -132,7 +61,6 @@ public func coreEspFirmwareMain() {
         consolePuts("FAIL: EspWiFi init error\n")
     }
 
-    // Verify lwIP BSD UDP socket creation + bind via core_esp_net_shim.c
     let udpFd = coreEspNetSocket(2, 2, 0) // AF_INET=2, SOCK_DGRAM=2
     if udpFd >= 0 {
         consolePuts("PASS: lwIP UDP socket created\n")
