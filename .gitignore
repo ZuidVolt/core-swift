@@ -30,3 +30,5 @@ Firmware/esp32c6/sdkconfig.old
 Scripts/AllocAudit
 Firmware/esp32c6/build-net/
 Firmware/esp32c6/dependencies.lock
+.zig-cache/
+zig-out/
