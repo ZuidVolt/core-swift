@@ -1,0 +1,4 @@
+version: "0.1.0"
+description: "Thin C11 ESP-IDF shims for CoreESP (GPIO, Clock, Entropy, Console, Wi-Fi, lwIP)"
+dependencies:
+  idf: ">=5.4"

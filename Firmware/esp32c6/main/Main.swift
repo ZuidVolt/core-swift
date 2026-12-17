@@ -17,7 +17,7 @@ private func consolePuts(_ s: StaticString) {
     _ = IO.Backend.current.write(1, s.utf8Start, s.utf8CodeUnitCount)
 }
 
-@_cdecl("core_esp_firmware_main")
+@c(core_esp_firmware_main)
 public func coreEspFirmwareMain() {
     #if Net
     CoreESP.initializeHardwareWithNet()
