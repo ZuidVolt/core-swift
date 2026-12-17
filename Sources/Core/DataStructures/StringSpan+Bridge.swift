@@ -39,21 +39,23 @@ extension List where Element == UInt8 {
     }
 }
 
-extension String {
-    /// Borrows the contiguous UTF-8 storage of this String as a zero-copy StringSpan.
-    @inlinable
-    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
-        try self.utf8.withContiguousStorageIfAvailable { buf in
-            try body(StringSpan(Span(_unsafeElements: buf)))
+#if CORE_HAS_HOST_OS || !Embedded
+    extension String {
+        /// Borrows the contiguous UTF-8 storage of this String as a zero-copy StringSpan.
+        @inlinable
+        public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
+            try self.utf8.withContiguousStorageIfAvailable { buf in
+                try body(StringSpan(Span(_unsafeElements: buf)))
+            }
+                ?? {
+                    var str = self
+                    return try str.withUTF8 { buf in
+                        try body(StringSpan(Span(_unsafeElements: buf)))
+                    }
+                }()
         }
-            ?? {
-                var str = self
-                return try str.withUTF8 { buf in
-                    try body(StringSpan(Span(_unsafeElements: buf)))
-                }
-            }()
     }
-}
+#endif
 
 extension StaticString {
     /// Borrows the static UTF-8 bytes of this StaticString as a zero-copy StringSpan.
@@ -89,13 +91,15 @@ extension StaticString {
 }
 
 extension StringSpan {
-    /// Converts this StringSpan to a standard heap-allocated Swift String
-    @inlinable
-    public func toString() -> String {
-        bytes.withUnsafeBufferPointer { buf in
-            String(decoding: buf, as: UTF8.self)
+    #if CORE_HAS_HOST_OS || !Embedded
+        /// Converts this StringSpan to a standard heap-allocated Swift String
+        @inlinable
+        public func toString() -> String {
+            bytes.withUnsafeBufferPointer { buf in
+                String(decoding: buf, as: UTF8.self)
+            }
         }
-    }
+    #endif
 
     /// Zero-copy projection from a StringSpan to a ByteSpan.
     @inlinable

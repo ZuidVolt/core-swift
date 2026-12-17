@@ -16,12 +16,12 @@
         public var freeHeap: UInt32
         public var consoleOutput: [UInt8]
         public var consoleInput: [UInt8]
-        public var watchdogTimeoutMicros: UInt32? = nil
+        public var watchdogTimeoutMicros: UInt32?
         public var watchdogFeedCount: Int = 0
         public var watchdogBootReason: UInt32 = 0
         #if Net
             public var wifiInitialized: Bool = false
-            public var wifiConnectedSSID: String? = nil
+            public var wifiConnectedSSID: String?
             public var wifiAssignedIPv4: UInt32 = 0xC0A8_012A  // 192.168.1.42
             public var wifiSimulatedRSSI: Int8 = -48
             public var wifiFailNextConnect: Bool = false

@@ -39,19 +39,21 @@ public struct PanicHandler: Copyable {
     }
 }
 
-@usableFromInline
-internal func defaultPanicHook(
-    message: UnsafePointer<CChar>?,
-    file: UnsafePointer<CChar>?,
-    line: UInt32,
-    context: UnsafeMutableRawPointer?
-) {
-    if let message {
-        fatalError(String(cString: message))
-    } else {
-        fatalError("Core panic (no message)")
+#if CORE_HAS_HOST_OS || !Embedded
+    @usableFromInline
+    internal func defaultPanicHook(
+        message: UnsafePointer<CChar>?,
+        file: UnsafePointer<CChar>?,
+        line: UInt32,
+        context: UnsafeMutableRawPointer?
+    ) {
+        if let message {
+            fatalError(String(cString: message))
+        } else {
+            fatalError("Core panic (no message)")
+        }
     }
-}
+#endif
 
 @usableFromInline
 internal func uninitializedPanicHook(
@@ -116,33 +118,35 @@ public enum Panic {
     #endif
 }
 
-/// Outlined cold-path hook invocation shared by assertions and `panic()`.
-/// Performs the message/file C-string dance and calls the installed hook.
-/// Returns normally when the hook returns — resuming is the caller's decision.
-@usableFromInline
-@inline(never)
-internal func invokePanicHook(_ message: String, file: StaticString, line: UInt) {
-    let handler = Panic.handler
-    message.withCString { messagePtr in
-        if file.hasPointerRepresentation {
-            file.utf8Start.withMemoryRebound(to: CChar.self, capacity: 1) { filePtr in
-                handler.hook(messagePtr, filePtr, UInt32(line), handler.context)
+#if !Embedded
+    /// Outlined cold-path hook invocation shared by assertions and `panic()`.
+    /// Performs the message/file C-string dance and calls the installed hook.
+    /// Returns normally when the hook returns — resuming is the caller's decision.
+    @usableFromInline
+    @inline(never)
+    internal func invokePanicHook(_ message: String, file: StaticString, line: UInt) {
+        let handler = Panic.handler
+        message.withCString { messagePtr in
+            if file.hasPointerRepresentation {
+                file.utf8Start.withMemoryRebound(to: CChar.self, capacity: 1) { filePtr in
+                    handler.hook(messagePtr, filePtr, UInt32(line), handler.context)
+                }
+            } else {
+                handler.hook(messagePtr, nil, UInt32(line), handler.context)
             }
-        } else {
-            handler.hook(messagePtr, nil, UInt32(line), handler.context)
         }
     }
-}
 
-/// Outlined cold-path violation reporter for the assertion family: invokes the
-/// hook and **returns**, so a recording hook (tests) resumes execution instead
-/// of killing the process. `@inline(never)` keeps failure logic out of the hot
-/// instruction cache and preserves a debuggable frame.
-@usableFromInline
-@inline(never)
-internal func reportViolation(_ message: String, file: StaticString, line: UInt) {
-    invokePanicHook(message, file: file, line: line)
-}
+    /// Outlined cold-path violation reporter for the assertion family: invokes the
+    /// hook and **returns**, so a recording hook (tests) resumes execution instead
+    /// of killing the process. `@inline(never)` keeps failure logic out of the hot
+    /// instruction cache and preserves a debuggable frame.
+    @usableFromInline
+    @inline(never)
+    internal func reportViolation(_ message: String, file: StaticString, line: UInt) {
+        invokePanicHook(message, file: file, line: line)
+    }
+#endif
 
 /// Copies one `StaticString`'s UTF-8 bytes into a scratch buffer, stopping
 /// before the buffer's final (NUL-reserved) slot. Zero heap, always.
@@ -196,34 +200,36 @@ internal func reportViolationStatic(
     }
 }
 
-/// Outlined cold-path trap for `panic()`: invokes the hook, then traps if the
-/// hook returns. `panic()` is `Never` — unrecoverable means unrecoverable.
-@usableFromInline
-@inline(never)
-internal func panicColdTrap(_ message: String, file: StaticString, line: UInt) -> Never {
-    invokePanicHook(message, file: file, line: line)
-    fatalError(message, file: file, line: line)
-}
+#if !Embedded
+    /// Outlined cold-path trap for `panic()`: invokes the hook, then traps if the
+    /// hook returns. `panic()` is `Never` — unrecoverable means unrecoverable.
+    @usableFromInline
+    @inline(never)
+    internal func panicColdTrap(_ message: String, file: StaticString, line: UInt) -> Never {
+        invokePanicHook(message, file: file, line: line)
+        fatalError(message, file: file, line: line)
+    }
 
-/// **Panic (never returns).**
-///
-/// Invokes the installed `Panic.handler` with the message and source location,
-/// then traps if the hook returns. The funnel for every unrecoverable library
-/// failure (exhausted allocators, impossible states).
-///
-/// On hosted targets with no custom hook this compiles down to effectively
-/// `fatalError`. On embedded targets the installed cleanup hook decides what
-/// happens instead of an exit code that does not exist on bare metal.
-///
-/// ### Use for
-/// Failures with no valid continuation: allocation failures, unreachable states.
-/// ### Do not use for
-/// Recoverable or test-observable conditions — use the `runtimePrecondition`
-/// family (which resumes when the hook returns) or `Bool`/`Optional` fast paths.
-@inlinable
-public func panic(_ message: String, file: StaticString = #file, line: UInt = #line) -> Never {
-    panicColdTrap(message, file: file, line: line)
-}
+    /// **Panic (never returns).**
+    ///
+    /// Invokes the installed `Panic.handler` with the message and source location,
+    /// then traps if the hook returns. The funnel for every unrecoverable library
+    /// failure (exhausted allocators, impossible states).
+    ///
+    /// On hosted targets with no custom hook this compiles down to effectively
+    /// `fatalError`. On embedded targets the installed cleanup hook decides what
+    /// happens instead of an exit code that does not exist on bare metal.
+    ///
+    /// ### Use for
+    /// Failures with no valid continuation: allocation failures, unreachable states.
+    /// ### Do not use for
+    /// Recoverable or test-observable conditions — use the `runtimePrecondition`
+    /// family (which resumes when the hook returns) or `Bool`/`Optional` fast paths.
+    @inlinable
+    public func panic(_ message: String, file: StaticString = #file, line: UInt = #line) -> Never {
+        panicColdTrap(message, file: file, line: line)
+    }
+#endif
 
 /// Static-string `panic`: identical hook behavior to `panic(_: String)` with
 /// zero heap allocation on the failure path. The hook receives the message

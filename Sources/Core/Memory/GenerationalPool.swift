@@ -3,7 +3,7 @@
 /// A lightweight 64-bit handle pointing to an element in a GenerationalPool.
 /// Pairs a physical slot index with a generational counter to provide ABA protection
 /// and prevent use-after-free bugs without garbage collection or reference counting.
-public struct SlotKey: Copyable, Equatable, Hashable, Sendable, CustomStringConvertible {
+public struct SlotKey: Copyable, Equatable, Hashable, Sendable {
     public let index: UInt32
     public let generation: UInt32
 
@@ -12,11 +12,15 @@ public struct SlotKey: Copyable, Equatable, Hashable, Sendable, CustomStringConv
         self.index = index
         self.generation = generation
     }
-
-    public var description: String {
-        "SlotKey(index: \(index), gen: \(generation))"
-    }
 }
+
+#if !Embedded
+    extension SlotKey: CustomStringConvertible {
+        public var description: String {
+            "SlotKey(index: \(index), gen: \(generation))"
+        }
+    }
+#endif
 
 /// A generational object pool inspired by Rust's `slotmap` and generational arenas.
 /// Provides O(1) insertion, O(1) removal, and O(1) safe handle lookup.
@@ -65,7 +69,7 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
     /// Convenience initializer to allocate the pool's slot storage within an Arena.
     @inlinable
     public init(in arena: inout Arena, initialCapacity: Int = 16) {
-        var alloc: Allocator = .system
+        var alloc: Allocator = .default
         arena.withAllocator { a in
             alloc = a
         }
@@ -222,7 +226,7 @@ public struct BoundedGenerationalPool<let MaxCapacity: Int, Element: BitwiseCopy
     /// Convenience initializer reserving the slot buffer within an Arena.
     @inlinable
     public init(in arena: inout Arena) {
-        var alloc: Allocator = .system
+        var alloc: Allocator = .default
         arena.withAllocator { a in
             alloc = a
         }

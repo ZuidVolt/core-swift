@@ -43,27 +43,27 @@
             #endif
 
             /// Creates a socket address from a `Net.IP` and port.
-        @inlinable
-        public static func from(ip: Net.IP, port: UInt16, scopeId: UInt32 = 0) -> Self {
-            switch ip {
-            case .v4(let addr):
-                return .ipv4(address: addr, port: port)
-            case .v6(let octets):
-                return .ipv6(octets: octets, port: port, flowInfo: 0, scopeId: scopeId)
+            @inlinable
+            public static func from(ip: Net.IP, port: UInt16, scopeId: UInt32 = 0) -> Self {
+                switch ip {
+                case .v4(let addr):
+                    return .ipv4(address: addr, port: port)
+                case .v6(let octets):
+                    return .ipv6(octets: octets, port: port, flowInfo: 0, scopeId: scopeId)
+                }
             }
-        }
 
-        /// Extracts the `Net.IP` component of an IPv4 or IPv6 address (`nil` for Unix sockets).
-        @inlinable
-        public var ip: Net.IP? {
-            switch self {
-            case .ipv4(let addr, _): return .v4(addr)
-            case .ipv6(let octets, _, _, _): return .v6(octets)
-            case .unix: return nil
+            /// Extracts the `Net.IP` component of an IPv4 or IPv6 address (`nil` for Unix sockets).
+            @inlinable
+            public var ip: Net.IP? {
+                switch self {
+                case .ipv4(let addr, _): return .v4(addr)
+                case .ipv6(let octets, _, _, _): return .v6(octets)
+                case .unix: return nil
+                }
             }
-        }
 
-        /// Creates an IPv4 socket address from 4 octets and a port.
+            /// Creates an IPv4 socket address from 4 octets and a port.
             @inlinable
             public static func ipv4(_ a: UInt8, _ b: UInt8, _ c: UInt8, _ d: UInt8, port: UInt16) -> Self {
                 let packed = (UInt32(a) << 24) | (UInt32(b) << 16) | (UInt32(c) << 8) | UInt32(d)

@@ -1,15 +1,17 @@
 // Sources/Core/Paths/Paths+Bridge.swift
 
-extension String {
-    /// Lends the string's bytes as a path view inside a scoped closure.
-    /// One nesting level instead of `withStringSpan { PathSpan($0) ... }`.
-    @inlinable
-    public func withPathSpan<R, E: Error>(_ body: (PathSpan) throws(E) -> R) rethrows -> R {
-        try withStringSpan { span in
-            try body(PathSpan(span))
+#if !Embedded
+    extension String {
+        /// Lends the string's bytes as a path view inside a scoped closure.
+        /// One nesting level instead of `withStringSpan { PathSpan($0) ... }`.
+        @inlinable
+        public func withPathSpan<R, E: Error>(_ body: (PathSpan) throws(E) -> R) rethrows -> R {
+            try withStringSpan { span in
+                try body(PathSpan(span))
+            }
         }
     }
-}
+#endif
 
 extension StaticString {
     /// Lends immortal literal storage as a path view inside a scoped closure.

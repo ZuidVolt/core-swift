@@ -38,12 +38,14 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
 
     /// Initializes a FixedString by copying the contents of a Swift `String`.
     /// Traps if `string.utf8.count` exceeds usable capacity.
-    @inlinable
-    public init(_ string: String) {
-        self = string.withStringSpan { span in
-            Self(span)
+    #if !Embedded
+        @inlinable
+        public init(_ string: String) {
+            self = string.withStringSpan { span in
+                Self(span)
+            }
         }
-    }
+    #endif
 
     /// Number of active UTF-8 bytes currently stored.
     @inlinable
@@ -366,27 +368,29 @@ extension InlineString: ExpressibleByStringLiteral {
     }
 }
 
-extension InlineString: CustomStringConvertible {
-    @inlinable
-    public var description: String {
-        toString()
-    }
+#if !Embedded
+    extension InlineString: CustomStringConvertible {
+        @inlinable
+        public var description: String {
+            toString()
+        }
 
-    /// Converts this FixedString to a standard heap-allocated Swift String.
-    ///
-    /// Count-based, not NUL-terminated: interior NUL bytes (e.g. from
-    /// percent-decoded `%00`) are preserved, and ill-formed UTF-8 repairs
-    /// per byte to U+FFFD — matching the span machinery (`==` compares
-    /// `asStringSpan()`) instead of silently truncating at the first NUL
-    /// the way a `String(cString:)` render would. Use `withCString` only
-    /// for actual C interop, where NUL-termination is inherent.
-    @inlinable
-    public func toString() -> String {
-        withStringSpan { sp in
-            sp.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
+        /// Converts this FixedString to a standard heap-allocated Swift String.
+        ///
+        /// Count-based, not NUL-terminated: interior NUL bytes (e.g. from
+        /// percent-decoded `%00`) are preserved, and ill-formed UTF-8 repairs
+        /// per byte to U+FFFD — matching the span machinery (`==` compares
+        /// `asStringSpan()`) instead of silently truncating at the first NUL
+        /// the way a `String(cString:)` render would. Use `withCString` only
+        /// for actual C interop, where NUL-termination is inherent.
+        @inlinable
+        public func toString() -> String {
+            withStringSpan { sp in
+                sp.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) }
+            }
         }
     }
-}
+#endif
 
 extension InlineString: Equatable {
     @inlinable

@@ -29,7 +29,7 @@ public struct FixedList<let MaxCapacity: Int, Element: BitwiseCopyable>: ~Copyab
     /// Convenience initializer reserving the buffer within an Arena.
     @inlinable
     public init(in arena: inout Arena) {
-        var alloc: Allocator = .system
+        var alloc: Allocator = .default
         arena.withAllocator { a in
             alloc = a
         }

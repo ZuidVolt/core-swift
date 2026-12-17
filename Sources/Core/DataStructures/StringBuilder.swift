@@ -28,7 +28,7 @@ public struct StringBuilder: ~Copyable {
     /// Convenience initializer allocating the builder within an Arena.
     @inlinable
     public init(in arena: inout Arena, initialCapacity: Int = 32) {
-        var alloc: Allocator = .system
+        var alloc: Allocator = .default
         arena.withAllocator { a in
             alloc = a
         }
@@ -81,15 +81,17 @@ public struct StringBuilder: ~Copyable {
         }
     }
 
-    /// Appends the UTF-8 bytes from a Swift `String`.
-    /// - Note: The `String`'s own storage stays compiler-managed; only the
-    ///   copied bytes enter this builder's allocator-controlled buffer.
-    @inlinable
-    public mutating func writeString(_ string: String) {
-        for b in string.utf8 {
-            storage.append(b)
+    #if !Embedded
+        /// Appends the UTF-8 bytes from a Swift `String`.
+        /// - Note: The `String`'s own storage stays compiler-managed; only the
+        ///   copied bytes enter this builder's allocator-controlled buffer.
+        @inlinable
+        public mutating func writeString(_ string: String) {
+            for b in string.utf8 {
+                storage.append(b)
+            }
         }
-    }
+    #endif
 
     /// Appends a single byte (Odin `write_byte` alias).
     @inlinable
@@ -154,7 +156,7 @@ public struct StringBuilder: ~Copyable {
     /// Accesses the byte at the specified index.
     @inlinable
     public subscript(index: Int) -> UInt8 {
-        storage[index]
+        storage.asSpan()[index]
     }
 
     /// Lends a non-escapable `StringSpan` over the active bytes tied to self's lifetime.
@@ -205,26 +207,28 @@ public struct StringBuilder: ~Copyable {
         return UnsafeRawPointer(base).assumingMemoryBound(to: CChar.self)
     }
 
-    /// Appends the UTF-8 bytes of the given string.
-    /// - Note: Crossing into compiler-controlled allocation for the source;
-    ///   see the type-level documentation.
-    @inlinable
-    public mutating func write(_ string: String) {
-        writeString(string)
-    }
+    #if !Embedded
+        /// Appends the UTF-8 bytes of the given string.
+        /// - Note: Crossing into compiler-controlled allocation for the source;
+        ///   see the type-level documentation.
+        @inlinable
+        public mutating func write(_ string: String) {
+            writeString(string)
+        }
 
-    /// Converts the current contents to a Swift `String`.
-    /// - Note: The returned `String` is compiler-managed (ARC/CoW/SSO) — this
-    ///   is the explicit point where allocation control leaves your allocator.
-    ///   Prefer lending `asStringSpan()` wherever the pipeline allows it.
-    @inlinable
-    public func toString() -> String {
-        asStringSpan().toString()
-    }
+        /// Converts the current contents to a Swift `String`.
+        /// - Note: The returned `String` is compiler-managed (ARC/CoW/SSO) — this
+        ///   is the explicit point where allocation control leaves your allocator.
+        ///   Prefer lending `asStringSpan()` wherever the pipeline allows it.
+        @inlinable
+        public func toString() -> String {
+            asStringSpan().toString()
+        }
 
-    /// Human-readable description.
-    @inlinable
-    public var description: String {
-        toString()
-    }
+        /// Human-readable description.
+        @inlinable
+        public var description: String {
+            toString()
+        }
+    #endif
 }
