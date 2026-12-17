@@ -28,3 +28,4 @@ Firmware/esp32c6/build/
 Firmware/esp32c6/sdkconfig
 Firmware/esp32c6/sdkconfig.old
 Scripts/AllocAudit
+Firmware/esp32c6/build-net/

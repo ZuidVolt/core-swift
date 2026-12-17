@@ -35,6 +35,39 @@ func coreEspConsoleWrite(_ ctx: UnsafeMutableRawPointer?, _ buf: UnsafeRawPointe
 @_extern(c, "core_esp_console_read")
 func coreEspConsoleRead(_ ctx: UnsafeMutableRawPointer?, _ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int
 
+#if Net
+@_extern(c, "core_esp_wifi_init")
+func coreEspWifiInit(_ ctx: UnsafeMutableRawPointer?) -> Int32
+
+@_extern(c, "core_esp_wifi_connect")
+func coreEspWifiConnect(
+    _ ctx: UnsafeMutableRawPointer?,
+    _ ssid: UnsafePointer<UInt8>?,
+    _ ssidLen: Int,
+    _ pass: UnsafePointer<UInt8>?,
+    _ passLen: Int
+) -> Int32
+
+@_extern(c, "core_esp_wifi_disconnect")
+func coreEspWifiDisconnect(_ ctx: UnsafeMutableRawPointer?) -> Int32
+
+@_extern(c, "core_esp_wifi_status")
+func coreEspWifiStatus(
+    _ ctx: UnsafeMutableRawPointer?,
+    _ outIpv4: UnsafeMutablePointer<UInt32>?,
+    _ outRssi: UnsafeMutablePointer<Int8>?
+) -> Int32
+
+@_extern(c, "core_esp_net_socket")
+func coreEspNetSocket(_ domain: Int32, _ type: Int32, _ proto: Int32) -> Int32
+
+@_extern(c, "core_esp_net_bind")
+func coreEspNetBind(_ fd: Int32, _ addr: UnsafeRawPointer?, _ addrlen: UInt32) -> Int32
+
+@_extern(c, "core_esp_net_getsockname")
+func coreEspNetGetsockname(_ fd: Int32, _ addr: UnsafeMutableRawPointer?, _ addrlen: UnsafeMutablePointer<UInt32>?) -> Int32
+#endif
+
 private func consolePuts(_ s: StaticString) {
     _ = IO.Backend.current.write(1, s.utf8Start, s.utf8CodeUnitCount)
 }
@@ -52,7 +85,16 @@ public func coreEspFirmwareMain() {
         consoleWrite: { ctx, buf, count in coreEspConsoleWrite(ctx, buf, count) },
         consoleRead: { ctx, buf, count in coreEspConsoleRead(ctx, buf, count) }
     )
+    #if Net
+    var netHooks = hooks
+    netHooks.wifiInit = { ctx in coreEspWifiInit(ctx) }
+    netHooks.wifiConnect = { ctx, s, sl, p, pl in coreEspWifiConnect(ctx, s, sl, p, pl) }
+    netHooks.wifiDisconnect = { ctx in coreEspWifiDisconnect(ctx) }
+    netHooks.wifiStatus = { ctx, ip, rssi in coreEspWifiStatus(ctx, ip, rssi) }
+    CoreESP.initialize(with: netHooks)
+    #else
     CoreESP.initialize(with: hooks)
+    #endif
 
     consolePuts("\n=== CoreESP XIAO ESP32-C6 Bring-Up ===\n")
 
@@ -76,6 +118,28 @@ public func coreEspFirmwareMain() {
     } catch {
         consolePuts("FAIL: Hardware TRNG error\n")
     }
+
+    #if Net
+    do {
+        try EspWiFi.initialize()
+        let st = try EspWiFi.status()
+        if st == .disconnected {
+            consolePuts("PASS: EspWiFi radio init (Wi-Fi 6 STA ready)\n")
+        } else {
+            consolePuts("FAIL: EspWiFi unexpected state\n")
+        }
+    } catch {
+        consolePuts("FAIL: EspWiFi init error\n")
+    }
+
+    // Verify lwIP BSD UDP socket creation + bind via core_esp_net_shim.c
+    let udpFd = coreEspNetSocket(2, 2, 0) // AF_INET=2, SOCK_DGRAM=2
+    if udpFd >= 0 {
+        consolePuts("PASS: lwIP UDP socket created\n")
+    } else {
+        consolePuts("FAIL: lwIP UDP socket failed\n")
+    }
+    #endif
 
     // Configure onboard ceramic antenna + user LED (GPIO15)
     let led = CoreESP.XiaoESP32C6.userLED

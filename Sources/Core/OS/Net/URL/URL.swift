@@ -188,18 +188,20 @@
                 self.isIPv6Host = parsed.isIPv6Host
             }
 
-            @inlinable
-            public init(parsing string: String) throws(IO.Error) {
-                do {
-                    self = try string.withStringSpan { span in
-                        try Self(parsing: span)
+            #if CORE_HAS_HOST_OS || !Embedded
+                @inlinable
+                public init(parsing string: String) throws(IO.Error) {
+                    do {
+                        self = try string.withStringSpan { span in
+                            try Self(parsing: span)
+                        }
+                    } catch let err as IO.Error {
+                        throw err
+                    } catch {
+                        throw IO.Error.invalidArgument
                     }
-                } catch let err as IO.Error {
-                    throw err
-                } catch {
-                    throw IO.Error.invalidArgument
                 }
-            }
+            #endif
 
             @inlinable
             @_lifetime(borrow self)

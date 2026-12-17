@@ -240,8 +240,9 @@
     public func asciiUpper(_ s: String) -> String {
         String(decoding: s.utf8.map { $0 >= 97 && $0 <= 122 ? $0 - 32 : $0 }, as: UTF8.self)
     }
+#endif
 
-    // MARK: - ASCII byte classification
+// MARK: - ASCII byte classification
 
     extension UInt8 {
         /// ASCII decimal digit (`0`–`9`). Bytes >= 0x80 are never digits.
@@ -280,8 +281,6 @@
         }
         return (b0, i + 1)
     }
-
-#endif
 
 /// Hex digit value (`0`–`15`), or `nil` for non-hex bytes. Single lookup
 /// shared by JSON `\u` escapes, URL percent-decoding, and anywhere else hex
