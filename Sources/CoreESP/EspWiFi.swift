@@ -1,13 +1,13 @@
 #if Net
-    // Sources/CoreESP/EspWiFi.swift
+    // Sources/CoreESP/WiFi.swift
     //
-    // Zero-allocation, stack-first Wi-Fi station API for ESP32-C6 over EspPlatform.Hooks.
+    // Zero-allocation, stack-first Wi-Fi station API for ESP32-C6 over Platform.Hooks.
     // Uses InlineString<32> (IEEE 802.11 max SSID) and InlineString<64> (WPA2/WPA3 max passphrase)
     // so credentials and status never touch the heap.
 
     public import Core
 
-    public enum EspWiFi {
+    public enum WiFi {
         public enum Error: Swift.Error, Sendable, Equatable {
             case invalidCredentials
             case platformFailure(Int32)
@@ -33,7 +33,7 @@
 
         /// Initializes the ESP32-C6 Wi-Fi subsystem (`esp_netif` + `esp_wifi_init`).
         public static func initialize() throws(Error) {
-            let hooks = EspPlatform.current
+            let hooks = Platform.current
             let rc = hooks.wifiInit(hooks.context)
             if rc != 0 {
                 throw .platformFailure(rc)
@@ -43,7 +43,7 @@
         /// Connects to a Wi-Fi access point with zero-allocation `Credentials`.
         public static func connect(_ credentials: Credentials) throws(Error) {
             guard !credentials.ssid.isEmpty else { throw .invalidCredentials }
-            let hooks = EspPlatform.current
+            let hooks = Platform.current
             var rc: Int32 = -1
             credentials.ssid.asSpan().withUnsafeBytes { ssidRaw in
                 credentials.password.asSpan().withUnsafeBytes { passRaw in
@@ -63,7 +63,7 @@
 
         /// Disconnects from the current Wi-Fi access point.
         public static func disconnect() throws(Error) {
-            let hooks = EspPlatform.current
+            let hooks = Platform.current
             let rc = hooks.wifiDisconnect(hooks.context)
             if rc != 0 {
                 throw .platformFailure(rc)
@@ -72,7 +72,7 @@
 
         /// Queries the current Wi-Fi connection status, assigned IPv4 address, and RSSI (dBm).
         public static func status() throws(Error) -> Status {
-            let hooks = EspPlatform.current
+            let hooks = Platform.current
             var ipv4: UInt32 = 0
             var rssi: Int8 = 0
             let rc = hooks.wifiStatus(hooks.context, &ipv4, &rssi)

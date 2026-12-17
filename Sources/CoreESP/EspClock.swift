@@ -1,10 +1,10 @@
-// Sources/CoreESP/EspClock.swift
+// Sources/CoreESP/Clock.swift
 //
-// Monotonic clock & sleep helpers backed by EspPlatform.Hooks (esp_timer_get_time).
+// Monotonic clock & sleep helpers backed by Platform.Hooks (esp_timer_get_time).
 
 public import Core
 
-public enum EspClock {
+public enum Clock {
     /// ESP32-C6 `esp_timer` resolution: 1 microsecond (matches `PicoClock.minimumResolution`).
     public static let minimumResolution: Duration = .microseconds(1)
 
@@ -14,7 +14,7 @@ public enum EspClock {
     /// Current monotonic uptime in microseconds.
     @inlinable
     public static func nowMicros() -> UInt64 {
-        let hooks = EspPlatform.current
+        let hooks = Platform.current
         return hooks.clockMicros(hooks.context)
     }
 
@@ -30,24 +30,24 @@ public enum EspClock {
         let nanos = duration.nanoseconds
         guard nanos > 0 else { return }
         let micros = UInt64(nanos / 1_000)
-        let hooks = EspPlatform.current
+        let hooks = Platform.current
         hooks.delayMicros(hooks.context, micros > 0 ? micros : 1)
     }
 
-    /// Installs `EspClock` as `Core.Clock.backend` so `Instant.now()` and `Stopwatch`
+    /// Installs `Clock` as `Core.Clock.backend` so `Instant.now()` and `Stopwatch`
     /// use the ESP32 monotonic timer (matching `CorePico.installClock()`).
     public static func install() {
-        Clock.backend = ClockBackend.microseconds(
+        Core::Clock.backend = ClockBackend.microseconds(
             nowTicks: {
-                let hooks = EspPlatform.current
+                let hooks = Platform.current
                 return hooks.clockMicros(hooks.context)
             },
             sleepTicks: { us in
-                let hooks = EspPlatform.current
+                let hooks = Platform.current
                 hooks.delayMicros(hooks.context, us)
             },
             wallTicks: {
-                let hooks = EspPlatform.current
+                let hooks = Platform.current
                 return Int64(bitPattern: hooks.clockMicros(hooks.context))
             },
             minimumResolution: minimumResolution

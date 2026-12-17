@@ -1,4 +1,4 @@
-// Sources/CoreESP/EspWatchdog.swift
+// Sources/CoreESP/Watchdog.swift
 //
 // Move-only (`~Copyable`) hardware watchdog peripheral handle for ESP32-C6,
 // mirroring CorePico's `Watchdog` API (`start(timeout:)`, `feed()`,
@@ -7,7 +7,7 @@
 public import Core
 
 @frozen
-public struct EspWatchdog: ~Copyable {
+public struct Watchdog: ~Copyable {
     @inlinable
     public init() {}
 
@@ -15,21 +15,21 @@ public struct EspWatchdog: ~Copyable {
     @inlinable
     public func start(timeout: Duration) {
         let clampedUs = min(max(timeout.nanoseconds / 1_000, 1), Int64(UInt32.max))
-        let hooks = EspPlatform.current
+        let hooks = Platform.current
         hooks.watchdogStart(hooks.context, UInt32(clampedUs))
     }
 
     /// Feeds (resets) the hardware watchdog timer to prevent an automatic reboot.
     @inlinable
     public func feed() {
-        let hooks = EspPlatform.current
+        let hooks = Platform.current
         hooks.watchdogFeed(hooks.context)
     }
 
     /// Forces an immediate system reboot, recording an optional `reason` code.
     @inlinable
     public func reboot(reason: UInt32 = 0) {
-        let hooks = EspPlatform.current
+        let hooks = Platform.current
         hooks.watchdogReboot(hooks.context, reason)
     }
 
@@ -42,7 +42,7 @@ public struct EspWatchdog: ~Copyable {
     /// Telemetry code recorded during the previous reboot (`0` on clean power-on boot).
     @inlinable
     public static var bootReason: UInt32 {
-        let hooks = EspPlatform.current
+        let hooks = Platform.current
         return hooks.watchdogBootReason(hooks.context)
     }
 }

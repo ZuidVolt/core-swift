@@ -62,7 +62,7 @@ extension CoreESP {
     /// Initializes `CoreESP` with the standard ESP-IDF C11 shim (`core_esp_shim.c`).
     /// Zero Wi-Fi/lwIP symbols are referenced, so `--gc-sections` keeps flash lean.
     public static func initializeHardware() {
-        let hooks = EspPlatform.Hooks(
+        let hooks = Platform.Hooks(
             gpioConfig: { ctx, pin, dir, pull in coreEspGpioConfig(ctx, pin, dir, pull) },
             gpioRead: { ctx, pin in coreEspGpioRead(ctx, pin) },
             gpioWrite: { ctx, pin, level in coreEspGpioWrite(ctx, pin, level) },
@@ -78,9 +78,9 @@ extension CoreESP {
 
     #if Net
     /// Initializes `CoreESP` with both `core_esp_shim.c` and `core_esp_net_shim.c`
-    /// (`EspWiFi` + lwIP).
+    /// (`WiFi` + lwIP).
     public static func initializeHardwareWithNet() {
-        var hooks = EspPlatform.Hooks(
+        var hooks = Platform.Hooks(
             gpioConfig: { ctx, pin, dir, pull in coreEspGpioConfig(ctx, pin, dir, pull) },
             gpioRead: { ctx, pin in coreEspGpioRead(ctx, pin) },
             gpioWrite: { ctx, pin, level in coreEspGpioWrite(ctx, pin, level) },

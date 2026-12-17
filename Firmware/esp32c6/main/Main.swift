@@ -2,7 +2,7 @@
 //
 // Seeed Studio XIAO ESP32-C6 bring-up firmware built on Core + CoreESP.
 // Uses CoreESP.initializeHardware() (zero manual @_extern boilerplate),
-// verifies Core cryptography + hardware TRNG UUIDs (+ EspWiFi & lwIP under -D Net),
+// verifies Core cryptography + hardware TRNG UUIDs (+ WiFi & lwIP under -D Net),
 // and blinks the onboard user LED (GPIO15).
 
 import Core
@@ -50,15 +50,15 @@ public func coreEspFirmwareMain() {
 
     #if Net
     do {
-        try EspWiFi.initialize()
-        let st = try EspWiFi.status()
+        try WiFi.initialize()
+        let st = try WiFi.status()
         if st == .disconnected {
-            consolePuts("PASS: EspWiFi radio init (Wi-Fi 6 STA ready)\n")
+            consolePuts("PASS: WiFi radio init (Wi-Fi 6 STA ready)\n")
         } else {
-            consolePuts("FAIL: EspWiFi unexpected state\n")
+            consolePuts("FAIL: WiFi unexpected state\n")
         }
     } catch {
-        consolePuts("FAIL: EspWiFi init error\n")
+        consolePuts("FAIL: WiFi init error\n")
     }
 
     let udpFd = coreEspNetSocket(2, 2, 0) // AF_INET=2, SOCK_DGRAM=2
@@ -82,11 +82,11 @@ public func coreEspFirmwareMain() {
     while true {
         do {
             try led.setLow()   // active-low: ON
-            EspClock.sleep(.milliseconds(500))
+            Clock.sleep(.milliseconds(500))
             try led.setHigh()  // active-low: OFF
-            EspClock.sleep(.milliseconds(500))
+            Clock.sleep(.milliseconds(500))
         } catch {
-            EspClock.sleep(.seconds(1))
+            Clock.sleep(.seconds(1))
         }
     }
 }

@@ -1,10 +1,10 @@
-// Sources/CoreESP/EspGPIO.swift
+// Sources/CoreESP/GPIO.swift
 //
-// Zero-allocation GPIO abstraction over EspPlatform.Hooks.
+// Zero-allocation GPIO abstraction over Platform.Hooks.
 
 import Core
 
-public enum EspGPIO {
+public enum GPIO {
     public enum Direction: UInt8, Sendable, Equatable, BitwiseCopyable {
         case input = 0
         case output = 1
@@ -42,7 +42,7 @@ public enum EspGPIO {
 
         @inlinable
         public func configure(direction: Direction, pull: Pull = .none) throws(Error) {
-            let hooks = EspPlatform.current
+            let hooks = Platform.current
             let rc = hooks.gpioConfig(hooks.context, number, direction.rawValue, pull.rawValue)
             if rc != 0 {
                 throw .platformFailure(rc)
@@ -51,7 +51,7 @@ public enum EspGPIO {
 
         @inlinable
         public func read() throws(Error) -> Level {
-            let hooks = EspPlatform.current
+            let hooks = Platform.current
             let rc = hooks.gpioRead(hooks.context, number)
             if rc < 0 {
                 throw .platformFailure(rc)
@@ -61,7 +61,7 @@ public enum EspGPIO {
 
         @inlinable
         public func write(_ level: Level) throws(Error) {
-            let hooks = EspPlatform.current
+            let hooks = Platform.current
             let rc = hooks.gpioWrite(hooks.context, number, level.rawValue)
             if rc != 0 {
                 throw .platformFailure(rc)

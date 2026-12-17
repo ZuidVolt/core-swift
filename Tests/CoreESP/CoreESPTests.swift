@@ -4,9 +4,9 @@ import Testing
 
 @Suite("CoreESP Foundation")
 struct CoreESPTests {
-    @Test("GPIO configure, write, read, and toggle on EspVirtualPlatform")
+    @Test("GPIO configure, write, read, and toggle on VirtualPlatform")
     func gpioRoundtrip() throws {
-        let virtual = EspVirtualPlatform()
+        let virtual = VirtualPlatform()
         try virtual.withInstalled {
             let led = CoreESP.XiaoESP32C6.userLED
             try led.configure(direction: .output, pull: .none)
@@ -25,21 +25,21 @@ struct CoreESPTests {
         }
     }
 
-    @Test("EspClock advances deterministically on sleep")
+    @Test("CoreESP::Clock advances deterministically on sleep")
     func clockAdvances() {
-        let virtual = EspVirtualPlatform()
+        let virtual = VirtualPlatform()
         virtual.withInstalled {
-            #expect(EspClock.nowMicros() == 0)
-            EspClock.sleep(.milliseconds(250))
-            #expect(EspClock.nowMicros() == 250_000)
-            #expect(EspClock.uptime() == .milliseconds(250))
+            #expect(CoreESP::Clock.nowMicros() == 0)
+            CoreESP::Clock.sleep(.milliseconds(250))
+            #expect(CoreESP::Clock.nowMicros() == 250_000)
+            #expect(CoreESP::Clock.uptime() == .milliseconds(250))
         }
     }
 
-    @Test("EspEntropy wires deterministic virtual RNG into Core UUID.v4")
+    @Test("CoreESP::Entropy wires deterministic virtual RNG into Core UUID.v4")
     func entropyAndUUID() throws {
-        let v1 = EspVirtualPlatform(seed: 12345)
-        let v2 = EspVirtualPlatform(seed: 12345)
+        let v1 = VirtualPlatform(seed: 12345)
+        let v2 = VirtualPlatform(seed: 12345)
 
         let u1 = try v1.withInstalled { try UUID.v4() }
         let u2 = try v2.withInstalled { try UUID.v4() }
@@ -49,7 +49,7 @@ struct CoreESPTests {
 
     @Test("XiaoESP32C6 RF antenna switch configures GPIO3 and GPIO14")
     func rfAntennaSwitch() throws {
-        let virtual = EspVirtualPlatform()
+        let virtual = VirtualPlatform()
         try virtual.withInstalled {
             try CoreESP.XiaoESP32C6.selectAntenna(.externalUFL)
             #expect(virtual.directions[3] == .output)
@@ -62,9 +62,9 @@ struct CoreESPTests {
         }
     }
 
-    @Test("CoreESP.installStandardIO routes IO.Backend fd 0/1 through EspVirtualPlatform")
+    @Test("CoreESP.installStandardIO routes IO.Backend fd 0/1 through VirtualPlatform")
     func standardIORoundtrip() {
-        let virtual = EspVirtualPlatform()
+        let virtual = VirtualPlatform()
         virtual.feedConsoleInput("ping")
         virtual.withInstalled {
             let msg = "hello esp"
@@ -84,41 +84,41 @@ struct CoreESPTests {
     }
 
     #if Net
-        @Test("EspWiFi connect, status, failure injection, and disconnect on EspVirtualPlatform")
+        @Test("WiFi connect, status, failure injection, and disconnect on VirtualPlatform")
         func wifiLifecycleOnVirtualPlatform() throws {
-            let virtual = EspVirtualPlatform()
+            let virtual = VirtualPlatform()
             try virtual.withInstalled {
-                try EspWiFi.initialize()
-                #expect(try EspWiFi.status() == .disconnected)
+                try WiFi.initialize()
+                #expect(try WiFi.status() == .disconnected)
 
                 let ssid = InlineString<32>("HomeThreadNet")
                 let pass = InlineString<64>("super-secret-passphrase")
-                let creds = EspWiFi.Credentials(ssid: ssid, password: pass)
+                let creds = WiFi.Credentials(ssid: ssid, password: pass)
 
                 // Fault injection: simulate connection failure
                 virtual.wifiFailNextConnect = true
-                #expect(throws: EspWiFi.Error.platformFailure(-3)) {
-                    try EspWiFi.connect(creds)
+                #expect(throws: WiFi.Error.platformFailure(-3)) {
+                    try WiFi.connect(creds)
                 }
-                #expect(try EspWiFi.status() == .disconnected)
+                #expect(try WiFi.status() == .disconnected)
 
                 // Normal connect
-                try EspWiFi.connect(creds)
+                try WiFi.connect(creds)
                 #expect(virtual.wifiConnectedSSID == "HomeThreadNet")
-                #expect(try EspWiFi.status() == .connected(ip: .v4(192, 168, 1, 42), rssi: -48))
+                #expect(try WiFi.status() == .connected(ip: .v4(192, 168, 1, 42), rssi: -48))
 
                 // Disconnect
-                try EspWiFi.disconnect()
-                #expect(try EspWiFi.status() == .disconnected)
+                try WiFi.disconnect()
+                #expect(try WiFi.status() == .disconnected)
             }
         }
     #endif
 
-    @Test("EspWatchdog start, feed, reboot, and bootReason on EspVirtualPlatform")
+    @Test("Watchdog start, feed, reboot, and bootReason on VirtualPlatform")
     func watchdogLifecycle() {
-        let virtual = EspVirtualPlatform()
+        let virtual = VirtualPlatform()
         virtual.withInstalled {
-            let wdt = EspWatchdog()
+            let wdt = Watchdog()
             let initialCaused = wdt.causedReboot
             #expect(!initialCaused)
             wdt.start(timeout: .seconds(5))
@@ -131,7 +131,7 @@ struct CoreESPTests {
             wdt.reboot(reason: 0xCAFE)
             let afterReboot = wdt.causedReboot
             #expect(afterReboot)
-            #expect(EspWatchdog.bootReason == 0xCAFE)
+            #expect(Watchdog.bootReason == 0xCAFE)
         }
     }
 }

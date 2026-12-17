@@ -1,14 +1,14 @@
-// Sources/CoreESP/EspPlatform.swift
+// Sources/CoreESP/Platform.swift
 //
 // Pure C11 hook table decoupling CoreESP from ESP-IDF headers.
 // On real ESP32-C6 hardware, a thin C shim (Firmware/esp32c6/main/core_esp_shim.c)
 // populates these hooks using ESP-IDF APIs (driver/gpio.h, esp_timer.h,
-// esp_random.h, FreeRTOS). On host tests, EspVirtualPlatform installs
+// esp_random.h, FreeRTOS). On host tests, VirtualPlatform installs
 // deterministic in-memory hooks.
 
 import Core
 
-public enum EspPlatform {
+public enum Platform {
     public typealias GpioConfigHook =
         @convention(c) (
             UnsafeMutableRawPointer?,
