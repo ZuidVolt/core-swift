@@ -46,7 +46,7 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
     /// Convenience initializer to allocate the `List` within an Arena.
     @inlinable
     public init(in arena: inout Arena, capacity: Int = 16) {
-        var alloc: Allocator = .system
+        var alloc: Allocator = .default
         arena.withAllocator { a in
             alloc = a
         }

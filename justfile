@@ -73,6 +73,17 @@ check-cxx-embedded *args:
 check-embedded-fast *args:
     just check-cxx-embedded --skip-alpine {{ args }}
 
+alloc-audit *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SCRIPT="Scripts/AllocAudit.swift"
+    BIN="Scripts/AllocAudit"
+    if [ ! -f "$BIN" ] || [ "$SCRIPT" -nt "$BIN" ]; then
+        echo "⚙ Compiling AllocAudit..."
+        swiftc -Ounchecked "$SCRIPT" -o "$BIN"
+    fi
+    "$BIN" {{ args }}
+
 build-esp32c6:
     #!/usr/bin/env bash
     set -euo pipefail

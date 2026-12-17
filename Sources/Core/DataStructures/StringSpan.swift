@@ -362,14 +362,16 @@ extension StringSpan: Hashable {
     }
 }
 
-extension StringSpan {
-    /// String description when standard Swift String is available.
-    public var description: String {
-        bytes.withUnsafeBufferPointer { buf in
-            String(decoding: buf, as: UTF8.self)
+#if !Embedded
+    extension StringSpan {
+        /// String description when standard Swift String is available.
+        public var description: String {
+            bytes.withUnsafeBufferPointer { buf in
+                String(decoding: buf, as: UTF8.self)
+            }
         }
     }
-}
+#endif
 
 // ============================================================================
 // Numeric & Boolean Parsing

@@ -25,17 +25,19 @@
 /// Bounds checks on hot subscripts (keep compiler `precondition` there — zero
 /// hook overhead and `-Ounchecked` stripping semantics must not change silently),
 /// or fallible operations with a valid continuation (return `Bool`/`Optional`).
-@inline(always)
-public func runtimeAssert(
-    _ condition: @autoclosure () -> Bool,
-    _ message: @autoclosure () -> String,
-    file: StaticString = #file,
-    line: UInt = #line
-) {
-    if _slowPath(!condition()) {
-        reportViolation("Assertion Failed: \(message())", file: file, line: line)
+#if !Embedded
+    @inline(always)
+    public func runtimeAssert(
+        _ condition: @autoclosure () -> Bool,
+        _ message: @autoclosure () -> String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
+        if _slowPath(!condition()) {
+            reportViolation("Assertion Failed: \(message())", file: file, line: line)
+        }
     }
-}
+#endif
 
 /// Static-string `runtimeAssert`: identical hook output with zero heap
 /// allocation on the failure path. String literals re-resolve here
@@ -62,17 +64,19 @@ public func runtimeAssert(
 /// cannot apply.
 /// ### Do not use for
 /// Anything statically visible at the call site — that is `runtimeAssert`.
-@inlinable
-public func runtimeAssertDynamic(
-    _ condition: @autoclosure () -> Bool,
-    _ message: @autoclosure () -> String,
-    file: StaticString = #file,
-    line: UInt = #line
-) {
-    if _slowPath(!condition()) {
-        reportViolation("Assertion Failed: \(message())", file: file, line: line)
+#if !Embedded
+    @inlinable
+    public func runtimeAssertDynamic(
+        _ condition: @autoclosure () -> Bool,
+        _ message: @autoclosure () -> String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
+        if _slowPath(!condition()) {
+            reportViolation("Assertion Failed: \(message())", file: file, line: line)
+        }
     }
-}
+#endif
 
 /// Static-string `runtimeAssertDynamic`: zero-heap failure path, same hook output.
 @inlinable
@@ -96,17 +100,19 @@ public func runtimeAssertDynamic(
 /// ### Do not use for
 /// Conditions the callee can repair (return `Bool`/`Optional`/`tryInsert`
 /// instead), or per-element hot-loop checks (hoist them out of the loop).
-@inline(always)
-public func runtimePrecondition(
-    _ condition: @autoclosure () -> Bool,
-    _ message: @autoclosure () -> String,
-    file: StaticString = #file,
-    line: UInt = #line
-) {
-    if _slowPath(!condition()) {
-        reportViolation("Precondition Failed: \(message())", file: file, line: line)
+#if !Embedded
+    @inline(always)
+    public func runtimePrecondition(
+        _ condition: @autoclosure () -> Bool,
+        _ message: @autoclosure () -> String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
+        if _slowPath(!condition()) {
+            reportViolation("Precondition Failed: \(message())", file: file, line: line)
+        }
     }
-}
+#endif
 
 /// Static-string `runtimePrecondition`: zero-heap failure path, same hook output.
 @inline(always)
@@ -131,21 +137,23 @@ public func runtimePrecondition(
 /// "must not hold".
 /// ### Do not use for
 /// Single conditions — that is the simple overload above.
-@inline(always)
-public func runtimePrecondition(
-    positive: @autoclosure () -> Bool = true,
-    negative: @autoclosure () -> Bool = true,
-    _ message: @autoclosure () -> String,
-    file: StaticString = #file,
-    line: UInt = #line
-) {
-    if _slowPath(!positive()) {
-        reportViolation("Precondition (Positive Space) Failed: \(message())", file: file, line: line)
+#if !Embedded
+    @inline(always)
+    public func runtimePrecondition(
+        positive: @autoclosure () -> Bool = true,
+        negative: @autoclosure () -> Bool = true,
+        _ message: @autoclosure () -> String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
+        if _slowPath(!positive()) {
+            reportViolation("Precondition (Positive Space) Failed: \(message())", file: file, line: line)
+        }
+        if _slowPath(!negative()) {
+            reportViolation("Precondition (Negative Space) Failed: \(message())", file: file, line: line)
+        }
     }
-    if _slowPath(!negative()) {
-        reportViolation("Precondition (Negative Space) Failed: \(message())", file: file, line: line)
-    }
-}
+#endif
 
 /// Static-string tiger `runtimePrecondition`: zero-heap failure path, same hook output.
 @inline(always)
@@ -172,17 +180,19 @@ public func runtimePrecondition(
 /// conditions the operation itself promises its caller.
 /// ### Do not use for
 /// Validating external input on entry (that is `runtimePrecondition`).
-@inline(always)
-public func runtimePostcondition(
-    _ condition: @autoclosure () -> Bool,
-    _ message: @autoclosure () -> String,
-    file: StaticString = #file,
-    line: UInt = #line
-) {
-    if _slowPath(!condition()) {
-        reportViolation("Postcondition Failed: \(message())", file: file, line: line)
+#if !Embedded
+    @inline(always)
+    public func runtimePostcondition(
+        _ condition: @autoclosure () -> Bool,
+        _ message: @autoclosure () -> String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
+        if _slowPath(!condition()) {
+            reportViolation("Postcondition Failed: \(message())", file: file, line: line)
+        }
     }
-}
+#endif
 
 /// Static-string `runtimePostcondition`: zero-heap failure path, same hook output.
 @inline(always)
@@ -206,21 +216,23 @@ public func runtimePostcondition(
 /// mean "must not hold".
 /// ### Do not use for
 /// Single conditions — that is the simple overload above.
-@inline(always)
-public func runtimePostcondition(
-    positive: @autoclosure () -> Bool = true,
-    negative: @autoclosure () -> Bool = true,
-    _ message: @autoclosure () -> String,
-    file: StaticString = #file,
-    line: UInt = #line
-) {
-    if _slowPath(!positive()) {
-        reportViolation("Postcondition (Positive Space) Failed: \(message())", file: file, line: line)
+#if !Embedded
+    @inline(always)
+    public func runtimePostcondition(
+        positive: @autoclosure () -> Bool = true,
+        negative: @autoclosure () -> Bool = true,
+        _ message: @autoclosure () -> String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
+        if _slowPath(!positive()) {
+            reportViolation("Postcondition (Positive Space) Failed: \(message())", file: file, line: line)
+        }
+        if _slowPath(!negative()) {
+            reportViolation("Postcondition (Negative Space) Failed: \(message())", file: file, line: line)
+        }
     }
-    if _slowPath(!negative()) {
-        reportViolation("Postcondition (Negative Space) Failed: \(message())", file: file, line: line)
-    }
-}
+#endif
 
 /// Static-string tiger `runtimePostcondition`: zero-heap failure path, same hook output.
 @inline(always)

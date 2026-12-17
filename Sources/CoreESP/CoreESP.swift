@@ -49,6 +49,18 @@ public enum CoreESP {
         }
     }
 
+    /// Configures `Core.IO.Backend.defaultBackend` to route stdio through custom
+    /// `@convention(c)` read/write hooks (e.g., `ESPUSB.CDCDevice` instead of UART).
+    public static func installStandardIO(
+        read: ReadHook,
+        write: WriteHook
+    ) {
+        IO.Backend.defaultBackend = IO.Backend.defaultBackend.with {
+            $0.readHook = read
+            $0.writeHook = write
+        }
+    }
+
     /// Configures `Core.Clock.backend` with the ESP32 1 MHz monotonic timer (mirrors `CorePico.installClock()`).
     public static func installClock() {
         EspClock.install()

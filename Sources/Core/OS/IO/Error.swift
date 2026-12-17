@@ -58,7 +58,11 @@ extension IO {
             case .timedOut: return "Operation timed out"
             case .busy: return "Resource busy"
             case .notConnected: return "Socket is not connected"
-            case .other(let code): return "I/O error (\(code))"
+            #if Embedded
+                case .other: return "I/O error"
+            #else
+                case .other(let code): return "I/O error (\(code))"
+            #endif
             }
         }
 

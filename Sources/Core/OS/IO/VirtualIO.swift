@@ -257,9 +257,9 @@
             }
 
             internal var nextFd: Int32 = 100
-            public var networkConfig: VirtualNetworkConfig = VirtualNetworkConfig()
-            public var networkStats: VirtualNetworkStats = VirtualNetworkStats()
-            internal var networkTraceHasher: SHA256.Hasher = SHA256.Hasher()
+            public var networkConfig = VirtualNetworkConfig()
+            public var networkStats = VirtualNetworkStats()
+            internal var networkTraceHasher = SHA256.Hasher()
 
             public struct VirtualProcess: Sendable {
                 public var pid: Int32
