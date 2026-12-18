@@ -184,12 +184,12 @@ Observed with real runs: `none` over `DataStructures/**` -> 10 violations in 8 f
 
 - [ ] 1. `Terminal/Progress.swift` render loop (M): **done** - `renderBar` now emits integers directly (`formatInt64`), the tips table is a switch, and clock/rate are emitted byte-wise with length helpers; all 9 golden tests pass byte-identically. Remaining allocation in the file is `barLine`, the documented once-allocating scripting twin.
 - [x] 2. `Algorithms/EditDistance.swift` (S): restored to Embedded with `InlineArray<256, UInt64>` plus an `Arena`-backed long-input overload (`editDistanceBytes(_:_:using:)`). Tests pass; inline table measured ~20% faster than the array table (97 vs 121 ms, 400k calls).
-- [ ] 3. `Memory/GenerationalPool.swift` `BoundedGenerationalPool` (S/M): compile-time bound but heap `List`; back with `InlineArray` or unify with `InlineGenerationalPool`.
+- [x] 3. `Memory/GenerationalPool.swift` `BoundedGenerationalPool` (S/M): now a thin forwarding wrapper over `InlineGenerationalPool` (fully inline storage, zero heap); allocator/arena initializers kept for source compatibility. Its two heap-contract tests were updated to the zero-allocation contract.
 - [x] 4. `Algorithms/Statistics.swift::quantileSorted` (S): `Span<Double>` overload added; the array version forwards. Existing quantile tests pass through it.
 - [ ] 5. `OS/FS.swift::listDirectory` (M): class box + array + N strings -> `forEachDirectoryEntry(at:_ body: (StringSpan) -> Bool)` staging through `InlineString<256>`; keep `[String]` as gated convenience.
 - [ ] 6. Eager container init (S): `HashMap`/`HashSet` allocate 16 slots on init and re-allocate in `removeAll`; `ByteBuffer(capacity: 0)` allocates 16; `List()` defaults to 16. Lazy/nil storage until first insert. **Probe note**: `ByteBuffer`'s storage is a non-optional pointer, so capacity-0 laziness cascades through the whole file (bigger than S); start with `HashMap`/`HashSet` instead.
 - [x] 7. `Terminal/Width.swift::stripANSI` (S): primary sink form `stripANSI(_:_ emit: (UInt8) -> Void)`; the `[UInt8]` variant forwards.
-- [ ] 8. `Parsers/JSONArray.swift` (S): callback form for `splitJSONArray`; array form gated.
+- [x] 8. `Parsers/JSONArray.swift` (S): callback form `forEachJSONArrayElement` (zero allocation, early-stop); the array form forwards to it.
 - [x] 9. `InlineHashMap`/`InlineHashSet` init from `[Element]` (S): generalized to `some Sequence` (`HashMap.uniqueKeysWithValues` too); capacity precondition enforced per element.
 - [ ] 10. `InlineHashMap`/`InlineHashSet` slots (M): `Optional` slots ~2x footprint; shared-tag `Slot` enum or raw-byte storage with manual binding.
 - [ ] 11. SwissTable engine (L): four copies of the probe engine -> `SwissTable<Storage>`.
