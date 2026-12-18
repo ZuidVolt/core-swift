@@ -173,183 +173,74 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
     }
 }
 
-/// A bounded generational object pool with a maximum capacity fixed at compile time
-/// but storage allocated dynamically through an explicit procedural `Allocator`.
+/// A bounded generational object pool with a maximum capacity fixed at compile time.
 ///
-/// This is the middle tier between `GenerationalPool` (unbounded, geometric growth)
-/// and `InlineGenerationalPool` (fully stack/BSS-resident):
-/// - **One upfront allocation**: the full `MaxCapacity` slot buffer is reserved at
-///   init, so steady-state insert/remove never allocates — ideal for Arenas, where
-///   `List` growth would orphan bump memory on every doubling.
-/// - **Deterministic footprint**: worst-case memory is known before first insert.
-/// - **Fallible inserts**: `tryInsert` returns `nil` at capacity with zero state
-///   change instead of growing or trapping the allocator.
+/// Thin forwarding wrapper over `InlineGenerationalPool`: storage is fully inline
+/// (`InlineArray`, zero heap). The allocator/arena initializer shapes are kept for
+/// source compatibility but no longer allocate.
 ///
-/// `Element: BitwiseCopyable` is required so slots can relocate with a single
-/// `memcpy` without drop-glue or retain/release traffic.
+/// `Element: BitwiseCopyable` is kept on this spelling so slots stay trivially
+/// relocatable without drop glue.
 public struct BoundedGenerationalPool<let MaxCapacity: Int, Element: BitwiseCopyable>: ~Copyable {
     @usableFromInline
-    internal struct SlotEntry: BitwiseCopyable {
-        @usableFromInline
-        internal var value: Element?
-        @usableFromInline
-        internal var generation: UInt32
-        @usableFromInline
-        internal var nextFree: UInt32
+    internal var storage: InlineGenerationalPool<MaxCapacity, Element>
 
-        @inlinable
-        internal init(generation: UInt32, value: Element?, nextFree: UInt32) {
-            self.value = value
-            self.generation = generation
-            self.nextFree = nextFree
-        }
-    }
-
-    @usableFromInline
-    internal var slots: List<SlotEntry>
-
-    @usableFromInline
-    internal var freeHead: UInt32
-
-    @usableFromInline
-    internal var _count: Int
-
-    /// Initializes an empty bounded pool, reserving the full `MaxCapacity` slot
-    /// buffer upfront in a single allocation. Performs zero allocations afterwards.
+    /// Initializes an empty bounded pool. `allocator` is accepted for source
+    /// compatibility and ignored: storage is inline.
     @inlinable
     public init(allocator: Allocator = .default) {
-        self.slots = List<SlotEntry>(capacity: MaxCapacity, allocator: allocator)
-        self.freeHead = UInt32.max
-        self._count = 0
+        _ = allocator
+        self.storage = InlineGenerationalPool()
     }
 
-    /// Convenience initializer reserving the slot buffer within an Arena.
+    /// Convenience initializer kept for source compatibility; `arena` is unused.
     @inlinable
     public init(in arena: inout Arena) {
-        var alloc: Allocator = .default
-        arena.withAllocator { a in
-            alloc = a
-        }
-        self.init(allocator: alloc)
+        self.storage = InlineGenerationalPool()
     }
 
     /// Number of active live elements currently in the pool.
     @inlinable
-    public var count: Int {
-        _count
-    }
+    public var count: Int { storage.count }
 
     /// Compile-time maximum number of elements this pool can store.
     @inlinable
-    public var capacity: Int {
-        MaxCapacity
-    }
+    public var capacity: Int { storage.capacity }
 
     /// Whether the pool contains zero active elements.
     @inlinable
-    public var isEmpty: Bool {
-        _count == 0
-    }
+    public var isEmpty: Bool { storage.isEmpty }
 
     /// Whether the pool has reached its maximum compile-time capacity.
     @inlinable
-    public var isFull: Bool {
-        _count == MaxCapacity
-    }
+    public var isFull: Bool { storage.isFull }
 
-    /// Attempts to insert an element into the pool, returning a generational `SlotKey`.
-    /// Returns `nil` without modifying state if the pool is full.
+    /// Attempts to insert an element, returning a generational `SlotKey`.
     @inlinable
-    public mutating func tryInsert(_ element: Element) -> SlotKey? {
-        if freeHead != UInt32.max {
-            let idx = Int(freeHead)
-            freeHead = slots[idx].nextFree
-            slots[idx].value = element
-            _count += 1
-            return SlotKey(index: UInt32(idx), generation: slots[idx].generation)
-        }
-        guard slots.count < MaxCapacity else { return nil }
-        let idx = UInt32(slots.count)
-        slots.append(SlotEntry(generation: 1, value: element, nextFree: UInt32.max))
-        _count += 1
-        return SlotKey(index: idx, generation: 1)
-    }
+    public mutating func tryInsert(_ element: Element) -> SlotKey? { storage.tryInsert(element) }
 
-    /// Inserts an element into the pool, returning a generational `SlotKey`.
-    /// Traps with a precondition failure if capacity is exceeded.
+    /// Inserts an element, trapping if capacity is exceeded.
     @inlinable
-    public mutating func insert(_ element: Element) -> SlotKey {
-        guard let key = tryInsert(element) else {
-            panic("BoundedGenerationalPool capacity exceeded")
-        }
-        return key
-    }
+    public mutating func insert(_ element: Element) -> SlotKey { storage.insert(element) }
 
-    /// Removes an element by key. Returns `nil` if the key is stale or invalid (double-free safe).
+    /// Removes an element by key (double-free safe).
     @inlinable
-    public mutating func remove(_ key: SlotKey) -> Element? {
-        let idx = Int(key.index)
-        guard idx < slots.count else { return nil }
-        guard slots[idx].generation == key.generation else { return nil }
-        guard let val = slots[idx].value else { return nil }
-
-        slots[idx].value = nil
-        // Increment generation to invalidate all existing handles to this slot
-        slots[idx].generation &+= 1
-        // If generation overflow wraps to 0, advance to 1 (0 reserved if needed)
-        if slots[idx].generation == 0 {
-            slots[idx].generation = 1
-        }
-        slots[idx].nextFree = freeHead
-        freeHead = UInt32(idx)
-        _count -= 1
-        return val
-    }
+    public mutating func remove(_ key: SlotKey) -> Element? { storage.remove(key) }
 
     /// Accesses the element associated with the given key. Returns `nil` if stale.
     @inlinable
     public subscript(key: SlotKey) -> Element? {
-        get {
-            let idx = Int(key.index)
-            guard idx < slots.count, slots[idx].generation == key.generation else {
-                return nil
-            }
-            return slots[idx].value
-        }
-        set {
-            let idx = Int(key.index)
-            guard idx < slots.count, slots[idx].generation == key.generation else {
-                return
-            }
-            slots[idx].value = newValue
-        }
+        get { storage[key] }
+        set { storage[key] = newValue }
     }
 
     /// Checks whether the given key points to an active, non-stale element.
     @inlinable
-    public func contains(_ key: SlotKey) -> Bool {
-        let idx = Int(key.index)
-        guard idx < slots.count else { return false }
-        return slots[idx].generation == key.generation && slots[idx].value != nil
-    }
+    public func contains(_ key: SlotKey) -> Bool { storage.contains(key) }
 
-    /// Removes all elements and re-chains the free list deterministically from
-    /// index 0, preserving generation history. Performs zero allocations.
+    /// Removes all elements, preserving generation history.
     @inlinable
-    public mutating func removeAll() {
-        for i in 0..<slots.count {
-            if slots[i].value != nil {
-                slots[i].value = nil
-                slots[i].generation &+= 1
-                if slots[i].generation == 0 {
-                    slots[i].generation = 1
-                }
-            }
-            slots[i].nextFree = (i + 1 < slots.count) ? UInt32(i + 1) : UInt32.max
-        }
-        freeHead = slots.isEmpty ? UInt32.max : 0
-        _count = 0
-    }
+    public mutating func removeAll() { storage.removeAll() }
 }
 
 /// An inline generational object pool with a maximum capacity fixed at compile time.

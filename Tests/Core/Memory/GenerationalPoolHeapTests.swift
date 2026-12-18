@@ -289,7 +289,7 @@ struct InlineGenerationalPoolHeapTests {
 @Suite("BoundedGenerationalPool Allocation Tests")
 struct BoundedGenerationalPoolHeapTests {
 
-    @Test("init performs exactly one upfront allocation, steady state allocates never")
+    @Test("init performs zero allocations, steady state allocates never")
     func testSingleUpfrontAllocation() {
         var box = CountBox()
         withUnsafeMutablePointer(to: &box) { boxPtr in
@@ -299,13 +299,13 @@ struct BoundedGenerationalPoolHeapTests {
             )
             do {
                 var pool = BoundedGenerationalPool<16, Int>(allocator: alloc)
-                #expect(boxPtr.pointee.allocs == 1, "Init must reserve the full buffer in one allocation")
+                #expect(boxPtr.pointee.allocs == 0, "Init must not allocate: storage is inline")
 
                 // Fill to the ceiling: zero further allocations (no growth, ever).
                 for i in 0..<16 { _ = pool.tryInsert(i) }
                 let full = pool.isFull
                 #expect(full)
-                #expect(boxPtr.pointee.allocs == 1, "Steady-state inserts must not allocate")
+                #expect(boxPtr.pointee.allocs == 0, "Steady-state inserts must not allocate")
 
                 // Overflow is a deterministic nil with zero state change.
                 for _ in 0..<1000 {
@@ -314,7 +314,7 @@ struct BoundedGenerationalPoolHeapTests {
                     let c = pool.count
                     #expect(c == 16, "Count changed after rejected insert")
                 }
-                #expect(boxPtr.pointee.allocs == 1, "Rejected inserts must not allocate")
+                #expect(boxPtr.pointee.allocs == 0, "Rejected inserts must not allocate")
 
                 // Recycle + clear allocate nothing either.
                 let fullReject = pool.tryInsert(-1)  // nil, pool full — no-op
@@ -322,7 +322,7 @@ struct BoundedGenerationalPoolHeapTests {
                 // Remove one live slot via a fresh key probe is covered elsewhere;
                 // here verify removeAll is allocation-free.
                 pool.removeAll()
-                #expect(boxPtr.pointee.allocs == 1)
+                #expect(boxPtr.pointee.allocs == 0)
                 #expect(boxPtr.pointee.frees == 0)
                 let emptyAfterClear = pool.isEmpty
                 #expect(emptyAfterClear)
@@ -331,19 +331,19 @@ struct BoundedGenerationalPoolHeapTests {
                 let rk = pool.tryInsert(1234)
                 #expect(rk != nil)
                 #expect(pool[rk!] == 1234)
-                #expect(boxPtr.pointee.allocs == 1)
+                #expect(boxPtr.pointee.allocs == 0)
             }
             #expect(boxPtr.pointee.frees == boxPtr.pointee.allocs, "Upfront buffer must be freed at deinit")
         }
     }
 
-    @Test("arena backing freezes the bump pointer after init")
+    @Test("arena backing is untouched: storage is inline")
     func testArenaBackingFrozenAfterInit() {
         var arena = Arena(capacity: 4096)
         let base = arena.offset
         var pool = BoundedGenerationalPool<8, Int>(in: &arena)
         let afterInit = arena.offset
-        #expect(afterInit > base, "Init must reserve the buffer in the arena")
+        #expect(afterInit == base, "Inline storage must not reserve from the arena")
         for i in 0..<8 { _ = pool.tryInsert(i * 10) }
         let afterFill = arena.offset
         #expect(afterFill == afterInit, "Steady state must not advance the bump pointer")
