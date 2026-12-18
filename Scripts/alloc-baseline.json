@@ -85,6 +85,15 @@
       "config" : "minimal",
       "count" : 1,
       "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
+      "function" : "InlineString.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$e4Core12InlineStringV04withC4Spanyqd__qd__AA0cE0Vqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
       "function" : "InlineString.init(stringLiteral:)",
       "kind" : "coroutine",
       "mangled" : "$e4Core12InlineStringV13stringLiteralACyxGs06StaticC0V_tcfC",
@@ -97,15 +106,6 @@
       "function" : "static List<>.== infix(_:_:)",
       "kind" : "coroutine",
       "mangled" : "$e4Core4ListVAASQRzrlE2eeoiySbACyxG_AEtFZ",
-      "target" : "esp32c6"
-    },
-    {
-      "config" : "minimal",
-      "count" : 2,
-      "file" : "Sources\/Core\/Memory\/Allocator.swift",
-      "function" : "systemAllocatorProc(context:mode:size:alignment:oldPtr:oldSize:)",
-      "kind" : "explicit.alloc",
-      "mangled" : "$e4Core19systemAllocatorProc7context4mode4size9alignment6oldPtr0I4SizeSvSgAI_s5Int32VS2iAISitF",
       "target" : "esp32c6"
     },
     {
@@ -191,5 +191,5 @@
     }
   ],
   "schemaVersion" : 1,
-  "toolVersion" : "2.1"
+  "toolVersion" : "2.2"
 }
