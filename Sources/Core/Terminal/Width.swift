@@ -79,9 +79,11 @@
         }
 
         /// Owned-string twin: zero-copy scan, allocates nothing itself.
-        public static func cellWidth(_ text: String) -> Int {
-            text.withStringSpan { cellWidth($0) }
-        }
+        #if CORE_HAS_HOST_OS || !Embedded
+            public static func cellWidth(_ text: String) -> Int {
+                text.withStringSpan { cellWidth($0) }
+            }
+        #endif
 
         /// Longest prefix of `span` fitting in `width` cells, as a borrowed
         /// view (zero allocation). Char-boundary safe by construction (scalar
@@ -147,9 +149,11 @@
         }
 
         /// Owned-string twin: decodes the truncated view.
-        public static func truncateToWidth(_ text: String, width: Int) -> String {
-            text.withStringSpan { truncateToWidth($0, width: width).toString() }
-        }
+        #if CORE_HAS_HOST_OS || !Embedded
+            public static func truncateToWidth(_ text: String, width: Int) -> String {
+                text.withStringSpan { truncateToWidth($0, width: width).toString() }
+            }
+        #endif
 
         /// Strip `ESC [ ... m` (SGR) sequences, keeping everything else bytewise.
         /// A non-`m` terminator keeps its char but drops the introducer; an
@@ -191,12 +195,14 @@
         }
 
         /// Owned-string twin.
-        public static func stripANSI(_ text: String) -> String {
-            var out = [UInt8]()
-            out.reserveCapacity(text.utf8.count)
-            text.withStringSpan { stripANSI($0, into: &out) }
-            return String(decoding: out, as: UTF8.self)
-        }
+        #if CORE_HAS_HOST_OS || !Embedded
+            public static func stripANSI(_ text: String) -> String {
+                var out = [UInt8]()
+                out.reserveCapacity(text.utf8.count)
+                text.withStringSpan { stripANSI($0, into: &out) }
+                return String(decoding: out, as: UTF8.self)
+            }
+        #endif
 
         // MARK: - Scalar classes (private; plain ranges, no Unicode tables)
 
