@@ -12,15 +12,20 @@
     // that silently drops a suffix turns caller slicing bugs into wrong data;
     // fail closed instead (cf. jsmn's strict mode).
 
-    /// Splits a JSON array slice into its top-level element byte ranges.
-    /// String-aware and escape-aware; `depth` tracks only real nesting.
-    /// Returns nil unless the slice is exactly one array (whitespace aside).
-    public func splitJSONArray(_ span: StringSpan) -> [Range<Int>]? {
+    /// Splits a JSON array slice, handing each top-level element byte range to
+    /// `body`. `body` returns false to stop early (the shape up to that point is
+    /// still validated). Returns true when the slice is exactly one array
+    /// (whitespace aside) and the scan completed or was stopped early; false on
+    /// a malformed slice. Zero allocation: the embedded-friendly form.
+    @discardableResult
+    public func forEachJSONArrayElement(
+        _ span: StringSpan,
+        _ body: (Range<Int>) -> Bool
+    ) -> Bool {
         var i = 0
         while i < span.count, isJSONArraySpace(span[i]) { i += 1 }
-        guard i < span.count, span[i] == 0x5B else { return nil }  // '['
+        guard i < span.count, span[i] == 0x5B else { return false }  // '['
         i += 1
-        var out: [Range<Int>] = []
         var depth = 0
         var inStr = false
         var esc = false
@@ -37,19 +42,31 @@
                 depth += 1
             } else if c == 0x5D || c == 0x7D {
                 if depth == 0 {
-                    if let s = elemStart { out.append(s..<i) }
-                    return trailingOnlySpace(span, from: i + 1) ? out : nil
+                    if let s = elemStart, !body(s..<i) { return true }
+                    return trailingOnlySpace(span, from: i + 1)
                 }
                 depth -= 1
             } else if c == 0x2C, depth == 0 {
-                if let s = elemStart { out.append(s..<i) }
+                if let s = elemStart, !body(s..<i) { return true }
                 elemStart = nil
             } else if depth == 0, elemStart == nil, !isJSONArraySpace(c) {
                 elemStart = i
             }
             i += 1
         }
-        return nil
+        return false
+    }
+
+    /// Splits a JSON array slice into its top-level element byte ranges.
+    /// String-aware and escape-aware; `depth` tracks only real nesting.
+    /// Returns nil unless the slice is exactly one array (whitespace aside).
+    public func splitJSONArray(_ span: StringSpan) -> [Range<Int>]? {
+        var out: [Range<Int>] = []
+        let ok = forEachJSONArrayElement(span) { range in
+            out.append(range)
+            return true
+        }
+        return ok ? out : nil
     }
 
     /// Owned-string twin: zero-copy scan, ranges index the argument.

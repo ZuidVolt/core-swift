@@ -15,6 +15,35 @@ struct JSONArrayTests {
         #expect(ranges?.count == 5)
     }
 
+    @Test("callback form matches the array form and can stop early")
+    func splitCallback() throws {
+        func ranges(_ text: String) -> [Range<Int>]? {
+            text.withStringSpan { splitJSONArray($0) }
+        }
+        func callbackRanges(_ text: String, stopAfterFirst: Bool) -> (ok: Bool, ranges: [Range<Int>]) {
+            var out: [Range<Int>] = []
+            let ok = text.withStringSpan { span in
+                forEachJSONArrayElement(span) { range in
+                    out.append(range)
+                    return !stopAfterFirst
+                }
+            }
+            return (ok, out)
+        }
+
+        // Same ranges as the array door.
+        let full = callbackRanges("[1, [2, 3], \"a,b\"]", stopAfterFirst: false)
+        #expect(full.ok)
+        #expect(full.ranges == ranges("[1, [2, 3], \"a,b\"]"))
+        // Early stop: body returns false after the first element.
+        let firstOnly = callbackRanges("[1, 2, 3]", stopAfterFirst: true)
+        #expect(firstOnly.ok)
+        #expect(firstOnly.ranges.count == 1)
+        // Malformed slices fail the same way as the array door.
+        #expect(!callbackRanges("[1, 2", stopAfterFirst: false).ok)
+        #expect(!callbackRanges("{oops}", stopAfterFirst: false).ok)
+    }
+
     @Test("malformed arrays return nil")
     func splitInvalid() throws {
         #expect(splitJSONArray("{oops}") == nil)
