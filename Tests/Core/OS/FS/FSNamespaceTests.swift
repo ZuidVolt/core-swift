@@ -87,6 +87,31 @@ struct NamespaceTests {
         }
     }
 
+    @Test("forEachDirectoryEntry streams the same names as listDirectory")
+    func hostListdirCallback() throws {
+        let base = tempRoot("lscb")
+        defer {
+            cleanup(base + "/sub")
+            cleanup(base + "/a.txt")
+            cleanup(base)
+        }
+        try FS.makeDirectory(at: base)
+        try FS.write(to: base + "/a.txt", contents: "a")
+        try FS.makeDirectory(at: base + "/sub")
+        var names: [String] = []
+        try base.withPathSpan { path in
+            try FS.forEachDirectoryEntry(at: path) { span in
+                names.append(span.toString())
+            }
+        }
+        #expect(Set(names) == Set(try FS.listDirectory(at: base)))
+        #expect(throws: IO.Error.notFound) {
+            try (base + "/ghost").withPathSpan { path in
+                try FS.forEachDirectoryEntry(at: path) { _ in }
+            }
+        }
+    }
+
     @Test("getcwd and realpath agree with the process")
     func hostCwdRealpath() throws {
         let cwd = try FS.currentDirectory()

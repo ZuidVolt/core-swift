@@ -179,7 +179,8 @@
         /// missing parent fails with `notFound` instead of being created —
         /// compose `makeDirs` semantics at the call site if you need them).
         public static func makeDirectory(at path: PathSpan, permissions: Permissions = .defaultDirectory) throws(IO
-            .Error) {
+            .Error)
+        {
             let res = path.withCString { cPath in
                 File.backend.mkdir(cPath, permissions.rawValue)
             }
@@ -199,23 +200,48 @@
             }
         }
 
-        /// Child names of the directory at `path`, unsorted, without `.`/`..`.
-        /// Backend-routed host `readdir` and virtual prefix scan agree on shape
-        /// (names only — types come from per-entry `stat`, which keeps
-        /// DT_UNKNOWN filesystems correct by construction).
-        @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
-        public static func listDirectory(at path: PathSpan) throws(IO.Error) -> [String] {
-            let box = _ListDirBox()
-            let rc: Int32 = withExtendedLifetime(box) {
-                path.withCString { cPath in
-                    File.backend.listdir(cPath, Unmanaged.passUnretained(box).toOpaque(), _collectListDirEntry)
+        /// Calls `body` for each child name of the directory at `path`
+        /// (unsorted, without `.`/`..`). Names are borrowed for the duration of
+        /// the callback only. Zero allocation: the visitor state lives in this
+        /// stack frame and crosses the C hook boundary as an opaque pointer.
+        public static func forEachDirectoryEntry(
+            at path: PathSpan,
+            _ body: (StringSpan) -> Void
+        ) throws(IO.Error) {
+            var rc: Int32 = -1
+            withoutActuallyEscaping(body) { escapingBody in
+                var state = _ListDirState(body: escapingBody)
+                rc = withUnsafeMutablePointer(to: &state) { statePtr in
+                    path.withCString { cPath in
+                        File.backend.listdir(
+                            cPath, UnsafeMutableRawPointer(statePtr), _forEachListDirEntry)
+                    }
                 }
             }
             if rc != 0 {
                 throw File.backend.lastError()
             }
-            return box.names
         }
+
+        #if CORE_HAS_HOST_OS || !Embedded
+            /// Child names of the directory at `path`, unsorted, without `.`/`..`.
+            /// Backend-routed host `readdir` and virtual prefix scan agree on shape
+            /// (names only — types come from per-entry `stat`, which keeps
+            /// DT_UNKNOWN filesystems correct by construction).
+            @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
+            public static func listDirectory(at path: PathSpan) throws(IO.Error) -> [String] {
+                let box = _ListDirBox()
+                let rc: Int32 = withExtendedLifetime(box) {
+                    path.withCString { cPath in
+                        File.backend.listdir(cPath, Unmanaged.passUnretained(box).toOpaque(), _collectListDirEntry)
+                    }
+                }
+                if rc != 0 {
+                    throw File.backend.lastError()
+                }
+                return box.names
+            }
+        #endif
 
         /// The process working directory as an absolute path. Backend-routed
         /// (a virtual leg reports its `currentDirectory`, default `/`).
@@ -425,7 +451,8 @@
 
             /// Creates the directory at `path` (see the `PathSpan` spelling).
             public static func makeDirectory(at path: String, permissions: Permissions = .defaultDirectory) throws(IO
-                .Error) {
+                .Error)
+            {
                 let res = path.withCString { cPath in
                     File.backend.mkdir(cPath, permissions.rawValue)
                 }
@@ -478,16 +505,36 @@
         #endif
     }
 
-    /// Visitor-box for the `listDir` C callback: the hook boundary cannot vend
-    /// Swift values, so names cross it as C strings into caller-owned storage.
-    private final class _ListDirBox {
-        var names: [String] = []
+    /// Visitor state for `forEachDirectoryEntry`: the caller's closure crosses
+    /// the C hook boundary by address, valid only for the duration of the call.
+    private struct _ListDirState {
+        var body: (StringSpan) -> Void
     }
 
-    /// C-convention entry visitor. Non-capturing by construction; the caller's
-    /// box crosses as an opaque context pointer.
-    private func _collectListDirEntry(_ ctx: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?) {
+    /// C-convention entry visitor for the callback form. Non-capturing by
+    /// construction; the caller's stack state crosses as an opaque pointer.
+    private func _forEachListDirEntry(_ ctx: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?) {
         guard let ctx, let name else { return }
-        Unmanaged<_ListDirBox>.fromOpaque(ctx).takeUnretainedValue().names.append(String(cString: name))
+        let state = ctx.assumingMemoryBound(to: _ListDirState.self)
+        let bytes = UnsafeRawPointer(name).assumingMemoryBound(to: UInt8.self)
+        var length = 0
+        while bytes[length] != 0 { length += 1 }
+        let span = StringSpan(Span(_unsafeElements: UnsafeBufferPointer(start: bytes, count: length)))
+        state.pointee.body(span)
     }
+
+    #if CORE_HAS_HOST_OS || !Embedded
+        /// Visitor-box for the `listDir` C callback: the hook boundary cannot vend
+        /// Swift values, so names cross it as C strings into caller-owned storage.
+        private final class _ListDirBox {
+            var names: [String] = []
+        }
+
+        /// C-convention entry visitor. Non-capturing by construction; the caller's
+        /// box crosses as an opaque context pointer.
+        private func _collectListDirEntry(_ ctx: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?) {
+            guard let ctx, let name else { return }
+            Unmanaged<_ListDirBox>.fromOpaque(ctx).takeUnretainedValue().names.append(String(cString: name))
+        }
+    #endif
 #endif
