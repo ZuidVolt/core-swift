@@ -144,9 +144,12 @@
         /// top-level array validates exactly and faults on it (`splitJSONArray`
         /// is strict — see its contract). Nested values are always exact
         /// slices, so the asymmetry only shows past the top level.
-        public static func read(_ text: String, maxDepth: Int = 128) -> (value: JsonValue?, faults: [JsonFault]) {
-            text.withStringSpan { read($0, maxDepth: maxDepth) }
-        }
+        /// Owned-string entry point (hosted: Embedded has no owned-String bridge).
+        #if CORE_HAS_HOST_OS || !Embedded
+            public static func read(_ text: String, maxDepth: Int = 128) -> (value: JsonValue?, faults: [JsonFault]) {
+                text.withStringSpan { read($0, maxDepth: maxDepth) }
+            }
+        #endif
 
         /// Renders a value tree to JSON text. Integers stay exact; non-finite
         /// doubles have no JSON form and encode as `null` (same convention as
@@ -461,8 +464,23 @@
 
         /// Owned-string twin: unescape the inner content of a (possibly quoted)
         /// JSON string. Prefer the span form in hot paths.
-        public static func jsonUnescape(_ text: String) -> String {
-            text.withStringSpan { jsonUnescape($0) }
+        #if CORE_HAS_HOST_OS || !Embedded
+            public static func jsonUnescape(_ text: String) -> String {
+                text.withStringSpan { jsonUnescape($0) }
+            }
+        #endif
+
+        /// Fault context for a rejected value. Embedded builds have no
+        /// owned-String bridge, so they report a fixed placeholder instead
+        /// of the offending bytes (paths and diagnostics degrade, parsing
+        /// itself is unchanged).
+        private static func foundText(_ span: StringSpan) -> String {
+            #if CORE_HAS_HOST_OS || !Embedded
+                return span.toString()
+            #else
+                _ = span
+                return "<value>"
+            #endif
         }
 
         private static func parseValue(
@@ -486,7 +504,7 @@
                 var fields: [JsonField] = []
                 var reader = MicroJSONReader(s)
                 while let (k, v) = reader.nextField() {
-                    let name = k.jsonUnquote().toString()
+                    let name = foundText(k.jsonUnquote())
                     let here = path + [name]
                     let before = faults.count
                     if let pv = parseValue(v, path: here, faults: &faults, depth: depth + 1, maxDepth: maxDepth) {
@@ -528,17 +546,17 @@
                 if let x = s.toDouble() {
                     return .float(x)
                 }
-                faults.append(JsonFault(path: path, expected: "number", found: s.toString()))
+                faults.append(JsonFault(path: path, expected: "number", found: foundText(s)))
                 return nil
             case .boolean:
                 if s.count == 4, s[0] == 116 { return .bool(true) }  // true
                 if s.count == 5, s[0] == 102 { return .bool(false) }  // false
-                faults.append(JsonFault(path: path, expected: "bool", found: s.toString()))
+                faults.append(JsonFault(path: path, expected: "bool", found: foundText(s)))
                 return nil
             case .null:
                 return .null
             case .invalid:
-                faults.append(JsonFault(path: path, expected: "value", found: s.toString()))
+                faults.append(JsonFault(path: path, expected: "value", found: foundText(s)))
                 return nil
             }
         }

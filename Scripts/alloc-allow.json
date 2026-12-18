@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "file": "Sources/Core/Memory/Allocator.swift",
+      "kind": "gate.allocation",
+      "max": 1,
+      "reason": "systemAllocatorProc is the default allocator's own primitive: its raw allocate IS the hook implementation, not a caller allocation."
+    },
+    {
+      "file": "Sources/Core/Memory/Allocator.swift",
+      "function": "systemAllocatorProc",
+      "kind": "explicit.alloc",
+      "max": 1,
+      "reason": "Same site in SIL form: explicit allocator primitive, inventoried but allowed."
+    }
+  ]
+}

@@ -2,4 +2,7 @@
 !.gitignore
 !*.swift
 !*.py
+!*.json
 !.env.example
+!Fixtures/
+!Fixtures/**

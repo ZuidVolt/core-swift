@@ -23,6 +23,23 @@ struct EditDistanceTests {
         #expect(editDistance("abc", "abd") == 1)
     }
 
+    @Test("arena door agrees with the plain door and only allocates past 64 units")
+    func arenaDoor() throws {
+        let ka = Array("kitten".utf8), sa = Array("sitting".utf8)
+        var arena = Arena(capacity: 4096)
+        let short = ka.withByteSpan { a in sa.withByteSpan { b in editDistanceBytes(a, b, using: &arena) } }
+        #expect(short == 3)
+        #expect(arena.offset == 0)  // Myers path never touches the arena
+
+        // Longer than 64 on both sides: the DP rows come from the arena.
+        let a = [UInt8](repeating: UInt8(ascii: "a"), count: 200)
+        let b = (0..<150).map { UInt8(ascii: "a") + UInt8($0 % 20) }
+        let expected = a.withByteSpan { x in b.withByteSpan { y in editDistanceBytes(x, y) } }
+        let got = a.withByteSpan { x in b.withByteSpan { y in editDistanceBytes(x, y, using: &arena) } }
+        #expect(got == expected)
+        #expect(arena.offset > 0)
+    }
+
     @Test("units are honest: scalar counts scalars, bytes count bytes")
     func units() throws {
         // \u{E9} vs e: one scalar substitution, two byte substitutions.

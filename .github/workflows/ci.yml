@@ -82,7 +82,6 @@ jobs:
     name: C++ Format & Tidy
     runs-on: ubuntu-latest
     timeout-minutes: 5
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -110,3 +109,27 @@ jobs:
             -Wnullability \
             -Wnullability-completeness \
             -Wnullable-to-nonnull-conversion
+
+  alloc-audit:
+    name: Allocation Inventory (Host)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Build AllocAudit
+        run: swiftc -O Scripts/AllocAudit.swift -o Scripts/AllocAudit
+
+      - name: Host SIL inventory
+        run: ./Scripts/AllocAudit --target host --config default --sil --json > alloc-report.json
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: alloc-report
+          path: alloc-report.json

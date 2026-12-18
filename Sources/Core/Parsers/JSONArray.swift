@@ -53,9 +53,11 @@
     }
 
     /// Owned-string twin: zero-copy scan, ranges index the argument.
-    public func splitJSONArray(_ text: String) -> [Range<Int>]? {
-        text.withStringSpan { splitJSONArray($0) }
-    }
+    #if CORE_HAS_HOST_OS || !Embedded
+        public func splitJSONArray(_ text: String) -> [Range<Int>]? {
+            text.withStringSpan { splitJSONArray($0) }
+        }
+    #endif
 
     /// True when the span holds exactly one JSON object (whitespace aside).
     /// Shape gate for dispatching to object decoders; says nothing about the
@@ -69,9 +71,11 @@
     }
 
     /// Owned-string twin.
-    public func isJSONObject(_ text: String) -> Bool {
-        text.withStringSpan { isJSONObject($0) }
-    }
+    #if CORE_HAS_HOST_OS || !Embedded
+        public func isJSONObject(_ text: String) -> Bool {
+            text.withStringSpan { isJSONObject($0) }
+        }
+    #endif
 
     /// ASCII JSON whitespace (space, tab, CR, LF).
     func isJSONArraySpace(_ b: UInt8) -> Bool {

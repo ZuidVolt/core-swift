@@ -84,6 +84,47 @@ alloc-audit *args:
     fi
     "$BIN" {{ args }}
 
+alloc-audit-sil *args:
+    just alloc-audit --sil {{ args }}
+
+alloc-self-test:
+    just alloc-audit --self-test
+
+alloc-baseline:
+    just alloc-audit --sil --update-baseline
+
+alloc-diff:
+    just alloc-audit --sil --diff
+
+alloc-policy *args:
+    just alloc-audit --sil --policy Scripts/alloc-policy.json {{ args }}
+
+# Trait matrix: each named config gets its own JSON report. Coverage lines
+# (files that emitted code) go to stderr with the rest of the notes. A config
+# that fails to compile is reported but does not abort the others: the matrix
+# exists to expose exactly those combinations.
+alloc-matrix:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    mkdir -p .build/alloc-reports
+    status=0
+    for config in minimal default; do
+        if just alloc-audit --sil --config "$config" --policy Scripts/alloc-policy.json --json > ".build/alloc-reports/$config.json"; then
+            echo "$config: ok"
+        else
+            echo "$config: FAILED (see .build/alloc-reports/$config.json)" >&2
+            status=1
+        fi
+    done
+    if just alloc-audit --target host --config default --sil --json > ".build/alloc-reports/host.json"; then
+        echo "host: ok"
+    else
+        echo "host: FAILED (see .build/alloc-reports/host.json)" >&2
+        status=1
+    fi
+    echo "reports: .build/alloc-reports/{minimal,default,host}.json"
+    exit $status
+
 # Downstream dependents CI gate: inventory + parallel rebuild of every
 # project that depends on core-swift (see Scripts/Downstream.swift).
 downstream *args:
@@ -117,7 +158,7 @@ proofs *args:
 
 test-all: test proofs
 
-check: build-debug format lint clang-tidy check-cxx-embedded
+check: build-debug format lint clang-tidy check-cxx-embedded alloc-audit
 
 clean:
     swift package clean

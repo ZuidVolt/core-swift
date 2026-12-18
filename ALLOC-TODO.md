@@ -1,0 +1,214 @@
+# Allocation control: TODO
+
+Goal: fine-grained control over heap allocation in `Core`, supporting three opt-in domains on top of Swift's default compiler-managed allocation:
+
+| Domain | Policy name | Meaning |
+|---|---|---|
+| Stack-only | `none` | Zero heap allocation sites. `alloc_stack` and inline storage are fine. |
+| Allocate up front | `init-only` | Implicit heap allocation only in `init`/`deinit`/static setup (NASA Power-of-Ten Rule 3). Runtime steady state allocates nothing. |
+| Full manual | `manual` | Zero *implicit* heap allocation. Explicit allocator calls (`Allocator.allocate`, `Arena`, `malloc`) are allowed and inventoried. |
+| Default | `default` | Swift's normal compiler-managed allocation. Still baselined so regressions are visible. |
+
+Non-goals: removing the heap (it stays a superpower); banning allocation globally; reimplementing the Swift runtime.
+
+## Updated plan (after the drafting round)
+
+Drafted and validated: fail-closed AllocAudit, SIL inventory MVP, EditDistance restore, Statistics `Span`.
+
+Next, in order:
+
+1. **Phase 1 completion** - make the SIL inventory trustworthy and gated: tool-side allowlist with reasons, baseline + diff, golden self-tests, `-sil-stats` cross-check, content-hash cache, attribution improvements, `just check` wiring. Acceptance: `just alloc-audit --sil --policy` exits 0 on the current tree with a committed baseline, fails on a deliberately introduced allocation, and the full matrix runs in CI.
+2. **Policy engine (Phase 2)** - `none` / `manual` / `init-only` / `default` per file, named configs, trait coverage report.
+3. **Container init seams** - lazy allocation in `HashMap`/`HashSet` (skip `ByteBuffer` until its storage refactor).
+4. **Progress render loop** - the largest remaining ungated allocation cluster.
+5. **Runtime complement (Phase 3)** - counting/sealed allocators and post-link ELF heap scan.
+6. **Structural seams** - SwissTable engine, `PanicMessage`, Arena backing split, `listDirectory`, `BoundedGenerationalPool`, `InlineHashMap` slots.
+
+Ranking rationale at the start of this round, before any probing, was: fail-closed audit, SIL inventory, baseline, EditDistance, eager init, Statistics, Progress, policy engine, runtime allocator, structural work. What changed after probing: EditDistance and Statistics are done (cheap wins), `ByteBuffer` eager-init was demoted (non-optional storage makes it a whole-file refactor), and the baseline/diff step is now the critical path for everything in Phase 2.
+
+## Phase 0 - make the existing gate trustworthy (S)
+
+- [x] Fail closed: nonzero compiler exit with no parsed allocation diagnostic is a distinct failure exit code (3), never `✓`. *(drafted in `Scripts/AllocAudit.swift` v2)*
+- [x] Classify only allocation diagnostics as sites; report other compiler errors separately. *(drafted)*
+- [x] Fix the process pipe deadlock in `run()` (drain stdout/stderr before waiting). *(drafted; demonstrated with a 200KB diagnostic child)*
+- [ ] Report mode: `-Wwarning HeapAllocation` so the pass keeps analyzing after the first violation; gate mode: `-Werror HeapAllocation`. **Blocked on Swift 6.4.3**: the `HeapAllocation` warning group is not registered in the installed toolchain (`unknown warning group`); `-no-allocations` remains the only knob.
+- [ ] Make `@diagnose(HeapAllocation, as: ignored, reason: "...")` the only sanctioned exception mechanism. **Blocked on Swift 6.4.3**: `@diagnose(HeapAllocation, ...)` is rejected (`diagnostic group identifier unknown`). The exception mechanism must live in the tool as an allowlist with reasons.
+- [x] Add `--files`/`--filter` to audit a narrow subset for fast iteration. *(drafted; note: WMO means most subsets still need the full module compile, so filtering is applied to the report, retried after a full compile)*
+- [ ] Wire `alloc-audit` into `just check`.
+- [ ] Bring flags to parity with EmbeddedCheck (`-fshort-enums`, `-mfloat-abi=soft`, `NonescapableTypes`, `-Xcc -std=c++20`, `-cxx-interoperability-mode=default`, `-Xfrontend -function-sections`, toolchain discovery).
+- [ ] Share the target matrix and CoreCxx module-map generation with EmbeddedCheck (one source of truth).
+
+## Phase 1 - SIL allocation inventory (M-L) [in progress]
+
+Goal: a trustworthy, gated inventory. The MVP draft already compiles with `-emit-sil -g`, classifies sites per function, and emits JSON. What remains, in order:
+
+- [x] **Allowlist with reasons (tool-side).** `Scripts/alloc-allow.json`, keyed by `(file, function, kind)` with `max` and a mandatory `reason` (empty reasons are rejected). Gate-mode entries match file + `gate.allocation`; SIL entries match function and kind. Seeded with `Memory/Allocator.swift` (the allocator's own primitive).
+- [x] **Baseline + diff.** `Scripts/alloc-baseline.json` keyed by `(target, config, file, mangled, kind)`; `--diff` exits 4 on new/increased groups and reports improvements/removals; `--update-baseline` rewrites it. Mutation-tested: injecting `Array(repeating:)` produced `+ new ... allocRegressionProbe(_:) heap.runtime x1` and exit 4.
+- [x] **Golden self-tests.** `Scripts/Fixtures/AllocAudit/{Classifier,Broken}` + `--self-test`: classifier must yield `heap.class`, `heap.runtime`, `heap.closure_context`; allowlist must apply; the broken fixture must fail closed with ordinary errors. Wired as `just alloc-self-test`.
+- [ ] **`-sil-stats` cross-check.** Probed: the flags work (`-Xllvm -sil-stats-modules -sil-stats-functions=1 -sil-stats-only-instructions=... -sil-stats-output-file=...`) but the CSV schema (`function_history, inst, <pass>, ...`) is undocumented and version-specific. Deferred rather than baking in a brittle parser.
+- [x] **Attribution improvements (partial).** The v2 parser already follows `inlined_at` chains before `parent` scopes; remaining unattributed sites are annotated in the report instead of silently dropped. Deeper outermost-function attribution still open.
+- [x] **Content-hash cache.** FNV-1a over tool/compiler identity, triple, traits and every source file; SIL cached under the tool's temp outDir. Measured 4.6s miss → 0.7s hit.
+- [x] **Wire into `just check`** (gate mode with the allowlist; `just alloc-diff` and `just alloc-matrix` for the rest).
+- [x] **Trait matrix + coverage report.** `--config minimal|default` presets, `just alloc-matrix` writing `.build/alloc-reports/*.json`, and a coverage note (`coverage: N/M source files emitted code`). **Finding**: with default traits under Embedded the module does not compile at this commit (11 errors: `String.withStringSpan`/`StringSpan.toString` are host-gated but used by `Parsers`/`Terminal`), so `default` reports exit 3 until those APIs get Embedded twins. Minimal config covers 47/124 files.
+
+Findings from Phase 1 probing: trait-enabled Embedded builds are currently broken (see above); the gate's only real site is the allocator primitive (now allowlisted with a reason); synthetic `<unknown>:` allocation diagnostics are instantiation-dependent and cannot be attributed to source, so only named sites and SIL records count as evidence.
+
+Classifier reference (as implemented in the v2 draft):
+
+  | SIL construct | Kind | Implicit? |
+  |---|---|---|
+  | `alloc_stack` | `stack` | n/a (not heap) |
+  | `alloc_ref` / `alloc_ref_dynamic` (not `[stack]`) | `heap.class` | implicit |
+  | `alloc_box`, `alloc_existential_box` | `heap.box` | implicit |
+  | `alloc_global` | `global.storage` | n/a (static) |
+  | `partial_apply` (not `[on_stack]`) | `heap.closure_context` | implicit |
+  | `begin_apply`, async `apply` | `coroutine` | implicit (callee-allocated is fine) |
+  | `apply` to `_allocateUninitializedArray`, `_allocateBufferUninitialized`, `swift_allocObject`, `swift_slowAlloc`, `swift_allocBox` | `heap.runtime` | implicit |
+  | `apply` to `Allocator.allocate`, `Arena` init, `UnsafeMutableRawPointer.allocate`, `malloc` | `explicit.alloc` | explicit |
+
+
+
+## Phase 1.5 - finish the inventory (do before Phase 2)
+
+An independent adversarial review of v2.1 confirmed a set of integrity bugs. Fixed ones are marked; the rest are the remaining work, ordered.
+
+- [x] **Cache key covers toolchain + C++ header.** Key now includes `swiftc --version` and `core_cxx_abi.h` contents; cache writes are atomic (temp file + `rename`).
+- [x] **Run isolation.** Artifacts live in a per-PID `run-<pid>` directory; the shared cache is written atomically, so concurrent runs cannot parse half-written SIL.
+- [x] **Baseline integrity.** `--update-baseline` merges per `(target, config)` instead of clobbering; schema version is validated on load; it refuses non-default `--path`; the config label derives from the trait set when `--config` is absent.
+- [x] **Coverage floor.** `--diff` with zero covered Core files exits 5 instead of passing with entries "removed".
+- [x] **Fail-loud options.** `--diff`/`--update-baseline` in gate mode are usage errors; an explicitly named missing `--allow` is a usage error; repeated `--config` is rejected; unknown traits are rejected and trait dependencies expanded (`Net` implies `AsyncIO`, ...).
+- [x] **Allowlist hardening.** `max` is required, functions match exactly, kinds are validated, and entries that match nothing are reported.
+- [x] **Parser markers.** `try_apply` handled; `posix_memalign`/`calloc`/`realloc` and `swift_allocError`/`swift_allocEmptyBox`/`swift_makeBoxUnique` classified.
+- [x] **Fix the Embedded-traits compile break.** Owned-`String` convenience twins in `JSONArray`, `PureJson` and `Terminal.Width` are now host-gated (`#if CORE_HAS_HOST_OS || !Embedded`), and `PureJson` fault text uses a literal fallback in Embedded. `--config default` now compiles: 108 sites across 71 functions with all traits on.
+- [x] **Keep multiplicity.** Same-line allocations aggregate into a per-site `count` (text `xN`, JSON `count`, baseline counts sum it).
+- [x] **Attribution quality (partial).** Async applies now carry `heap.async`; `begin_apply` stays info-only `coroutine` (frames may be callee-allocated), which removed the false positives on `HashMap.deinit`/`FixedList.==`. Outermost-function resolution still open.
+- [x] **Classifier versioning.** `classifierVersion` is part of the SIL cache key, so classifier changes can no longer reuse stale results.
+- [ ] **Golden JSON self-tests.** Assert exact records per fixture; add fixtures for same-line duplicates, `[stack]`/`[on_stack]`, callee-allocated coroutine, allowlist `max` exhaustion, and a gate case that must exit 3.
+- [ ] **JSON report completeness (partial).** Baseline diff lists are in the report now; allowed sites with reasons are still only a count in the summary, and unattributed counts remain text-only.
+- [x] **Coverage detail.** `--verbose` lists compiled-out files per config.
+- [x] **Host target (`host`).** Host triple derived per platform, no Embedded/CORE_FREESTANDING defines, `-D CORE_HAS_HOST_OS`, SIL-only (gate is a usage error). Full-trait host run: 654 sites across 451 functions.
+- [x] **CI job with JSON artifacts.** `workflow_dispatch` job builds the tool, runs the host inventory, uploads `alloc-report.json` (unverified until it runs on a runner).
+- [x] **Cache pruning.** Cache entries older than 7 days are removed on startup.
+- [x] **Gate diagnostic anchoring.** Indented continuation and snippet lines are rejected before classification.
+- [ ] **`-sil-stats` cross-check (optional).** The flags work, but the CSV schema is undocumented and version-specific.
+
+Finding: **policies are configuration-dependent.** Under the host config the adopted `none` files show 25 violations (existential-boxed closures in `Array.withSpan` - real host allocations). Policy rules need optional config/target scoping before the host run can enforce them; policy is enforced on the embedded configs only for now.
+
+## Phase 2 - policy engine (M)
+
+Goal: turn the inventory into enforceable per-file policies for the three memory domains (plus the default), without regressing hosted builds.
+
+### Semantics
+
+| Policy | `stack`, `global.storage` | `heap.*` (implicit) | `explicit.alloc` | `coroutine`, `heap.existential` |
+|---|---|---|---|---|
+| `none` (stack-only) | allowed | violation | violation (allocator call can reach the heap; allowlist for proven-arena wrappers) | violation (frames may be heap) |
+| `init-only` (allocate up front) | allowed | allowed only in `init`/`deinit`/static initializers | same as `heap.*` | allowed only in the same contexts |
+| `manual` (no implicit heap) | allowed | violation | allowed, inventoried | violation |
+| `default` | allowed | allowed, baselined | allowed, baselined | allowed, baselined |
+
+Function context for `init-only`: name contains `init(`, or mangled contains `fC` (init) / `fD` (deinit) / `WZ` (global initializer) / `vpfi` (default property initializer). Everything else is steady state.
+
+### Files
+
+`Scripts/alloc-policy.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "defaultPolicy": "default",
+  "configs": { "minimal": { "traits": [] }, "default": { "traits": ["FS", "..."] } },
+  "policies": [
+    { "path": "Sources/Core/DataStructures/Inline*.swift", "policy": "none" },
+    { "path": "Sources/Core/Memory/*.swift", "policy": "manual" },
+    { "path": "Sources/Core/OS/Net/**", "policy": "default" }
+  ]
+}
+```
+
+- Globs: `*` within a path component, `**` across components, `?` single character.
+- Resolution: last matching entry wins (files are ordered, most specific last); `defaultPolicy` when nothing matches.
+- Unknown policy names, bad globs, and entries that match no compiled file are usage errors (the last one optionally a coverage failure).
+- Allowlist and policy compose: allowlist removes a site first, policy judges the rest. Every allowlist entry keeps its `reason` and `max`.
+
+### CLI and exits
+
+- `--policy <file>` implies `--sil`; `--policy` without `--diff` still reports but exits 0 unless a violation exists (1).
+- Exit codes: 0 clean, 1 policy violation, 2 usage, 3 tool failure, 4 baseline regression, 5 coverage failure (policy references a file compiled out under this config).
+- `--json` gains per-site `policy` and `policyViolation` fields and a `summary.violations`.
+
+### Reporting
+
+- Text: group violations by file and policy, show `file:line kind function`, and end with `policy: N violation(s) in M file(s), K file(s) checked`.
+- JSON: sites carry their policy; a `violations` array mirrors the baseline diff shape.
+
+### Status (slice 1)
+
+- [x] Policy data model + glob matcher (`*`, `**`, `?`) + validation; matcher and semantics covered by `--self-test`.
+- [x] Attach a policy to every kept site; violations computed per the table.
+- [x] `init-only` function-context classification (`init(`, `fC`, `fD`, `WZ`, `vpfi`).
+- [x] Exit code 1 for violations, summary counts, text and JSON reporting (`policy`/`policyViolation` per site, `summary.policyViolations`).
+- [x] `just alloc-policy` recipe and a package-wide `Scripts/alloc-policy.json` (default policy, no rules yet).
+- [x] Policy fixtures as source dirs + mutation tests (the semantics are self-checked, not e2e yet). *(self-test now runs policy semantics over the compiled classifier fixture: init-context sites pass `init-only`, steady-state sites are rejected)*
+- [ ] Matrix integration and CI artifact.
+- [x] Per-file adoption started: `Memory/**` is `manual`; `Array+Span`, `ByteReader`, `ByteWriter`, `InlineList`, `InlineString`, `MutableByteSpan`, `SPSCRingBuffer` are `none`. Zero violations under both `minimal` and `default` configs.
+
+Observed with real runs: `none` over `DataStructures/**` -> 10 violations in 8 files (exit 1); `init-only` everywhere -> 15 of 25 sites violate, 10 init-context sites pass; `manual` over `Memory/**` -> 0 violations with 13 explicit allocator sites allowed; empty policy -> 0 violations. **Known false-positive source**: `begin_apply` is counted as allocating, so `none` flags yield-based accessors like `HashMap.deinit` and `FixedList.==`; the callee-allocated distinction is a Phase 1.5 item.
+
+### Implementation order
+
+1. Policy data model + glob matcher + validation (with unit-style self-tests).
+2. Attach a policy to every kept site; compute violations per the table.
+3. `init-only` function-context classification.
+4. Exit codes, summary, text and JSON reporting.
+5. Fixtures per policy (`none` with a box, `manual` with an allocator call, `init-only` with an init and a steady-state alloc) and mutation tests (add an allocation to a `none` file -> exit 1).
+6. `just alloc-policy` recipe and matrix integration; CI artifact.
+7. Only then: per-file policy adoption across `Sources/Core`, starting with the already-clean inline/data-structure files and `Memory/` as `manual`.
+
+### Dependencies and risks
+
+- Needs Phase 1.5 items 1-4 first: a policy engine over under-counted, partially attributed sites creates false confidence.
+- `none` on allocator-calling code is inherently approximate: the tool sees the allocator call, not its backing memory. The allowlist is the escape hatch, and it must stay small.
+- The trait matrix determines what is even checked: a file compiled out under a config cannot be certified, hence exit 5 rather than silent success.
+- Keep `default` as the package-wide policy until every stricter file passes in the matrix; adopt per file, not per tree.
+
+## Phase 3 - runtime complement (M)
+
+- [ ] Shared `CountingAllocator` (allocs, frees, bytes, peak) promoted from test-local copies.
+- [ ] `SealedAllocator`: delegates during setup, traps afterwards; `Allocator.withDefault(sealed) { workload() }`.
+- [ ] Benchmark peak bytes for arena-backed vs default workloads next to `Benchmarks/embedded-sizes.json`.
+- [ ] Post-link heap-symbol scan of final firmware ELFs via `Seal undef`/`symbols` with the same denylist as the C++ archive gate.
+- [ ] Property test convention: "zero allocations after warm-up" for hot APIs.
+
+## Small seams in Core (ranked)
+
+- [ ] 1. `Terminal/Progress.swift` render loop (M): `String(pct)`, array literals, `[[UInt8]]` tips table, interpolated clock/rate strings per render -> emit via `formatInt64`/`formatUInt64`, switch the eighth-block tips, keep counters as ints.
+- [x] 2. `Algorithms/EditDistance.swift` (S): restored to Embedded with `InlineArray<256, UInt64>` plus an `Arena`-backed long-input overload (`editDistanceBytes(_:_:using:)`). Tests pass; inline table measured ~20% faster than the array table (97 vs 121 ms, 400k calls).
+- [ ] 3. `Memory/GenerationalPool.swift` `BoundedGenerationalPool` (S/M): compile-time bound but heap `List`; back with `InlineArray` or unify with `InlineGenerationalPool`.
+- [x] 4. `Algorithms/Statistics.swift::quantileSorted` (S): `Span<Double>` overload added; the array version forwards. Existing quantile tests pass through it.
+- [ ] 5. `OS/FS.swift::listDirectory` (M): class box + array + N strings -> `forEachDirectoryEntry(at:_ body: (StringSpan) -> Bool)` staging through `InlineString<256>`; keep `[String]` as gated convenience.
+- [ ] 6. Eager container init (S): `HashMap`/`HashSet` allocate 16 slots on init and re-allocate in `removeAll`; `ByteBuffer(capacity: 0)` allocates 16; `List()` defaults to 16. Lazy/nil storage until first insert. **Probe note**: `ByteBuffer`'s storage is a non-optional pointer, so capacity-0 laziness cascades through the whole file (bigger than S); start with `HashMap`/`HashSet` instead.
+- [ ] 7. `Terminal/Width.swift::stripANSI` (S): generic sink or `inout StringBuilder` instead of caller-owned `[UInt8]`.
+- [ ] 8. `Parsers/JSONArray.swift` (S): callback form for `splitJSONArray`; array form gated.
+- [ ] 9. `InlineHashMap`/`InlineHashSet` init from `[Element]` (S): accept `some Sequence`/`Span`.
+- [ ] 10. `InlineHashMap`/`InlineHashSet` slots (M): `Optional` slots ~2x footprint; shared-tag `Slot` enum or raw-byte storage with manual binding.
+- [ ] 11. SwissTable engine (L): four copies of the probe engine -> `SwissTable<Storage>`.
+- [ ] 12. `PanicMessage` protocol (M): dynamic diagnostics in Embedded without heap (`StaticString`, `InlineString<C>`, gated `String` conformers).
+- [ ] 13. `Arena` backing (M): runtime `Backing` enum -> `BorrowedArena`/`OwnedArena` or `Arena<Backing>`; `Arena(capacity:)` should fail at compile time on Embedded, not trap.
+- [ ] 14. `Outcome` fault storage (L): `[E]` -> generic collection with `[E]` default.
+- [ ] 15. `IO.Backend.current` copies the whole hook struct per syscall (S/M): `withCurrent` accessor or pointer-based access.
+
+## Guardrails
+
+- Heap stays the default; every zero-allocation mode is opt-in per module or file.
+- Never regress hosted builds for an embedded win; run the narrowest test suite for each touched area.
+- Every allowlisted allocation carries a `reason` and a bound.
+- Expand the inline tier only where it is used; `InlineHashMap` at 64 entries is already bigger than the heap map.
+- No `git clean`, `git restore .`, `git checkout .`, or `git reset --hard`.
+
+## Done criteria per draft
+
+- Compiles for the target(s) it claims.
+- Narrow tests for the touched area pass (`swift test --filter <Suite>`).
+- For seam fixes: before/after measurement (allocation count, `.text` size, or benchmark) recorded in the report.
+- `Scripts/AllocAudit` output is the evidence for policy changes.
