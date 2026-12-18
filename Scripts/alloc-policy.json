@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "defaultPolicy": "default",
   "policies": [
-    { "path": "Sources/Core/Memory/**", "policy": "manual" },
-    { "path": "Sources/Core/DataStructures/Array+Span.swift", "policy": "none" },
-    { "path": "Sources/Core/DataStructures/ByteReader.swift", "policy": "none" },
-    { "path": "Sources/Core/DataStructures/ByteWriter.swift", "policy": "none" },
-    { "path": "Sources/Core/DataStructures/InlineList.swift", "policy": "none" },
-    { "path": "Sources/Core/DataStructures/InlineString.swift", "policy": "none" },
-    { "path": "Sources/Core/DataStructures/MutableByteSpan.swift", "policy": "none" },
-    { "path": "Sources/Core/DataStructures/SPSCRingBuffer.swift", "policy": "none" }
+    { "path": "Sources/Core/Memory/**", "policy": "manual", "targets": ["esp32c6", "pico", "pico2"] },
+    { "path": "Sources/Core/DataStructures/Array+Span.swift", "policy": "none", "targets": ["esp32c6", "pico", "pico2"] },
+    { "path": "Sources/Core/DataStructures/ByteReader.swift", "policy": "none", "targets": ["esp32c6", "pico", "pico2"] },
+    { "path": "Sources/Core/DataStructures/ByteWriter.swift", "policy": "none", "targets": ["esp32c6", "pico", "pico2"] },
+    { "path": "Sources/Core/DataStructures/InlineList.swift", "policy": "none", "targets": ["esp32c6", "pico", "pico2"] },
+    { "path": "Sources/Core/DataStructures/InlineString.swift", "policy": "none", "targets": ["esp32c6", "pico", "pico2"] },
+    { "path": "Sources/Core/DataStructures/MutableByteSpan.swift", "policy": "none", "targets": ["esp32c6", "pico", "pico2"] },
+    { "path": "Sources/Core/DataStructures/SPSCRingBuffer.swift", "policy": "none", "targets": ["esp32c6", "pico", "pico2"] }
   ]
 }

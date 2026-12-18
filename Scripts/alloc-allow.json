@@ -9,10 +9,10 @@
     },
     {
       "file": "Sources/Core/Memory/Allocator.swift",
-      "function": "systemAllocatorProc",
+      "function": "systemAllocatorProc(context:mode:size:alignment:oldPtr:oldSize:)",
       "kind": "explicit.alloc",
-      "max": 1,
-      "reason": "Same site in SIL form: explicit allocator primitive, inventoried but allowed."
+      "max": 2,
+      "reason": "Same primitive in SIL form (alloc + resize paths): explicit allocator implementation, inventoried but allowed."
     }
   ]
 }

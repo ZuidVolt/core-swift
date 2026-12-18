@@ -83,8 +83,8 @@ An independent adversarial review of v2.1 confirmed a set of integrity bugs. Fix
 - [x] **Keep multiplicity.** Same-line allocations aggregate into a per-site `count` (text `xN`, JSON `count`, baseline counts sum it).
 - [x] **Attribution quality (partial).** Async applies now carry `heap.async`; `begin_apply` stays info-only `coroutine` (frames may be callee-allocated), which removed the false positives on `HashMap.deinit`/`FixedList.==`. Outermost-function resolution still open.
 - [x] **Classifier versioning.** `classifierVersion` is part of the SIL cache key, so classifier changes can no longer reuse stale results.
-- [ ] **Golden JSON self-tests.** Assert exact records per fixture; add fixtures for same-line duplicates, `[stack]`/`[on_stack]`, callee-allocated coroutine, allowlist `max` exhaustion, and a gate case that must exit 3.
-- [ ] **JSON report completeness (partial).** Baseline diff lists are in the report now; allowed sites with reasons are still only a count in the summary, and unattributed counts remain text-only.
+- [ ] **Golden JSON self-tests (partial).** Attribution goldens (`makeBox` -> heap.class, `makeClosure` -> heap.closure_context, `makeArray` -> heap.runtime), allowlist `max` exhaustion, reason propagation, and the fail-closed gate fixture are asserted. Still open: `[stack]`/`[on_stack]` and callee-allocated coroutine fixtures, and exact-record rather than substring assertions.
+- [x] **JSON report completeness.** Baseline diff lists and allowlisted sites (with their reasons) are in the report; stdout stays valid JSON when updating the baseline.
 - [x] **Coverage detail.** `--verbose` lists compiled-out files per config.
 - [x] **Host target (`host`).** Host triple derived per platform, no Embedded/CORE_FREESTANDING defines, `-D CORE_HAS_HOST_OS`, SIL-only (gate is a usage error). Full-trait host run: 654 sites across 451 functions.
 - [x] **CI job with JSON artifacts.** `workflow_dispatch` job builds the tool, runs the host inventory, uploads `alloc-report.json` (unverified until it runs on a runner).
@@ -92,7 +92,7 @@ An independent adversarial review of v2.1 confirmed a set of integrity bugs. Fix
 - [x] **Gate diagnostic anchoring.** Indented continuation and snippet lines are rejected before classification.
 - [ ] **`-sil-stats` cross-check (optional).** The flags work, but the CSV schema is undocumented and version-specific.
 
-Finding: **policies are configuration-dependent.** Under the host config the adopted `none` files show 25 violations (existential-boxed closures in `Array.withSpan` - real host allocations). Policy rules need optional config/target scoping before the host run can enforce them; policy is enforced on the embedded configs only for now.
+Finding: **policies are configuration-dependent.** Under the host config the adopted `none` files show 25 violations (existential-boxed closures in `Array.withSpan` - real host allocations). Policy rules now support `targets` scoping, so embedded-only rules no longer lie on the host. Host-only residual: 5 boxed generic closures in `Memory` (`withDefault`/`withAllocator`/`withTemporaryScope`) plus the deliberately host-only `SlotKey.description` - worth investigating the closure boxing separately.
 
 ## Phase 2 - policy engine (M)
 
@@ -174,23 +174,23 @@ Observed with real runs: `none` over `DataStructures/**` -> 10 violations in 8 f
 
 ## Phase 3 - runtime complement (M)
 
-- [ ] Shared `CountingAllocator` (allocs, frees, bytes, peak) promoted from test-local copies.
-- [ ] `SealedAllocator`: delegates during setup, traps afterwards; `Allocator.withDefault(sealed) { workload() }`.
+- [x] Shared counting allocator: `AllocationProbe` in `Sources/Core/Memory/AllocationProbe.swift` records allocations, frees, bytes, live/peak bytes and denials, forwarding to any base `Allocator` (`Allocator.probing(over:)`).
+- [x] `SealedAllocator`: `probe.seal(trapping:)` denies (or panics on) any allocation or resize after setup while frees stay allowed - the allocate-up-front domain, enforced at runtime.
 - [ ] Benchmark peak bytes for arena-backed vs default workloads next to `Benchmarks/embedded-sizes.json`.
 - [ ] Post-link heap-symbol scan of final firmware ELFs via `Seal undef`/`symbols` with the same denylist as the C++ archive gate.
 - [ ] Property test convention: "zero allocations after warm-up" for hot APIs.
 
 ## Small seams in Core (ranked)
 
-- [ ] 1. `Terminal/Progress.swift` render loop (M): `String(pct)`, array literals, `[[UInt8]]` tips table, interpolated clock/rate strings per render -> emit via `formatInt64`/`formatUInt64`, switch the eighth-block tips, keep counters as ints.
+- [ ] 1. `Terminal/Progress.swift` render loop (M): **done** - `renderBar` now emits integers directly (`formatInt64`), the tips table is a switch, and clock/rate are emitted byte-wise with length helpers; all 9 golden tests pass byte-identically. Remaining allocation in the file is `barLine`, the documented once-allocating scripting twin.
 - [x] 2. `Algorithms/EditDistance.swift` (S): restored to Embedded with `InlineArray<256, UInt64>` plus an `Arena`-backed long-input overload (`editDistanceBytes(_:_:using:)`). Tests pass; inline table measured ~20% faster than the array table (97 vs 121 ms, 400k calls).
 - [ ] 3. `Memory/GenerationalPool.swift` `BoundedGenerationalPool` (S/M): compile-time bound but heap `List`; back with `InlineArray` or unify with `InlineGenerationalPool`.
 - [x] 4. `Algorithms/Statistics.swift::quantileSorted` (S): `Span<Double>` overload added; the array version forwards. Existing quantile tests pass through it.
 - [ ] 5. `OS/FS.swift::listDirectory` (M): class box + array + N strings -> `forEachDirectoryEntry(at:_ body: (StringSpan) -> Bool)` staging through `InlineString<256>`; keep `[String]` as gated convenience.
 - [ ] 6. Eager container init (S): `HashMap`/`HashSet` allocate 16 slots on init and re-allocate in `removeAll`; `ByteBuffer(capacity: 0)` allocates 16; `List()` defaults to 16. Lazy/nil storage until first insert. **Probe note**: `ByteBuffer`'s storage is a non-optional pointer, so capacity-0 laziness cascades through the whole file (bigger than S); start with `HashMap`/`HashSet` instead.
-- [ ] 7. `Terminal/Width.swift::stripANSI` (S): generic sink or `inout StringBuilder` instead of caller-owned `[UInt8]`.
+- [x] 7. `Terminal/Width.swift::stripANSI` (S): primary sink form `stripANSI(_:_ emit: (UInt8) -> Void)`; the `[UInt8]` variant forwards.
 - [ ] 8. `Parsers/JSONArray.swift` (S): callback form for `splitJSONArray`; array form gated.
-- [ ] 9. `InlineHashMap`/`InlineHashSet` init from `[Element]` (S): accept `some Sequence`/`Span`.
+- [x] 9. `InlineHashMap`/`InlineHashSet` init from `[Element]` (S): generalized to `some Sequence` (`HashMap.uniqueKeysWithValues` too); capacity precondition enforced per element.
 - [ ] 10. `InlineHashMap`/`InlineHashSet` slots (M): `Optional` slots ~2x footprint; shared-tag `Slot` enum or raw-byte storage with manual binding.
 - [ ] 11. SwissTable engine (L): four copies of the probe engine -> `SwissTable<Storage>`.
 - [ ] 12. `PanicMessage` protocol (M): dynamic diagnostics in Embedded without heap (`StaticString`, `InlineString<C>`, gated `String` conformers).

@@ -320,6 +320,7 @@ struct AuditReport: Codable {
     var syntheticCount: Int
     var notes: [String]
     var baseline: BaselineSummary? = nil
+    var allowed: [ReportSite]? = nil
 }
 
 func emitJSON(_ report: AuditReport) {
@@ -735,15 +736,15 @@ struct AllowFile: Codable {
 /// matched nothing (a typo should not silently weaken the policy).
 func applyAllowList(
     _ entries: [AllowEntry], to sites: [SILSite]
-) -> (kept: [SILSite], allowed: [SILSite], unmatched: [AllowEntry]) {
+) -> (kept: [SILSite], allowed: [(site: SILSite, reason: String)], unmatched: [AllowEntry]) {
     guard !entries.isEmpty else { return (sites, [], []) }
     var remaining: [Int] = entries.map(\.max)
     var matched = [Bool](repeating: false, count: entries.count)
     var kept: [SILSite] = []
-    var allowed: [SILSite] = []
+    var allowed: [(site: SILSite, reason: String)] = []
     for site in sites {
         let file = normalizedPath(site.file)
-        var isAllowed = false
+        var allowedReason: String?
         for (index, entry) in entries.enumerated() {
             guard entry.file == file else { continue }
             if let function = entry.function, function != site.functionName,
@@ -755,10 +756,14 @@ func applyAllowList(
             guard remaining[index] > 0 else { continue }
             remaining[index] -= 1
             matched[index] = true
-            isAllowed = true
+            allowedReason = entry.reason
             break
         }
-        if isAllowed { allowed.append(site) } else { kept.append(site) }
+        if let reason = allowedReason {
+            allowed.append((site, reason))
+        } else {
+            kept.append(site)
+        }
     }
     let unmatched = entries.enumerated().compactMap { matched[$0.offset] ? nil : $0.element }
     return (kept, allowed, unmatched)
@@ -890,6 +895,9 @@ enum PolicyKind: String, CaseIterable {
 struct PolicyRule: Codable {
     var path: String
     var policy: String
+    /// Optional target scope (e.g. embedded only). A rule with no targets
+    /// applies everywhere.
+    var targets: [String]?
 }
 
 struct PolicyFile: Codable {
@@ -899,13 +907,16 @@ struct PolicyFile: Codable {
 }
 
 struct PolicySet {
-    var rules: [(pattern: String, policy: PolicyKind)]
+    var rules: [(pattern: String, policy: PolicyKind, targets: [String]?)]
     var defaultPolicy: PolicyKind
 
     /// Last matching rule wins; `defaultPolicy` when nothing matches.
-    func policy(for file: String) -> PolicyKind {
+    func policy(for file: String, target: String) -> PolicyKind {
         var result = defaultPolicy
-        for rule in rules where globMatches(rule.pattern, file) { result = rule.policy }
+        for rule in rules where globMatches(rule.pattern, file) {
+            if let targets = rule.targets, !targets.contains(target) { continue }
+            result = rule.policy
+        }
         return result
     }
 }
@@ -1002,13 +1013,18 @@ func loadPolicy(_ path: String) -> PolicySet {
         guard let fallback = PolicyKind(rawValue: file.defaultPolicy) else {
             failUsage("unknown defaultPolicy '\(file.defaultPolicy)'")
         }
-        var rules: [(pattern: String, policy: PolicyKind)] = []
+        var rules: [(pattern: String, policy: PolicyKind, targets: [String]?)] = []
         for rule in file.policies {
             guard let kind = PolicyKind(rawValue: rule.policy) else {
                 failUsage("unknown policy '\(rule.policy)' for \(rule.path)")
             }
             guard !rule.path.isEmpty else { failUsage("policy rule with empty path") }
-            rules.append((rule.path, kind))
+            if let targets = rule.targets {
+                for target in targets where targetConfigs[target] == nil {
+                    failUsage("policy rule for \(rule.path) names unknown target '\(target)'")
+                }
+            }
+            rules.append((rule.path, kind, rule.targets))
         }
         return PolicySet(rules: rules, defaultPolicy: fallback)
     } catch {
@@ -1502,13 +1518,21 @@ func runSIL() -> Never {
 
     // Allowlist: justified exceptions live in the file, not in code comments.
     var allowedCount = 0
+    var allowedSites: [ReportSite] = []
     if let allowPath = options.allowPath, fileManager.fileExists(atPath: allowPath) {
         let entries = loadAllowFile(allowPath)
         let result = applyAllowList(entries, to: inventory.sites)
         inventory.sites = result.kept
         allowedCount = result.allowed.count
+        allowedSites = result.allowed.map {
+            ReportSite(
+                kind: $0.site.kind.rawValue, implicit: $0.site.kind.implicit,
+                file: normalizedPath($0.site.file), line: $0.site.line, column: $0.site.column,
+                function: $0.site.functionName, mangled: $0.site.mangledFunction,
+                message: $0.reason)
+        }
         if allowedCount > 0 { notes.append("allowlisted: \(allowedCount) site(s) from \(allowPath)") }
-        for entry in result.unmatched {
+        for entry in result.unmatched where entry.kind != "gate.allocation" {
             notes.append("allowlist entry matched nothing: \(entry.file) \(entry.kind ?? "*")")
         }
     }
@@ -1520,7 +1544,7 @@ func runSIL() -> Never {
     if let policyPath = options.policyPath {
         let policy = loadPolicy(policyPath)
         for site in inventory.sites {
-            let kind = policy.policy(for: normalizedPath(site.file))
+            let kind = policy.policy(for: normalizedPath(site.file), target: cfg.name)
             policyCounts[kind, default: 0] += 1
             let violation = policyViolation(site.kind, policy: kind, site: site)
             policyOf[siteKey(site)] = (kind, violation)
@@ -1635,7 +1659,8 @@ func runSIL() -> Never {
                             BaselineChange(entry: $0.current, previous: $0.previous)
                         },
                         removed: $0.removed)
-                }
+                },
+                allowed: allowedSites.isEmpty ? nil : allowedSites
             )
         )
     } else {
@@ -1738,8 +1763,28 @@ func runSelfTest() -> Never {
                 failures.append(
                     "allowlist self-check: expected exactly 1 allowed site, got \(allowProbe.allowed.count)")
             }
+            if allowProbe.allowed.first?.reason != "self-test" {
+                failures.append("allowlist self-check: reason did not propagate into the report")
+            }
+            let heapClasses = inventory.sites.filter { $0.kind == .heapClass }.count
+            if heapClasses > 1 && !allowProbe.kept.contains(where: { $0.kind == .heapClass }) {
+                failures.append("allowlist self-check: max budget did not exhaust after one site")
+            }
         } else {
             failures.append("allowlist self-check: no heap.class site to allow")
+        }
+
+        // Golden attribution: each fixture construct must land on its function
+        // with the expected kind.
+        func attributed(_ needle: String, _ kind: SILKind) -> Bool {
+            inventory.sites.contains { $0.kind == kind && $0.functionName.contains(needle) }
+        }
+        for (needle, kind) in [
+            ("makeBox", SILKind.heapClass),
+            ("makeClosure", .heapClosureContext),
+            ("makeArray", .heapRuntime),
+        ] where !attributed(needle, kind) {
+            failures.append("classifier self-check: \(needle) not attributed as \(kind.rawValue)")
         }
     } else {
         failures.append("classifier fixture produced no readable SIL")
@@ -1766,12 +1811,20 @@ func runSelfTest() -> Never {
     }
 
     // Policy semantics self-checks.
-    let policySet = PolicySet(rules: [("Sources/Core/**", .none)], defaultPolicy: .default)
-    if policySet.policy(for: "Sources/Core/DataStructures/List.swift") != .none {
+    let policySet = PolicySet(rules: [("Sources/Core/**", .none, nil)], defaultPolicy: .default)
+    if policySet.policy(for: "Sources/Core/DataStructures/List.swift", target: "esp32c6") != .none {
         failures.append("policy self-check: rule did not match")
     }
-    if policySet.policy(for: "Scripts/AllocAudit.swift") != .default {
+    if policySet.policy(for: "Scripts/AllocAudit.swift", target: "esp32c6") != .default {
         failures.append("policy self-check: default did not apply")
+    }
+    let scoped = PolicySet(
+        rules: [("Sources/Core/**", .none, ["pico"])], defaultPolicy: .default)
+    if scoped.policy(for: "Sources/Core/List.swift", target: "esp32c6") != .default {
+        failures.append("policy self-check: target scope did not exclude")
+    }
+    if scoped.policy(for: "Sources/Core/List.swift", target: "pico") != .none {
+        failures.append("policy self-check: target scope did not apply")
     }
     let heapSite = SILSite(
         mangledFunction: "$s4Core3fooyyF", functionName: "foo()", kind: .heapClass,
