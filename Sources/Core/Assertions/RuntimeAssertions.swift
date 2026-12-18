@@ -55,6 +55,22 @@ public func runtimeAssert(
     }
 }
 
+/// Dynamic-message `runtimeAssert`: same always-on semantics and hook output as
+/// the `String`/`StaticString` overloads, but the message assembles on the
+/// stack (a `PanicMessage` value such as `InlineString`), so Embedded callers
+/// can render runtime values without heap allocation.
+@inline(always)
+public func runtimeAssert<M: PanicMessage>(
+    _ condition: @autoclosure () -> Bool,
+    _ message: @autoclosure () -> M,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!condition()) {
+        reportViolationMessage("Assertion Failed: ", message(), file: file, line: line)
+    }
+}
+
 /// A dynamic runtime assertion for contexts where the check cannot inline
 /// (function pointers, dynamic dispatch). Same semantics as `runtimeAssert`
 /// without the forced inlining — prefer `runtimeAssert` everywhere else.
@@ -127,6 +143,22 @@ public func runtimePrecondition(
     }
 }
 
+/// Dynamic-message `runtimePrecondition`: same always-on semantics and hook
+/// output as the `String`/`StaticString` overloads, but the message assembles
+/// on the stack (`InlineString` in Embedded), so entry guards can report
+/// counts, indices, alignments or errnos without heap allocation.
+@inline(always)
+public func runtimePrecondition<M: PanicMessage>(
+    _ condition: @autoclosure () -> Bool,
+    _ message: @autoclosure () -> M,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!condition()) {
+        reportViolationMessage("Precondition Failed: ", message(), file: file, line: line)
+    }
+}
+
 /// Tiger-style precondition: asserts positive and/or negative space before an operation.
 ///
 /// ### Use for
@@ -169,6 +201,24 @@ public func runtimePrecondition(
     }
     if _slowPath(!negative()) {
         reportViolationStatic("Precondition (Negative Space) Failed: ", message, file: file, line: line)
+    }
+}
+
+/// Dynamic-message tiger `runtimePrecondition`: stack-assembled message,
+/// identical prefixes and semantics to the `String`/`StaticString` forms.
+@inline(always)
+public func runtimePrecondition<M: PanicMessage>(
+    positive: @autoclosure () -> Bool = true,
+    negative: @autoclosure () -> Bool = true,
+    _ message: @autoclosure () -> M,
+    file: StaticString = #file,
+    line: UInt = #line
+) {
+    if _slowPath(!positive()) {
+        reportViolationMessage("Precondition (Positive Space) Failed: ", message(), file: file, line: line)
+    }
+    if _slowPath(!negative()) {
+        reportViolationMessage("Precondition (Negative Space) Failed: ", message(), file: file, line: line)
     }
 }
 

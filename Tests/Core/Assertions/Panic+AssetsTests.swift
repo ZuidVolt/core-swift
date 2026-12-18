@@ -169,4 +169,35 @@ struct PanicHookTests {
         #expect(records.count == 1)
         #expect(records[0].line == UInt32(expectedLine))
     }
+
+    @Test("PanicMessage overloads: InlineString diagnostics assemble without ambiguity")
+    func testPanicMessageOverloads() {
+        let (records, _) = withRecorder {
+            var m = InlineString<64>()
+            m.writeString("count=")
+            m.writeInt(42)
+            runtimePrecondition(false, m)
+            runtimePrecondition(positive: false, negative: true, m)
+            runtimeAssert(false, m)
+            runtimeAssert(false, "count=42" as StaticString)  // existing stack path
+        }
+        #expect(records.count == 4)
+        #expect(records[0].message == "Precondition Failed: count=42")
+        #expect(records[1].message == "Precondition (Positive Space) Failed: count=42")
+        #expect(records[2].message == "Assertion Failed: count=42")
+        // Byte-identical hook output between the old StaticString reporter and
+        // the new generic PanicMessage reporter for the same message.
+        #expect(records[3].message == records[2].message)
+    }
+}
+
+// Compile-only probes: `panic` must accept a dynamic `InlineString` message,
+// and a literal must keep resolving to the existing StaticString overload
+// (no ambiguity). Never called: `panic` traps by design.
+private func panicInlineStringCompileProbe(_ m: InlineString<64>) {
+    panic(m)
+}
+
+private func panicLiteralCompileProbe() {
+    panic("literal")
 }
