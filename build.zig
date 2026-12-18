@@ -59,6 +59,8 @@ pub fn build(b: *std.Build) void {
             "-fno-rtti",
             "-nostdinc++",
             "-fno-builtin",
+            "-ffunction-sections",
+            "-fdata-sections",
             "-DCORE_FREESTANDING=1",
             "-Wall",
             "-Wextra",
