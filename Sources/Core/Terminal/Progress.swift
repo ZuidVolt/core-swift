@@ -83,25 +83,23 @@
         public static func renderBar(_ state: ProgressState, at now: Instant, width: Int, emit: (UInt8) -> Void) {
             guard width > 0 else { return }
             let done = max(0, state.completed)
+            let elapsedSeconds = now.durationSince(state.startedAt).asSecs
+            let rate = rateTenths(state.ratePerSecond(at: now))
+            let rateLength = rate.map { digitsBase10($0.whole) + 2 } ?? 1
             if let total = state.total, total > 0 {
                 let fraction = min(1, max(0, Double(done) / Double(total)))
                 let pct = Int((fraction * 100).rounded())
                 // Frame overhead in bytes (frame is pure ASCII, so bytes == cells):
                 // "{pct}%|" + "|" + " {done}/{total} [{elapsed}<{eta}, {rate}/s]".
-                let elapsed = clockString(seconds: now.durationSince(state.startedAt).asSecs)
-                let eta: String
-                if let e = state.eta(at: now) {
-                    eta = clockString(seconds: e.asSecs)
-                } else {
-                    eta = "?:??"
-                }
-                let rate = rateString(state.ratePerSecond(at: now))
+                let etaSeconds = state.eta(at: now)?.asSecs
                 let overhead =
                     digitsBase10(Int64(pct)) + 2 + 1 + 1 + digitsBase10(done) + 1 + digitsBase10(total) + 2
-                    + elapsed.count + 1 + eta.count + 2 + rate.count + 3
+                    + clockLength(seconds: elapsedSeconds) + 1
+                    + (etaSeconds.map(clockLength(seconds:)) ?? 4) + 2 + rateLength + 3
                 let barCells = max(0, width - overhead)
-                for b in String(pct).utf8 { emit(b) }
-                for b in [UInt8(ascii: "%"), UInt8(ascii: "|")] { emit(b) }
+                formatInt64(Int64(pct), emit)
+                emit(UInt8(ascii: "%"))
+                emit(UInt8(ascii: "|"))
                 emitBarCells(fraction: fraction, cells: barCells, emit: emit)
                 emit(UInt8(ascii: "|"))
                 emit(UInt8(ascii: " "))
@@ -110,12 +108,16 @@
                 formatInt64(total, emit)
                 emit(UInt8(ascii: " "))
                 emit(UInt8(ascii: "["))
-                for b in elapsed.utf8 { emit(b) }
+                emitClock(seconds: elapsedSeconds, emit: emit)
                 emit(UInt8(ascii: "<"))
-                for b in eta.utf8 { emit(b) }
+                if let etaSeconds {
+                    emitClock(seconds: etaSeconds, emit: emit)
+                } else {
+                    emitUnknownClock(emit)
+                }
                 emit(UInt8(ascii: ","))
                 emit(UInt8(ascii: " "))
-                for b in rate.utf8 { emit(b) }
+                emitRate(rate, emit: emit)
                 emit(UInt8(ascii: "/"))
                 emit(UInt8(ascii: "s"))
                 emit(UInt8(ascii: "]"))
@@ -124,12 +126,10 @@
                 formatInt64(done, emit)
                 emit(UInt8(ascii: " "))
                 emit(UInt8(ascii: "["))
-                let elapsed = clockString(seconds: now.durationSince(state.startedAt).asSecs)
-                for b in elapsed.utf8 { emit(b) }
+                emitClock(seconds: elapsedSeconds, emit: emit)
                 emit(UInt8(ascii: ","))
                 emit(UInt8(ascii: " "))
-                let rate = rateString(state.ratePerSecond(at: now))
-                for b in rate.utf8 { emit(b) }
+                emitRate(rate, emit: emit)
                 emit(UInt8(ascii: "/"))
                 emit(UInt8(ascii: "s"))
                 emit(UInt8(ascii: "]"))
@@ -171,27 +171,52 @@
 
         // MARK: - Line pieces (private)
 
+        /// Byte length of `emitClock`'s output for `total` seconds.
+        private static func clockLength(seconds total: Int64) -> Int {
+            let s = max(0, total)
+            if s / 3_600 > 0 { return digitsBase10(s / 3_600) + 1 + 2 + 1 + 2 }
+            return 2 + 1 + 2
+        }
+
         /// `mm:ss`, or `h:mm:ss` past the hour. Input is floored whole seconds.
-        private static func clockString(seconds total: Int64) -> String {
+        private static func emitClock(seconds total: Int64, emit: (UInt8) -> Void) {
             let s = max(0, total)
             let h = s / 3_600
             let m = (s % 3_600) / 60
             let r = s % 60
-            func pad2(_ v: Int64) -> String {
-                v < 10 ? "0\(v)" : "\(v)"
+            func pad2(_ value: Int64) {
+                if value < 10 { emit(UInt8(ascii: "0")) }
+                formatInt64(value, emit)
             }
-            if h > 0 { return "\(h):\(pad2(m)):\(pad2(r))" }
-            return "\(pad2(m)):\(pad2(r))"
+            if h > 0 {
+                formatInt64(h, emit)
+                emit(UInt8(ascii: ":"))
+                pad2(m)
+                emit(UInt8(ascii: ":"))
+                pad2(r)
+            } else {
+                pad2(m)
+                emit(UInt8(ascii: ":"))
+                pad2(r)
+            }
         }
 
-        /// `10.0`-style rate with exactly one fractional digit, or `"?"` when
-        /// unknown. Manual tenths (no float formatting): exact and
-        /// deterministic. Whole part is capped at 9e15 (exactly representable),
-        /// far beyond any real unit count.
-        private static func rateString(_ rate: Double?) -> String {
-            guard let rate, rate.isFinite, rate >= 0 else { return "?" }
-            let whole = Int(min(rate.rounded(.down), 9e15))
-            var frac = Int(((rate - rate.rounded(.down)) * 10).rounded())
+        /// The `?:??` placeholder for an unknown ETA (5 bytes).
+        private static func emitUnknownClock(_ emit: (UInt8) -> Void) {
+            emit(UInt8(ascii: "?"))
+            emit(UInt8(ascii: ":"))
+            emit(UInt8(ascii: "?"))
+            emit(UInt8(ascii: "?"))
+        }
+
+        /// `10.0`-style rate split into whole and tenths, or nil when unknown.
+        /// Manual tenths (no float formatting): exact and deterministic. Whole
+        /// part is capped at 9e15 (exactly representable), far beyond any real
+        /// unit count.
+        private static func rateTenths(_ rate: Double?) -> (whole: Int64, frac: Int64)? {
+            guard let rate, rate.isFinite, rate >= 0 else { return nil }
+            let whole = Int64(min(rate.rounded(.down), 9e15))
+            var frac = Int64(((rate - rate.rounded(.down)) * 10).rounded())
             var w = whole
             if frac >= 10 {
                 w += 1
@@ -199,7 +224,17 @@
             } else if frac < 0 {
                 frac = 0
             }
-            return "\(w).\(frac)"
+            return (w, frac)
+        }
+
+        private static func emitRate(_ rate: (whole: Int64, frac: Int64)?, emit: (UInt8) -> Void) {
+            guard let rate else {
+                emit(UInt8(ascii: "?"))
+                return
+            }
+            formatInt64(rate.whole, emit)
+            emit(UInt8(ascii: "."))
+            formatInt64(rate.frac, emit)
         }
 
         /// Decimal digit count (0 has 1 digit; negatives can't occur here).
@@ -226,12 +261,23 @@
             }
             if filled < cells {
                 let rem = min(max(Int((exact - Double(filled)) * 8), 0), 7)
-                // "" + U+258F..U+2589 (1/8 .. 7/8), each 3 UTF-8 bytes.
-                let tips: [[UInt8]] = [
-                    [], [0xE2, 0x96, 0x8F], [0xE2, 0x96, 0x8E], [0xE2, 0x96, 0x8D],
-                    [0xE2, 0x96, 0x8C], [0xE2, 0x96, 0x8B], [0xE2, 0x96, 0x8A], [0xE2, 0x96, 0x89],
-                ]
-                for b in tips[rem] { emit(b) }
+                // U+258F..U+2589 (1/8 .. 7/8), each 3 UTF-8 bytes (E2 96 xx).
+                var tip: UInt8 = 0
+                switch rem {
+                case 1: tip = 0x8F
+                case 2: tip = 0x8E
+                case 3: tip = 0x8D
+                case 4: tip = 0x8C
+                case 5: tip = 0x8B
+                case 6: tip = 0x8A
+                case 7: tip = 0x89
+                default: break
+                }
+                if rem > 0 {
+                    emit(0xE2)
+                    emit(0x96)
+                    emit(tip)
+                }
                 for _ in (filled + (rem > 0 ? 1 : 0))..<cells { emit(UInt8(ascii: " ")) }
             }
         }
