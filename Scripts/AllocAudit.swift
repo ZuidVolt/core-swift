@@ -23,7 +23,7 @@ import Foundation
 let schemaVersion = 1
 let toolVersion = "2.2"
 /// Bump whenever the SIL classifier changes: it is part of the cache key.
-let classifierVersion = "2"
+let classifierVersion = "3"
 
 enum ExitStatus: Int32 {
     case clean = 0
@@ -552,6 +552,7 @@ func parseSILInventory(_ text: String) -> SILInventory {
     var scopeLoc: [Int: (file: String, line: Int, column: Int)] = [:]
     var scopeParent: [Int: Int] = [:]
     var scopeInlinedAt: [Int: Int] = [:]
+    var scopeParentFunction: [Int: String] = [:]
     for line in lines where line.hasPrefix("sil_scope ") {
         let afterPrefix = line.dropFirst("sil_scope ".count)
         guard let space = afterPrefix.firstIndex(of: " "), let id = Int(afterPrefix[..<space]) else {
@@ -560,7 +561,11 @@ func parseSILInventory(_ text: String) -> SILInventory {
         if let loc = parseSILocation(line) { scopeLoc[id] = loc }
         if let parentRange = line.range(of: "parent ") {
             let token = line[parentRange.upperBound...].prefix(while: { !$0.isWhitespace && $0 != "}" })
-            if let parent = Int(token) { scopeParent[id] = parent }
+            if let parent = Int(token) {
+                scopeParent[id] = parent
+            } else if token.hasPrefix("@") {
+                scopeParentFunction[id] = String(token.dropFirst())
+            }
         }
         if let inlinedRange = line.range(of: "inlined_at ") {
             let token = line[inlinedRange.upperBound...].prefix(while: { $0.isNumber })
@@ -571,16 +576,37 @@ func parseSILInventory(_ text: String) -> SILInventory {
     /// Nearest real source location for a scope. Stdlib specialization scopes
     /// often have no loc of their own; their `inlined_at` chain still points at
     /// the Core call site, so follow inlined_at before parent (breadth-first).
-    func resolveScope(_ scope: Int?) -> (file: String, line: Int, column: Int)? {
+    /// Returns the scope that supplied the location, so the caller can
+    /// attribute the function that lexically owns it.
+    func resolveScope(_ scope: Int?) -> (file: String, line: Int, column: Int, scope: Int)? {
         var queue: [Int] = []
         if let scope { queue.append(scope) }
         var visited = Set<Int>()
         while !queue.isEmpty {
             let id = queue.removeFirst()
             guard visited.insert(id).inserted else { continue }
-            if let loc = scopeLoc[id], loc.line > 0, !isSyntheticFile(loc.file) { return loc }
+            if let loc = scopeLoc[id], loc.line > 0, !isSyntheticFile(loc.file) {
+                return (loc.file, loc.line, loc.column, id)
+            }
             if let inlined = scopeInlinedAt[id] { queue.append(inlined) }
             if let parent = scopeParent[id] { queue.append(parent) }
+        }
+        return nil
+    }
+
+    /// The function that lexically contains `scope`: walk `parent` links to the
+    /// `parent @mangled` anchor. `inlined_at` is deliberately not followed: it
+    /// points at the caller, which does not contain the scope's source line.
+    func functionRoot(of scope: Int) -> (root: Int, ref: String)? {
+        var id: Int? = scope
+        var visited = Set<Int>()
+        while let current = id, visited.insert(current).inserted {
+            if let parent = scopeParent[current] {
+                id = parent
+                continue
+            }
+            if let ref = scopeParentFunction[current] { return (current, ref) }
+            return nil
         }
         return nil
     }
@@ -590,6 +616,9 @@ func parseSILInventory(_ text: String) -> SILInventory {
     var currentName = ""
     var pendingName: String?
     var functionRefs: [String: String] = [:]
+    var functionCommentNames: [String: String] = [:]
+    /// (site index, scope that supplied its location) for the post-pass rename.
+    var scopeOwnedSites: [(index: Int, scope: Int)] = []
 
     for line in lines {
         if line.hasPrefix("// ") {
@@ -610,6 +639,7 @@ func parseSILInventory(_ text: String) -> SILInventory {
                 }
             }
             currentName = pendingName ?? currentMangled
+            if let pendingName { functionCommentNames[currentMangled] = pendingName }
             pendingName = nil
             functionRefs.removeAll()
             inventory.functionCount += 1
@@ -641,8 +671,12 @@ func parseSILInventory(_ text: String) -> SILInventory {
             var location = parseSILocation(rawLine).map {
                 (file: $0.file, line: $0.line, column: $0.column)
             }
+            var ownerScope: Int?
             if location == nil || location!.line == 0 || isSyntheticFile(location!.file) {
-                location = resolveScope(instructionScope(rawLine)) ?? location
+                if let resolved = resolveScope(instructionScope(rawLine)) {
+                    location = (resolved.file, resolved.line, resolved.column)
+                    ownerScope = resolved.scope
+                }
             }
             guard let location, location.line > 0, !isSyntheticFile(location.file) else {
                 inventory.unattributed[kind, default: 0] += 1
@@ -656,6 +690,7 @@ func parseSILInventory(_ text: String) -> SILInventory {
                 return
             }
             seen[key] = inventory.sites.count
+            if let ownerScope { scopeOwnedSites.append((inventory.sites.count, ownerScope)) }
             inventory.sites.append(
                 SILSite(
                     mangledFunction: currentMangled,
@@ -712,6 +747,25 @@ func parseSILInventory(_ text: String) -> SILInventory {
         default:
             break
         }
+    }
+
+    /// Comment name for a function ref: exact match first, then the longest
+    /// mangled prefix (specializations append suffixes to the generic name).
+    func resolvedFunctionName(for ref: String) -> String? {
+        if let exact = functionCommentNames[ref] { return exact }
+        var best: (mangled: String, name: String)?
+        for (mangled, name) in functionCommentNames where ref.hasPrefix(mangled) {
+            if best == nil || mangled.count > best!.mangled.count { best = (mangled, name) }
+        }
+        return best?.name
+    }
+    // Attribute scope-resolved sites to the function that owns the scope which
+    // supplied the location, when that differs from the emitted function.
+    for (index, scope) in scopeOwnedSites {
+        guard let root = functionRoot(of: scope),
+            let name = resolvedFunctionName(for: root.ref)
+        else { continue }
+        inventory.sites[index].functionName = name
     }
     return inventory
 }
