@@ -95,8 +95,10 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
 
     /// Creates a new dictionary with the given key-value pairs.
     @inlinable
-    public init(uniqueKeysWithValues elements: [(Key, Value)], allocator: Allocator = .default) {
-        self.init(allocator: allocator, initialCapacity: elements.count)
+    public init<S: Sequence>(
+        uniqueKeysWithValues elements: S, allocator: Allocator = .default
+    ) where S.Element == (Key, Value) {
+        self.init(allocator: allocator, initialCapacity: elements.underestimatedCount)
         for (k, v) in elements {
             self[k] = v
         }

@@ -32,13 +32,15 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
 
     /// Creates a new fixed set with the given elements (matches standard Set).
     @inlinable
-    public init(_ elements: [Element]) {
+    public init<S: Sequence>(_ elements: S) where S.Element == Element {
         self.init()
-        precondition(
-            elements.count <= (Capacity * 14) / 16,
-            "Initial elements exceed FixedHashSet maximum 87.5% load factor"
-        )
+        var loaded = 0
         for el in elements {
+            loaded += 1
+            precondition(
+                loaded <= (Capacity * 14) / 16,
+                "Initial elements exceed FixedHashSet maximum 87.5% load factor"
+            )
             _ = self.insert(el)
         }
     }

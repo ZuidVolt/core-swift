@@ -45,13 +45,15 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
 
     /// Creates a new fixed dictionary with the given key-value pairs.
     @inlinable
-    public init(uniqueKeysWithValues elements: [(Key, Value)]) {
+    public init<S: Sequence>(uniqueKeysWithValues elements: S) where S.Element == (Key, Value) {
         self.init()
-        precondition(
-            elements.count <= (Capacity * 14) / 16,
-            "Initial elements exceed FixedHashMap maximum 87.5% load factor"
-        )
+        var loaded = 0
         for (k, v) in elements {
+            loaded += 1
+            precondition(
+                loaded <= (Capacity * 14) / 16,
+                "Initial elements exceed FixedHashMap maximum 87.5% load factor"
+            )
             self[k] = v
         }
     }
