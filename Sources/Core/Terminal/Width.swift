@@ -162,13 +162,14 @@
         /// output contains no introducers and stripping is idempotent).
         /// Multibyte content passes through untouched (only ASCII `ESC`/`[`/`m`/
         /// digits/`;` steer the scan).
-        public static func stripANSI(_ span: StringSpan, into out: inout [UInt8]) {
+        /// Sink form: strips into any byte consumer (embedded-friendly).
+        public static func stripANSI(_ span: StringSpan, _ emit: (UInt8) -> Void) {
             var i = 0
             let count = span.count
             while i < count {
                 let b = span[i]
                 if b != 0x1B {
-                    out.append(b)
+                    emit(b)
                     i += 1
                     continue
                 }
@@ -184,7 +185,7 @@
                         break
                     }
                     if !(c == 0x5B || c == 0x3B || (c >= 0x30 && c <= 0x39)) {
-                        out.append(c)
+                        emit(c)
                         i += 1
                         break
                     }
@@ -192,6 +193,10 @@
                 }
                 if !closed { continue }
             }
+        }
+
+        public static func stripANSI(_ span: StringSpan, into out: inout [UInt8]) {
+            stripANSI(span) { out.append($0) }
         }
 
         /// Owned-string twin.
