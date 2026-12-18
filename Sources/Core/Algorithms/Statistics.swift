@@ -11,13 +11,19 @@
 /// guard turns a future edited constant into a recorded violation instead
 /// of a silent wrong percentile. Empty input yields 0.0.
 public func quantileSorted(_ sorted: [Double], q: Double) -> Double {
+    sorted.withSpan { quantileSorted($0, q: q) }
+}
+
+/// Borrowed-storage spelling: embedded callers can pass a stack or arena
+/// span without materializing an array.
+public func quantileSorted(_ sorted: Span<Double>, q: Double) -> Double {
     runtimePrecondition(q >= 0, "quantile at or above zero")
     runtimePrecondition(q <= 1, "quantile at or below one")
     guard !sorted.isEmpty else { return 0.0 }
     let idx = Int(Double(sorted.count) * q)
     let clamped = min(max(idx, 0), sorted.count - 1)
     runtimePostcondition(
-        positive: sorted.indices.contains(clamped),
+        positive: clamped >= 0 && clamped < sorted.count,
         negative: clamped < sorted.count,
         "the quantile index clamps inside the array instead of one past it")
     return sorted[clamped]
