@@ -176,8 +176,8 @@ Observed with real runs: `none` over `DataStructures/**` -> 10 violations in 8 f
 
 - [x] Shared counting allocator: `AllocationProbe` in `Sources/Core/Memory/AllocationProbe.swift` records allocations, frees, bytes, live/peak bytes and denials, forwarding to any base `Allocator` (`Allocator.probing(over:)`).
 - [x] `SealedAllocator`: `probe.seal(trapping:)` denies (or panics on) any allocation or resize after setup while frees stay allowed - the allocate-up-front domain, enforced at runtime.
-- [ ] Benchmark peak bytes for arena-backed vs default workloads next to `Benchmarks/embedded-sizes.json`.
-- [ ] Post-link heap-symbol scan of final firmware ELFs via `Seal undef`/`symbols` with the same denylist as the C++ archive gate.
+- [x] Benchmark peak bytes for arena-backed vs default workloads: section [10] of `Benchmarks/main.swift` prints peak bytes/alloc counts for a 10k-append workload over `.system` vs an `Arena`, reconciles equal checksums, and demonstrates the sealed domain. Not yet written to a history file.
+- [ ] Post-link heap-symbol scan of final firmware ELFs via `Seal undef`/`symbols` with the same denylist as the C++ archive gate. *Reassessed as low value*: the firmware links without libc, so undefined heap symbols already fail the link, and support stubs define only intentional traps.
 - [ ] Property test convention: "zero allocations after warm-up" for hot APIs.
 
 ## Small seams in Core (ranked)

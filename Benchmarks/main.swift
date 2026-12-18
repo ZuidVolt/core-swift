@@ -780,6 +780,51 @@ do {
     print(String(format: "        barLine 40-col: %.2f µs; emitBar: %.2f µs; cellWidth mixed: %.2f µs", barUs, emitUs, widthUs))
 }
 
+// MARK: - Allocation probe: peak bytes, system vs arena
+
+print("\n[10] Allocation probe: explicit memory accounting")
+do {
+    let items = 10_000
+    func workload(_ allocator: Allocator, _ n: Int) -> Int {
+        var list = List<Int>(capacity: 16, allocator: allocator)
+        for i in 0..<n { list.append(i) }
+        var total = 0
+        for i in 0..<list.count { total &+= list[i] }
+        return total
+    }
+
+    var systemStats = AllocationStatistics()
+    let systemChecksum = Allocator.probing(over: .system) { allocator, probe in
+        let result = workload(allocator, items)
+        systemStats = probe.statistics
+        return result
+    }
+    var arena = Arena(capacity: 1 << 20)
+    var arenaStats = AllocationStatistics()
+    let arenaChecksum = withUnsafeMutablePointer(to: &arena) { arenaPtr in
+        Allocator.probing(over: arenaPtr.allocator) { allocator, probe in
+            let result = workload(allocator, items)
+            arenaStats = probe.statistics
+            return result
+        }
+    }
+    print(
+        String(
+            format: "        %d appends: system peak %d B / %d allocs; arena peak %d B / %d allocs; equal=%@",
+            items, systemStats.peakBytes, systemStats.allocations, arenaStats.peakBytes,
+            arenaStats.allocations, systemChecksum == arenaChecksum ? "true" : "false"))
+
+    // Sealed domain: after seal, allocation is denied and counted.
+    var denied = 0
+    var allocatedAfterSeal = true
+    Allocator.probing(over: .system) { allocator, probe in
+        probe.seal()
+        allocatedAfterSeal = allocator.allocate(bytes: 16) != nil
+        denied = probe.statistics.deniedAfterSeal
+    }
+    print("        sealed: denied=\(denied), allocation returned nil=\(!allocatedAfterSeal)")
+}
+
 print("\n================================================================")
 print("✔ All benchmark suites and safety invariants completed cleanly!")
 print("================================================================")

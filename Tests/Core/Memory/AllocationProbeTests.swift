@@ -45,6 +45,35 @@ struct AllocationProbeTests {
         }
     }
 
+    @Test("arena-backed probe runs the same workload")
+    func arenaWorkload() {
+        func workload(_ allocator: Allocator, _ n: Int) -> Int {
+            var list = List<Int>(capacity: 16, allocator: allocator)
+            for i in 0..<n { list.append(i) }
+            var total = 0
+            for i in 0..<list.count { total &+= list[i] }
+            return total
+        }
+        var systemPeak = 0
+        let expected = Allocator.probing(over: .system) { allocator, probe in
+            let result = workload(allocator, 1_000)
+            systemPeak = probe.statistics.peakBytes
+            return result
+        }
+        var arena = Arena(capacity: 1 << 16)
+        var arenaPeak = 0
+        let got = withUnsafeMutablePointer(to: &arena) { arenaPtr in
+            Allocator.probing(over: arenaPtr.allocator) { allocator, probe in
+                let result = workload(allocator, 1_000)
+                arenaPeak = probe.statistics.peakBytes
+                return result
+            }
+        }
+        #expect(got == expected)
+        #expect(systemPeak > 0)
+        #expect(arenaPeak > 0)
+    }
+
     @Test("resize updates live and peak bytes")
     func resizeTracked() {
         Allocator.probing(over: .system) { allocator, probe in
