@@ -51,6 +51,14 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     }
 
     /// Initializes an empty HashMap with the active default allocator.
+    /// Explicit so `HashMap()` is not ambiguous between the defaulted
+    /// `initialCapacity:` and `minimumCapacity:` initializers.
+    @inlinable
+    public init() {
+        self.init(allocator: .default, initialCapacity: 16)
+    }
+
+    /// Initializes an empty HashMap with the active default allocator.
     @inlinable
     public init(initialCapacity: Int = 16) {
         self.init(allocator: .default, initialCapacity: initialCapacity)

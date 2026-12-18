@@ -243,4 +243,13 @@ struct HashMapTests {
             #expect(containsMap == containsStd)
         }
     }
+
+    @Test("no-argument init resolves instead of being ambiguous")
+    func defaultInit() {
+        let map = HashMap<Int, Int>()
+        let count = map.count
+        let isEmpty = map.isEmpty
+        #expect(count == 0)
+        #expect(isEmpty)
+    }
 }

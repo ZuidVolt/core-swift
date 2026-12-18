@@ -24,9 +24,9 @@ public struct List<Element: BitwiseCopyable>: ~Copyable {
 
     /// Initializes an empty `List` with the specified initial capacity using the active default allocator.
     ///
-    /// If `capacity` is 0, no memory is allocated upfront until the first element is appended.
+    /// If `capacity` is 0 (the default), no memory is allocated upfront until the first element is appended.
     @inlinable
-    public init(capacity: Int = 16, allocator: Allocator = .default) {
+    public init(capacity: Int = 0, allocator: Allocator = .default) {
         let cap = max(capacity, 0)
         if cap > 0 {
             let totalBytes = cap * MemoryLayout<Element>.stride

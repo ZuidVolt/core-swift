@@ -94,6 +94,11 @@ An independent adversarial review of v2.1 confirmed a set of integrity bugs. Fix
 
 Finding: **policies are configuration-dependent.** Under the host config the adopted `none` files show 25 violations (existential-boxed closures in `Array.withSpan` - real host allocations). Policy rules now support `targets` scoping, so embedded-only rules no longer lie on the host. Host-only residual: 5 boxed generic closures in `Memory` (`withDefault`/`withAllocator`/`withTemporaryScope`) plus the deliberately host-only `SlotKey.description` - worth investigating the closure boxing separately.
 
+Exploration results not yet integrated (all throwaway drafts, vetted for plausibility but not re-verified in-tree):
+- **Attribution**: a conservative "attribute the function that owns the scope supplying the location" rule renames 50 of 652 default-config sites and reduces name/location mismatches from 87 to 49 with zero init-context flips. Recording `alloc_ref [stack]`/`partial_apply [on_stack]` as stack sites surfaces 141 real instances that are currently invisible per site.
+- **Callee-allocated coroutines**: `@yield_once_2` is the marker, but no such `begin_apply` was observed in real SIL - only a hand-written SIL snippet can test it, so it is inventory transparency, not a heap fix.
+- **PanicMessage**: protocol + generic overloads showed no ambiguity across 16 host/embedded compile configurations; `InlineString` conformance is `-no-allocations` clean (zero box/ref/existential in SIL). Named entry points alone fail on bare literals in Embedded, so the protocol-with-overloads shape is the one to pursue.
+
 ## Phase 2 - policy engine (M)
 
 Goal: turn the inventory into enforceable per-file policies for the three memory domains (plus the default), without regressing hosted builds.
@@ -187,7 +192,9 @@ Observed with real runs: `none` over `DataStructures/**` -> 10 violations in 8 f
 - [x] 3. `Memory/GenerationalPool.swift` `BoundedGenerationalPool` (S/M): now a thin forwarding wrapper over `InlineGenerationalPool` (fully inline storage, zero heap); allocator/arena initializers kept for source compatibility. Its two heap-contract tests were updated to the zero-allocation contract.
 - [x] 4. `Algorithms/Statistics.swift::quantileSorted` (S): `Span<Double>` overload added; the array version forwards. Existing quantile tests pass through it.
 - [x] 5. `OS/FS.swift::listDirectory` (M): added `forEachDirectoryEntry(at:_ body: (StringSpan) -> Void)` backed by stack-resident visitor state (`withoutActuallyEscaping`, no class box, no per-entry Strings); the `[String]` convenience is now hosted-only.
-- [ ] 6. Eager container init (S): `HashMap`/`HashSet` allocate 16 slots on init and re-allocate in `removeAll`; `ByteBuffer(capacity: 0)` allocates 16; `List()` defaults to 16. Lazy/nil storage until first insert. **Probe note**: `ByteBuffer`'s storage is a non-optional pointer, so capacity-0 laziness cascades through the whole file (bigger than S); start with `HashMap`/`HashSet` instead.
+- [x] 6a. `List()` default capacity is now 0 (lazy): one source line + one test expectation, 56 List tests pass. Empty `List<Int>` saves 128 B; non-empty append allocation behavior is unchanged (first growth was already 0 -> 16).
+- [x] 6b. `HashMap()` no-argument init ambiguity fixed with an explicit `init()` plus a regression test (previously it did not compile).
+- [ ] 6c. HashMap/ByteBuffer lazy storage. Exploration lane (throwaway, vetted): HashMap honest optional storage = 199 lines, sentinel variant = 56 lines, ByteBuffer sentinel = 31 lines. Existing suites do NOT construct capacity-0 containers and pass with the empty-state guards removed (then segfault), so empty-state tests must land first. `removeAll`-keeps-buffer was rejected (silently changes the contract while retaining 34 KB).
 - [x] 7. `Terminal/Width.swift::stripANSI` (S): primary sink form `stripANSI(_:_ emit: (UInt8) -> Void)`; the `[UInt8]` variant forwards.
 - [x] 8. `Parsers/JSONArray.swift` (S): callback form `forEachJSONArrayElement` (zero allocation, early-stop); the array form forwards to it.
 - [x] 9. `InlineHashMap`/`InlineHashSet` init from `[Element]` (S): generalized to `some Sequence` (`HashMap.uniqueKeysWithValues` too); capacity precondition enforced per element.

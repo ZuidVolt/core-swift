@@ -19,7 +19,7 @@ struct ListTests {
         let f1 = list1.first
         let l1 = list1.last
         #expect(c1 == 0)
-        #expect(cap1 >= 16)
+        #expect(cap1 == 0)
         #expect(e1)
         #expect(f1 == nil)
         #expect(l1 == nil)
