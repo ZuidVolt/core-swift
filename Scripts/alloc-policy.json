@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "defaultPolicy": "default",
+  "policies": [
+    { "path": "Sources/Core/Memory/**", "policy": "manual" },
+    { "path": "Sources/Core/DataStructures/Array+Span.swift", "policy": "none" },
+    { "path": "Sources/Core/DataStructures/ByteReader.swift", "policy": "none" },
+    { "path": "Sources/Core/DataStructures/ByteWriter.swift", "policy": "none" },
+    { "path": "Sources/Core/DataStructures/InlineList.swift", "policy": "none" },
+    { "path": "Sources/Core/DataStructures/InlineString.swift", "policy": "none" },
+    { "path": "Sources/Core/DataStructures/MutableByteSpan.swift", "policy": "none" },
+    { "path": "Sources/Core/DataStructures/SPSCRingBuffer.swift", "policy": "none" }
+  ]
+}

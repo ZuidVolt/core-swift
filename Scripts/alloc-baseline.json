@@ -1,0 +1,195 @@
+{
+  "entries" : [
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "editDistanceBytes(_:_:using:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core17editDistanceBytes__5usingSiSgAA8ByteSpanV_AfA5ArenaVztF",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Base64.swift",
+      "function" : "static Base64.decode(_:into:alphabet:padding:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core6Base64O6decode_4into8alphabet7paddingSRys5UInt8VGAA8ByteSpanV_AA5ArenaVzAC8AlphabetOAC7PaddingOtAC11DecodeErrorOYKFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Base64.swift",
+      "function" : "static Base64.encode(_:into:alphabet:padding:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core6Base64O6encode_4into8alphabet7paddingSRys5UInt8VGSgAA8ByteSpanV_AA5ArenaVzAC8AlphabetOAC7PaddingOtFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/FixedList.swift",
+      "function" : "static FixedList<>.== infix(_:_:)",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core9FixedListVAASQR_rlE2eeoiySbACyxq_G_AEtFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashMap.swift",
+      "function" : "HashMap.deinit",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core7HashMapVfD",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashSet.swift",
+      "function" : "HashSet.deinit",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core7HashSetVfD",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Hex.swift",
+      "function" : "static Hex.decode(_:into:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core3HexO6decode_4intoSRys5UInt8VGAA8ByteSpanV_AA5ArenaVztAC11DecodeErrorOYKFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Hex.swift",
+      "function" : "static Hex.encode(_:into:uppercase:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core3HexO6encode_4into9uppercaseSRys5UInt8VGSgAA8ByteSpanV_AA5ArenaVzSbtFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineList.swift",
+      "function" : "static InlineList<>.== infix(_:_:)",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core10InlineListVAASQR_rlE2eeoiySbACyxq_G_AEtFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
+      "function" : "InlineString.init(stringLiteral:)",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core12InlineStringV13stringLiteralACyxGs06StaticC0V_tcfC",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "static List<>.== infix(_:_:)",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core4ListVAASQRzrlE2eeoiySbACyxG_AEtFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 2,
+      "file" : "Sources\/Core\/Memory\/Allocator.swift",
+      "function" : "systemAllocatorProc(context:mode:size:alignment:oldPtr:oldSize:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core19systemAllocatorProc7context4mode4size9alignment6oldPtr0I4SizeSvSgAI_s5Int32VS2iAISitF",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena+Allocator.swift",
+      "function" : "StringBuilder.init(in:initialCapacity:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core13StringBuilderV2in15initialCapacityACSpyAA5ArenaVG_SitcfC",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena+Allocator.swift",
+      "function" : "StringBuilder.init(in:initialCapacity:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core13StringBuilderV2in15initialCapacityAcA5ArenaVz_SitcfC",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 2,
+      "file" : "Sources\/Core\/Memory\/Arena+Allocator.swift",
+      "function" : "arenaAllocatorProc(context:mode:size:alignment:oldPtr:oldSize:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core18arenaAllocatorProc7context4mode4size9alignment6oldPtr0I4SizeSvSgAI_s5Int32VS2iAISitF",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena.swift",
+      "function" : "Arena.init(virtualReservation:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core5ArenaV18virtualReservationACSi_tcfC",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena.swift",
+      "function" : "Arena.init(capacity:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core5ArenaV8capacityACSi_tcfC",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 2,
+      "file" : "Sources\/Core\/Memory\/BufferArena.swift",
+      "function" : "bufferArenaAllocatorProc(context:mode:size:alignment:oldPtr:oldSize:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core24bufferArenaAllocatorProc7context4mode4size9alignment6oldPtr0J4SizeSvSgAI_s5Int32VS2iAISitF",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/PoolAllocator.swift",
+      "function" : "PoolAllocator.init(capacityBytes:blockSize:alignment:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core13PoolAllocatorV13capacityBytes9blockSize9alignmentACSi_S2itcfC",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 2,
+      "file" : "Sources\/Core\/Memory\/PoolAllocator.swift",
+      "function" : "PoolAllocator.init(in:blockCount:blockSize:alignment:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$e4Core13PoolAllocatorV2in10blockCount0E4Size9alignmentACSpyAA5ArenaVG_S3itcfC",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathBuffer.swift",
+      "function" : "PathBuffer.withPathSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$e4Core10PathBufferV04withB4Spanyqd__qd__AA0bE0Vqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "esp32c6"
+    }
+  ],
+  "schemaVersion" : 1,
+  "toolVersion" : "2.1"
+}
