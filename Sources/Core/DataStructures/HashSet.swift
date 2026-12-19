@@ -47,6 +47,12 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     }
 
     /// Initializes an empty HashSet using a specified procedural Allocator.
+    ///
+    /// - Important: `initialCapacity` is a raw **table-slot** count, not an
+    ///   item count. The table rehashes once occupancy passes 87.5%, so
+    ///   `HashSet(initialCapacity: n)` still rehashes after inserting `n`
+    ///   elements. Prefer ``init(minimumCapacity:)`` when you know how many
+    ///   elements you will store.
     @inlinable
     public init(allocator: Allocator = .default, initialCapacity: Int = 16) {
         let cap = max(16, nextPowerOfTwo(initialCapacity))
@@ -127,10 +133,9 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             capacity: _capacity,
             hash: UInt64(bitPattern: Int64(element.hashValue)),
             ctrl: _ctrl,
-            hasTombstones: _tombstones > 0
-        ) { slot in
-            _elements[slot] == element
-        }
+            hasTombstones: _tombstones > 0,
+            payload: UnsafePointer(_elements)
+        ) { $0 == element }
     }
 
     /// Finds the slot index for a given element, and optionally the slot for insertion.
@@ -140,10 +145,9 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             capacity: _capacity,
             hash: hash,
             ctrl: _ctrl,
-            hasTombstones: _tombstones > 0
-        ) { slot in
-            _elements[slot] == element
-        }
+            hasTombstones: _tombstones > 0,
+            payload: UnsafePointer(_elements)
+        ) { $0 == element }
     }
 
     /// Rehashes the set to a new capacity, purging tombstones.
@@ -164,7 +168,8 @@ public struct HashSet<Element: Hashable>: ~Copyable {
                 let el = _elements.advanced(by: i).move()
                 let hash = UInt64(bitPattern: Int64(el.hashValue))
                 let (_, slot) = swissFindInsertSlot(
-                    capacity: newCap, hash: hash, ctrl: newCtrl, hasTombstones: false
+                    capacity: newCap, hash: hash, ctrl: newCtrl, hasTombstones: false,
+                    payload: UnsafePointer(newElems)
                 ) { _ in false }
                 newCtrl[slot] = UInt8(hash & 0x7F)
                 newElems.advanced(by: slot).initialize(to: el)
@@ -266,6 +271,14 @@ public struct HashSet<Element: Hashable>: ~Copyable {
         _ctrl[slot] = 0xFF
         _count -= 1
         _tombstones += 1
+        // An empty table full of tombstones would force the next insert to
+        // rehash (fresh allocation + full scan) for zero live elements.
+        // Clearing the control bytes in place is the same O(capacity) memset
+        // without the allocation or the re-insertion pass.
+        if _count == 0 {
+            core_table_ctrl_init(_ctrl, usize(_capacity))
+            _tombstones = 0
+        }
         return old
     }
 

@@ -83,13 +83,17 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     internal func findReadSlot(forElement element: Element) -> Int {
         let hash = UInt64(bitPattern: Int64(element.hashValue))
         return withInlineControl(_ctrl) { rawCtrl in
-            return swissFindReadSlot(
-                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
-            ) { slot in
-                if let el = _elements[slot] {
-                    return el == element
+            withUnsafePointer(to: _elements) { rawElements in
+                let elements = UnsafeRawPointer(rawElements).assumingMemoryBound(to: Element?.self)
+                return swissFindReadSlot(
+                    capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0,
+                    payload: elements
+                ) { candidate in
+                    if let el = candidate {
+                        return el == element
+                    }
+                    return false
                 }
-                return false
             }
         }
     }
@@ -98,13 +102,40 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     @inlinable
     internal func findInsertSlot(forElement element: Element, hash: UInt64) -> (slot: Int, insertSlot: Int) {
         return withInlineControl(_ctrl) { rawCtrl in
-            return swissFindInsertSlot(
-                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
-            ) { slot in
-                if let el = _elements[slot] {
-                    return el == element
+            withUnsafePointer(to: _elements) { rawElements in
+                let elements = UnsafeRawPointer(rawElements).assumingMemoryBound(to: Element?.self)
+                return swissFindInsertSlot(
+                    capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0,
+                    payload: elements
+                ) { candidate in
+                    if let el = candidate {
+                        return el == element
+                    }
+                    return false
                 }
-                return false
+            }
+        }
+    }
+
+    /// Mutating twin of ``findInsertSlot(forElement:hash:)``: borrows the
+    /// payload storage in place instead of materializing a by-value copy of `self`.
+    @inlinable
+    internal mutating func findInsertSlotMutating(
+        forElement element: Element, hash: UInt64
+    ) -> (slot: Int, insertSlot: Int) {
+        return withInlineControl(_ctrl) { rawCtrl in
+            withUnsafeMutablePointer(to: &_elements) { rawElements in
+                let elements = UnsafeMutableRawPointer(rawElements).assumingMemoryBound(
+                    to: Element?.self)
+                return swissFindInsertSlot(
+                    capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0,
+                    payload: elements
+                ) { candidate in
+                    if let el = candidate {
+                        return el == element
+                    }
+                    return false
+                }
             }
         }
     }
@@ -127,7 +158,7 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     @discardableResult
     public mutating func insert(_ element: Element) -> (inserted: Bool, memberAfterInsert: Element) {
         let hash = UInt64(bitPattern: Int64(element.hashValue))
-        let (slot, insertSlot) = findInsertSlot(forElement: element, hash: hash)
+        let (slot, insertSlot) = findInsertSlotMutating(forElement: element, hash: hash)
         if slot >= 0, let existing = _elements[slot] {
             return (false, existing)
         }
@@ -156,7 +187,7 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     @discardableResult
     public mutating func update(with newMember: Element) -> Element? {
         let hash = UInt64(bitPattern: Int64(newMember.hashValue))
-        let (slot, insertSlot) = findInsertSlot(forElement: newMember, hash: hash)
+        let (slot, insertSlot) = findInsertSlotMutating(forElement: newMember, hash: hash)
         if slot >= 0, let existing = _elements[slot] {
             _elements[slot] = newMember
             return existing
@@ -185,7 +216,8 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     @inlinable
     @discardableResult
     public mutating func remove(_ element: Element) -> Element? {
-        let (slot, _) = findSlot(forElement: element)
+        let hash = UInt64(bitPattern: Int64(element.hashValue))
+        let (slot, _) = findInsertSlotMutating(forElement: element, hash: hash)
         guard slot >= 0 else { return nil }
 
         let old = _elements[slot]

@@ -100,13 +100,17 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     internal func findReadSlot(forKey key: Key) -> Int {
         let hash = UInt64(bitPattern: Int64(key.hashValue))
         return withInlineControl(_ctrl) { rawCtrl in
-            return swissFindReadSlot(
-                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
-            ) { slot in
-                if case .occupied(let k, _) = _slots[slot] {
-                    return k == key
+            withUnsafePointer(to: _slots) { rawSlots in
+                let slots = UnsafeRawPointer(rawSlots).assumingMemoryBound(to: Slot.self)
+                return swissFindReadSlot(
+                    capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0,
+                    payload: slots
+                ) { entry in
+                    if case .occupied(let k, _) = entry {
+                        return k == key
+                    }
+                    return false
                 }
-                return false
             }
         }
     }
@@ -115,13 +119,39 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     @inlinable
     internal func findInsertSlot(forKey key: Key, hash: UInt64) -> (slot: Int, insertSlot: Int) {
         return withInlineControl(_ctrl) { rawCtrl in
-            return swissFindInsertSlot(
-                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
-            ) { slot in
-                if case .occupied(let k, _) = _slots[slot] {
-                    return k == key
+            withUnsafePointer(to: _slots) { rawSlots in
+                let slots = UnsafeRawPointer(rawSlots).assumingMemoryBound(to: Slot.self)
+                return swissFindInsertSlot(
+                    capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0,
+                    payload: slots
+                ) { entry in
+                    if case .occupied(let k, _) = entry {
+                        return k == key
+                    }
+                    return false
                 }
-                return false
+            }
+        }
+    }
+
+    /// Mutating twin of ``findInsertSlot(forKey:hash:)``: borrows the payload
+    /// storage in place instead of materializing a by-value copy of `self`.
+    @inlinable
+    internal mutating func findInsertSlotMutating(
+        forKey key: Key, hash: UInt64
+    ) -> (slot: Int, insertSlot: Int) {
+        return withInlineControl(_ctrl) { rawCtrl in
+            withUnsafeMutablePointer(to: &_slots) { rawSlots in
+                let slots = UnsafeMutableRawPointer(rawSlots).assumingMemoryBound(to: Slot.self)
+                return swissFindInsertSlot(
+                    capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0,
+                    payload: slots
+                ) { entry in
+                    if case .occupied(let k, _) = entry {
+                        return k == key
+                    }
+                    return false
+                }
             }
         }
     }
@@ -157,7 +187,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
         }
         _modify {
             let hash = UInt64(bitPattern: Int64(key.hashValue))
-            let (slot, insertSlot) = findInsertSlot(forKey: key, hash: hash)
+            let (slot, insertSlot) = findInsertSlotMutating(forKey: key, hash: hash)
             if slot >= 0, case .occupied(_, let existing) = _slots[slot] {
                 var val = existing
                 yield &val
@@ -198,7 +228,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     @discardableResult
     public mutating func insert(key: Key, value: Value) -> (inserted: Bool, oldValue: Value?) {
         let hash = UInt64(bitPattern: Int64(key.hashValue))
-        let (slot, insertSlot) = findInsertSlot(forKey: key, hash: hash)
+        let (slot, insertSlot) = findInsertSlotMutating(forKey: key, hash: hash)
         if slot >= 0, case .occupied(let existingKey, let old) = _slots[slot] {
             _slots[slot] = .occupied(existingKey, value)
             return (false, old)
@@ -226,7 +256,8 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     @inlinable
     @discardableResult
     public mutating func removeValue(forKey key: Key) -> Value? {
-        let (slot, _) = findSlot(forKey: key)
+        let hash = UInt64(bitPattern: Int64(key.hashValue))
+        let (slot, _) = findInsertSlotMutating(forKey: key, hash: hash)
         guard slot >= 0 else { return nil }
 
         guard case .occupied(_, let old) = _slots[slot] else { return nil }

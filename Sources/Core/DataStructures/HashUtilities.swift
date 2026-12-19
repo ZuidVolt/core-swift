@@ -61,19 +61,20 @@ internal struct SwissProbe {
 /// Finds the occupied slot whose payload matches `equals`, probing groups
 /// until a match or an empty slot is reached. Tombstones are skipped.
 @inlinable
-internal func swissFindReadSlot(
+internal func swissFindReadSlot<Payload>(
     capacity: Int,
     hash: UInt64,
     ctrl: UnsafePointer<UInt8>,
     hasTombstones: Bool,
-    equals: (Int) -> Bool
+    payload: UnsafePointer<Payload>,
+    equals: (Payload) -> Bool
 ) -> Int {
     var probe = SwissProbe(capacity: capacity, hash: hash, ctrl: ctrl, hasTombstones: hasTombstones)
     while let group = probe.next() {
         var match = group.match
         while match != 0 {
             let slot = group.start &+ match.trailingZeroBitCount
-            if equals(slot) {
+            if equals(payload[slot]) {
                 return slot
             }
             match &= match &- 1
@@ -90,12 +91,13 @@ internal func swissFindReadSlot(
 /// first empty slot). Returns `(slot, -1)` when the key exists and
 /// `(-1, insertSlot)` otherwise.
 @inlinable
-internal func swissFindInsertSlot(
+internal func swissFindInsertSlot<Payload>(
     capacity: Int,
     hash: UInt64,
     ctrl: UnsafePointer<UInt8>,
     hasTombstones: Bool,
-    equals: (Int) -> Bool
+    payload: UnsafePointer<Payload>,
+    equals: (Payload) -> Bool
 ) -> (slot: Int, insertSlot: Int) {
     var probe = SwissProbe(capacity: capacity, hash: hash, ctrl: ctrl, hasTombstones: hasTombstones)
     var firstTombstone = -1
@@ -103,7 +105,7 @@ internal func swissFindInsertSlot(
         var match = group.match
         while match != 0 {
             let slot = group.start &+ match.trailingZeroBitCount
-            if equals(slot) {
+            if equals(payload[slot]) {
                 return (slot, -1)
             }
             match &= match &- 1

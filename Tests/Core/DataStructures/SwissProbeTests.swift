@@ -20,13 +20,15 @@ struct SwissProbeTests {
                 let ctrlPtr = c.baseAddress!
                 let hash = UInt64(0x05)
                 let read = swissFindReadSlot(
-                    capacity: 16, hash: hash, ctrl: ctrlPtr, hasTombstones: false
-                ) { k[$0] == 99 }
+                    capacity: 16, hash: hash, ctrl: ctrlPtr, hasTombstones: false,
+                    payload: k.baseAddress!
+                ) { $0 == 99 }
                 #expect(read == -1)
 
                 let (slot, insertSlot) = swissFindInsertSlot(
-                    capacity: 16, hash: hash, ctrl: ctrlPtr, hasTombstones: false
-                ) { k[$0] == 99 }
+                    capacity: 16, hash: hash, ctrl: ctrlPtr, hasTombstones: false,
+                    payload: k.baseAddress!
+                ) { $0 == 99 }
                 #expect(slot == -1)
                 #expect(insertSlot == 0)
             }
@@ -41,15 +43,16 @@ struct SwissProbeTests {
         ctrl[3] = 0x00
         ctrl[19] = 0x00
         ctrl[30] = 0x00
-        let keys = [Int](repeating: 0, count: 32)
+        let keys = Array(0..<32)
         keys.withUnsafeBufferPointer { k in
             ctrl.withUnsafeBufferPointer { c in
                 var visited: [Int] = []
                 let read = swissFindReadSlot(
-                    capacity: 32, hash: UInt64(0x00), ctrl: c.baseAddress!, hasTombstones: false
-                ) { slot in
-                    visited.append(slot)
-                    return k[slot] == 7
+                    capacity: 32, hash: UInt64(0x00), ctrl: c.baseAddress!, hasTombstones: false,
+                    payload: k.baseAddress!
+                ) { element in
+                    visited.append(element)
+                    return element == 7
                 }
                 #expect(read == -1)
                 #expect(visited == [3, 19, 30])
@@ -67,7 +70,7 @@ struct SwissProbeTests {
                     var visited = 0
                     _ = swissFindReadSlot(
                         capacity: capacity, hash: UInt64(0x42), ctrl: c.baseAddress!,
-                        hasTombstones: false
+                        hasTombstones: false, payload: k.baseAddress!
                     ) { _ in
                         visited += 1
                         return false
@@ -85,8 +88,9 @@ struct SwissProbeTests {
         ctrl.withUnsafeBufferPointer { c in
             keys.withUnsafeBufferPointer { k in
                 let (slot, insertSlot) = swissFindInsertSlot(
-                    capacity: 16, hash: UInt64(0x11), ctrl: c.baseAddress!, hasTombstones: false
-                ) { k[$0] == 5 }
+                    capacity: 16, hash: UInt64(0x11), ctrl: c.baseAddress!, hasTombstones: false,
+                    payload: k.baseAddress!
+                ) { $0 == 5 }
                 #expect(slot == -1)
                 #expect(insertSlot == -1)
             }
@@ -101,8 +105,9 @@ struct SwissProbeTests {
         ctrl.withUnsafeBufferPointer { c in
             keys.withUnsafeBufferPointer { k in
                 let (slot, insertSlot) = swissFindInsertSlot(
-                    capacity: 16, hash: UInt64(0x11), ctrl: c.baseAddress!, hasTombstones: true
-                ) { k[$0] == 5 }
+                    capacity: 16, hash: UInt64(0x11), ctrl: c.baseAddress!, hasTombstones: true,
+                    payload: k.baseAddress!
+                ) { $0 == 5 }
                 #expect(slot == -1)
                 #expect(insertSlot == 9)
             }
@@ -125,8 +130,9 @@ struct SwissProbeTests {
         ctrl.withUnsafeBufferPointer { c in
             keys.withUnsafeBufferPointer { k in
                 let (slot, insertSlot) = swissFindInsertSlot(
-                    capacity: 32, hash: hash, ctrl: c.baseAddress!, hasTombstones: true
-                ) { k[$0] == 5 }
+                    capacity: 32, hash: hash, ctrl: c.baseAddress!, hasTombstones: true,
+                    payload: k.baseAddress!
+                ) { $0 == 5 }
                 #expect(slot == -1)
                 #expect(insertSlot == 5)
             }
@@ -147,8 +153,9 @@ struct SwissProbeTests {
         ctrl.withUnsafeBufferPointer { c in
             keys.withUnsafeBufferPointer { k in
                 let read = swissFindReadSlot(
-                    capacity: 32, hash: hash, ctrl: c.baseAddress!, hasTombstones: true
-                ) { k[$0] == 42 }
+                    capacity: 32, hash: hash, ctrl: c.baseAddress!, hasTombstones: true,
+                    payload: k.baseAddress!
+                ) { $0 == 42 }
                 #expect(read == 20)
             }
         }
@@ -167,8 +174,9 @@ struct SwissProbeTests {
         ctrl.withUnsafeBufferPointer { c in
             keys.withUnsafeBufferPointer { k in
                 let read = swissFindReadSlot(
-                    capacity: 32, hash: hash, ctrl: c.baseAddress!, hasTombstones: false
-                ) { k[$0] == 42 }
+                    capacity: 32, hash: hash, ctrl: c.baseAddress!, hasTombstones: false,
+                    payload: k.baseAddress!
+                ) { $0 == 42 }
                 #expect(read == -1)
             }
         }
@@ -181,17 +189,17 @@ struct SwissProbeTests {
         // the equals callback observes every group, in visit order.
         let capacity = 128  // 8 groups
         let ctrl = [UInt8](repeating: 0x42, count: capacity)
-        let keys = [Int](repeating: 0, count: capacity)
+        let keys = Array(0..<capacity)
         keys.withUnsafeBufferPointer { k in
             ctrl.withUnsafeBufferPointer { c in
                 var groups: [Int] = []
                 _ = swissFindReadSlot(
                     capacity: capacity, hash: UInt64(0x42), ctrl: c.baseAddress!,
-                    hasTombstones: false
-                ) { slot in
-                    let group = slot / 16
+                    hasTombstones: false, payload: k.baseAddress!
+                ) { element in
+                    let group = element / 16
                     if groups.last != group { groups.append(group) }
-                    return k[slot] == 7
+                    return false
                 }
                 let numGroups = capacity / 16
                 #expect(groups.count == numGroups)
@@ -220,8 +228,9 @@ struct SwissProbeTests {
         ctrl.withUnsafeBufferPointer { c in
             keys.withUnsafeBufferPointer { k in
                 let (slot, insertSlot) = swissFindInsertSlot(
-                    capacity: 32, hash: UInt64(0x05), ctrl: c.baseAddress!, hasTombstones: true
-                ) { k[$0] == 42 }
+                    capacity: 32, hash: UInt64(0x05), ctrl: c.baseAddress!, hasTombstones: true,
+                    payload: k.baseAddress!
+                ) { $0 == 42 }
                 #expect(slot == 20)
                 #expect(insertSlot == -1)
             }
