@@ -83,7 +83,7 @@ An independent adversarial review of v2.1 confirmed a set of integrity bugs. Fix
 - [x] **Keep multiplicity.** Same-line allocations aggregate into a per-site `count` (text `xN`, JSON `count`, baseline counts sum it).
 - [x] **Attribution quality (partial).** Async applies now carry `heap.async`; `begin_apply` stays info-only `coroutine` (frames may be callee-allocated), which removed the false positives on `HashMap.deinit`/`FixedList.==`. Outermost-function resolution still open.
 - [x] **Classifier versioning.** `classifierVersion` is part of the SIL cache key, so classifier changes can no longer reuse stale results.
-- [ ] **Golden JSON self-tests (partial).** Attribution goldens (`makeBox` -> heap.class, `makeClosure` -> heap.closure_context, `makeArray` -> heap.runtime), allowlist `max` exhaustion, reason propagation, and the fail-closed gate fixture are asserted. Still open: `[stack]`/`[on_stack]` and callee-allocated coroutine fixtures, and exact-record rather than substring assertions.
+- [x] **Golden self-tests (stack forms).** The classifier fixture now includes a stack-promoted class instance and a non-escaping closure, and the self-test asserts they are never classified as `heap.class`/`heap.closure_context`. Still open: exact-record rather than substring assertions; a callee-allocated coroutine fixture is snippet-only (no real compiler output observed by two lanes).
 - [x] **JSON report completeness.** Baseline diff lists and allowlisted sites (with their reasons) are in the report; stdout stays valid JSON when updating the baseline.
 - [x] **Coverage detail.** `--verbose` lists compiled-out files per config.
 - [x] **Host target (`host`).** Host triple derived per platform, no Embedded/CORE_FREESTANDING defines, `-D CORE_HAS_HOST_OS`, SIL-only (gate is a usage error). Full-trait host run: 654 sites across 451 functions.
@@ -198,12 +198,12 @@ Observed with real runs: `none` over `DataStructures/**` -> 10 violations in 8 f
 - [x] 7. `Terminal/Width.swift::stripANSI` (S): primary sink form `stripANSI(_:_ emit: (UInt8) -> Void)`; the `[UInt8]` variant forwards.
 - [x] 8. `Parsers/JSONArray.swift` (S): callback form `forEachJSONArrayElement` (zero allocation, early-stop); the array form forwards to it.
 - [x] 9. `InlineHashMap`/`InlineHashSet` init from `[Element]` (S): generalized to `some Sequence` (`HashMap.uniqueKeysWithValues` too); capacity precondition enforced per element.
-- [ ] 10. `InlineHashMap`/`InlineHashSet` slots (M): `Optional` slots ~2x footprint; shared-tag `Slot` enum or raw-byte storage with manual binding.
+- [x] 10. Inline slots: shared-tag `Slot` enum landed for `InlineHashMap` (-24% at Capacity 64, 16 layout/zero-heap tests pass, no new heap kinds). `InlineHashSet` gains nothing from it (`Optional<Element>` is already minimal). Raw payload arrays are not generically expressible on Swift 6.4.3 (`InlineArray` has no uninitialized-memory initializer). A lazy-`Optional` variant measured -47%/-46% but was rejected: removed elements stay alive until slot reuse.
 - [ ] 11. SwissTable engine (L): four copies of the probe engine -> `SwissTable<Storage>`.
 - [ ] 12. `PanicMessage` protocol (M): dynamic diagnostics in Embedded without heap (`StaticString`, `InlineString<C>`, gated `String` conformers).
 - [ ] 13. `Arena` backing (M): runtime `Backing` enum -> `BorrowedArena`/`OwnedArena` or `Arena<Backing>`; `Arena(capacity:)` should fail at compile time on Embedded, not trap.
 - [ ] 14. `Outcome` fault storage (L): `[E]` -> generic collection with `[E]` default.
-- [ ] 15. `IO.Backend.current` copies the whole hook struct per syscall (S/M): `withCurrent` accessor or pointer-based access.
+- [x] 15. `IO.Backend.current` copy: measured 448 B (default traits) / 72 B (minimal), and the copy does NOT fold away (`TaskLocal.get_aeic` + 449-byte memcpy per access, ~50 ns). The struct copy is not the real cost - the task-local lookup is. Landed the recommended plain-hoisting migrations (one backend per operation + `backend.lastError()`) in Socket/Tcp/Unix close-split paths, File+Async retry loops and BufferedReader; 42 tests pass. Rejected: `_read` accessor (measured a wash or worse), pointer accessor (same codegen, lifetime hazard), `withCurrent` copy form (no gain over hoisting). Follow-up design: gated borrow path (~6 ns) needs an atomic override counter; boxing the payload (~35 ns) changes public task-local storage.
 
 ## Guardrails
 

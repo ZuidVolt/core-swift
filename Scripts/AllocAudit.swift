@@ -1840,6 +1840,15 @@ func runSelfTest() -> Never {
         ] where !attributed(needle, kind) {
             failures.append("classifier self-check: \(needle) not attributed as \(kind.rawValue)")
         }
+        // Stack forms must never be classified as heap.
+        if inventory.sites.contains(where: { $0.kind == .heapClass && $0.functionName.contains("promoted") }) {
+            failures.append("classifier self-check: stack-promoted class classified as heap.class")
+        }
+        if inventory.sites.contains(where: {
+            $0.kind == .heapClosureContext && ($0.functionName.contains("closureOnStack") || $0.functionName.contains("callIt"))
+        }) {
+            failures.append("classifier self-check: on-stack closure context classified as heap")
+        }
     } else {
         failures.append("classifier fixture produced no readable SIL")
     }

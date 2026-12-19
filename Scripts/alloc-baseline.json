@@ -85,15 +85,6 @@
       "config" : "minimal",
       "count" : 1,
       "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
-      "function" : "InlineString.withStringSpan<A, B>(_:)",
-      "kind" : "heap.existential",
-      "mangled" : "$e4Core12InlineStringV04withC4Spanyqd__qd__AA0cE0Vqd_0_YKXEKs5ErrorRd_0_r0_lF",
-      "target" : "esp32c6"
-    },
-    {
-      "config" : "minimal",
-      "count" : 1,
-      "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
       "function" : "InlineString.init(stringLiteral:)",
       "kind" : "coroutine",
       "mangled" : "$e4Core12InlineStringV13stringLiteralACyxGs06StaticC0V_tcfC",
@@ -106,6 +97,42 @@
       "function" : "static List<>.== infix(_:_:)",
       "kind" : "coroutine",
       "mangled" : "$e4Core4ListVAASQRzrlE2eeoiySbACyxG_AEtFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/FaultStorage.swift",
+      "function" : "FaultStore.appendBuffer(_:)",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core10FaultStorePAAE12appendBufferyySRy7ElementQzGF",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/FaultStorage.swift",
+      "function" : "InlineFaults.forEachElement(_:)",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core12InlineFaultsV14forEachElementyyyq_XEF",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/FaultStorage.swift",
+      "function" : "static InlineFaults<>.== infix(_:_:)",
+      "kind" : "coroutine",
+      "mangled" : "$e4Core12InlineFaultsVAASQR_rlE2eeoiySbACyxq_G_AEtFZ",
+      "target" : "esp32c6"
+    },
+    {
+      "config" : "minimal",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/FaultStorage.swift",
+      "function" : "Array.forEachElement(_:)",
+      "kind" : "coroutine",
+      "mangled" : "$eSa4CoreE14forEachElementyyyxXEF",
       "target" : "esp32c6"
     },
     {

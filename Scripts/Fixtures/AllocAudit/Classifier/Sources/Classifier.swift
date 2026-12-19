@@ -22,3 +22,28 @@ public func makeArray(_ n: Int) -> [Int] {
 public func makeClosure(_ x: Int) -> () -> Int { { x } }
 
 public func makeString(_ x: Int) -> String { "value: \(x)" }
+
+// Stack-promoted class instance and non-escaping closure context: these must
+// never be classified as heap.
+
+public final class StackNode {
+    public var x: Int
+    public init(x: Int) { self.x = x }
+}
+
+@inline(never)
+func peekNode(_ node: StackNode) -> Int { node.x }
+
+@inline(never)
+func callIt(_ body: () -> Int) -> Int { body() }
+
+func promoted(_ n: Int) -> Int {
+    let node = StackNode(x: n)
+    return peekNode(node)
+}
+
+func closureOnStack(_ n: Int) -> Int {
+    callIt { n + 1 }
+}
+
+public func stackEntry(_ n: Int) -> Int { promoted(n) + closureOnStack(n) }

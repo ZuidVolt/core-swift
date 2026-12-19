@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "file": "Sources/Core/DataStructures/InlineString.swift",
+      "function": "$e4Core12InlineStringV8withSpanyqd__qd__s0E0Vys5UInt8VGqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "kind": "heap.existential",
+      "max": 1,
+      "reason": "Classifier-conservative in-place existential (init_existential_addr) in stack storage from the generic throwing closure; the compiler's -no-allocations gate is clean."
+    },
+    {
       "file": "Sources/Core/Memory/Allocator.swift",
       "kind": "gate.allocation",
       "max": 1,
