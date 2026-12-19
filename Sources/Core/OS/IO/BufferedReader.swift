@@ -2,13 +2,33 @@
     // Sources/Core/OS/BufferedReader.swift
 
     extension IO {
-        /// Default 4KB buffered reader typealias.
-        public typealias DefaultBufferedReader = BufferedReader<4_096>
+        /// Default stack-buffered reader typealias.
+        ///
+        /// The reader keeps its whole buffer inline on the stack, so `BufferSize`
+        /// is a stack budget, not a heap budget (frame = buffer + 12 B on 32-bit,
+        /// + 24 B on 64-bit):
+        ///
+        /// - Embedded: 512 B buffer, 524 B frame on rv32. An MCU has 4-8 KiB of
+        ///   stack in total, so the old 4 KiB default was the entire stack.
+        ///   Matches `DefaultCopyBuffer`'s embedded budget; measured line-reading
+        ///   throughput is within ~25% of the 1024 B optimum, with one driver read
+        ///   per 512 bytes. Use `IO.BufferedReader<N>` explicitly for a different
+        ///   trade-off.
+        /// - Hosted: 4 KiB buffer, 4120 B frame on 64-bit hosts. Kept for bulk
+        ///   reads and page-sized kernel transfers; line-scanning measurements
+        ///   favour 512-1024 B, so this is a conservative status quo, not the
+        ///   measured optimum.
+        #if Embedded
+            public typealias DefaultBufferedReader = BufferedReader<512>
+        #else
+            public typealias DefaultBufferedReader = BufferedReader<4_096>
+        #endif
 
         /// A zero-heap, stack-buffered reader wrapping a borrowed file descriptor.
         ///
         /// Direct analog to Rust's `std::io::BufReader`.
-        /// Maintains an internal inline stack buffer of `BufferSize` bytes (default 4096)
+        /// Maintains an internal inline stack buffer of `BufferSize` bytes
+        /// (see `DefaultBufferedReader` for the default: 512 embedded, 4096 hosted)
         /// to eliminate $O(N)$ single-byte system call context switches when reading streams.
         ///
         /// Conforms to `~Copyable, ~Escapable`, statically guaranteeing at compile time
@@ -397,7 +417,8 @@
     }
 
     extension FS.BorrowedFile {
-        /// Creates a zero-heap 4KB buffered reader borrowing this file descriptor.
+        /// Creates a zero-heap default-sized buffered reader borrowing this file descriptor.
+        /// The default inline buffer is 512 bytes on Embedded and 4 KiB on hosted targets.
         @inlinable
         @_lifetime(borrow self)
         public func buffered() -> IO.DefaultBufferedReader {
@@ -413,7 +434,8 @@
     }
 
     extension FS.File {
-        /// Creates a zero-heap 4KB buffered reader borrowing this file descriptor.
+        /// Creates a zero-heap default-sized buffered reader borrowing this file descriptor.
+        /// The default inline buffer is 512 bytes on Embedded and 4 KiB on hosted targets.
         @inlinable
         @_lifetime(borrow self)
         public func buffered() -> IO.DefaultBufferedReader {
