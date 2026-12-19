@@ -125,7 +125,8 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// Returns `false` without modifying string if capacity is exceeded.
     @inlinable
     public mutating func tryAppendFormatted<I: BinaryInteger>(_ value: I, radix: Int = 10, uppercase: Bool = false)
-        -> Bool {
+        -> Bool
+    {
         withTransaction { str in
             var ok = true
             if I.isSigned {
@@ -151,7 +152,8 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// Returns `false` without modifying string if capacity is exceeded.
     @inlinable
     public mutating func tryAppendHex<I: BinaryInteger>(_ value: I, prefix: Bool = false, uppercase: Bool = false)
-        -> Bool {
+        -> Bool
+    {
         withTransaction { str in
             var ok = true
             formatHex(UInt64(value), prefix: prefix, uppercase: uppercase) { byte in
@@ -184,23 +186,25 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
         return true
     }
 
-    /// Appends the UTF-8 bytes of the given Swift `String`.
-    @inlinable
-    public mutating func writeString(_ string: String) {
-        write(string)
-    }
-
-    /// Attempts to append the UTF-8 bytes of the given Swift `String`, returning `false` if capacity is exceeded.
-    @inlinable
-    public mutating func tryWriteString(_ string: String) -> Bool {
-        guard _count + string.utf8.count <= capacity else { return false }
-        for b in string.utf8 {
-            storage[_count] = b
-            _count += 1
+    #if CORE_HAS_HOST_OS || !Embedded
+        /// Appends the UTF-8 bytes of the given Swift `String`.
+        @inlinable
+        public mutating func writeString(_ string: String) {
+            write(string)
         }
-        storage[_count] = 0
-        return true
-    }
+
+        /// Attempts to append the UTF-8 bytes of the given Swift `String`, returning `false` if capacity is exceeded.
+        @inlinable
+        public mutating func tryWriteString(_ string: String) -> Bool {
+            guard _count + string.utf8.count <= capacity else { return false }
+            for b in string.utf8 {
+                storage[_count] = b
+                _count += 1
+            }
+            storage[_count] = 0
+            return true
+        }
+    #endif
 
     /// Appends a formatted signed integer.
     @inlinable
@@ -333,18 +337,20 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     }
 }
 
-extension InlineString: TextOutputStream {
-    /// Appends the UTF-8 bytes of the given string. Traps if capacity is exceeded.
-    @inlinable
-    public mutating func write(_ string: String) {
-        precondition(_count + string.utf8.count <= capacity, "FixedString capacity exceeded")
-        for b in string.utf8 {
-            storage[_count] = b
-            _count += 1
+#if CORE_HAS_HOST_OS || !Embedded
+    extension InlineString: TextOutputStream {
+        /// Appends the UTF-8 bytes of the given string. Traps if capacity is exceeded.
+        @inlinable
+        public mutating func write(_ string: String) {
+            precondition(_count + string.utf8.count <= capacity, "FixedString capacity exceeded")
+            for b in string.utf8 {
+                storage[_count] = b
+                _count += 1
+            }
+            storage[_count] = 0
         }
-        storage[_count] = 0
     }
-}
+#endif
 
 extension InlineString: ExpressibleByStringLiteral {
     /// Creates a FixedString from a string literal. Traps if the literal exceeds capacity.
