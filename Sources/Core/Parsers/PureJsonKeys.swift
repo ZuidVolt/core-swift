@@ -1,4 +1,8 @@
-#if Parsers
+// Key-case mapping materializes owned Strings (both the Unicode path and the
+// ASCII byte fallback allocate [UInt8]/String) and mapKeys/camelCaseKeys/
+// snakeCaseKeys operate on the hosted-only JsonValue tree. Same owned-String
+// predicate as PureJson.swift; the ASCII differential test runs hosted.
+#if Parsers && (CORE_HAS_HOST_OS || !Embedded)
     // Sources/Core/Parsers/PureJsonKeys.swift — key-case mapping for PureJSON.
     //
     // Foundation-compatible snake_case <-> camelCase conversion, verified against
@@ -152,11 +156,11 @@
             }
         #endif
 
-        // ASCII-only key mapping core. Compiled on ALL configurations so the
-        // differential test can execute it on hosted; the `#if
-        // hasFeature(Embedded)` branches in the public entry points select it
-        // on embedded, where the Unicode implementation cannot link (the
-        // embedded stdlib ships no case-mapping tables). Non-ASCII bytes
+        // ASCII-only key mapping core, compiled with the rest of this hosted
+        // file so the differential test can compare it against the Unicode
+        // implementation; the `#if hasFeature(Embedded)` branches in the
+        // public entry points still select it where the Unicode
+        // implementation cannot link (no case-mapping tables). Non-ASCII bytes
         // (>= 0x80) are caseless and pass through unchanged — the documented
         // divergence from Unicode default casing. (Byte-based, never touches
         // `Character`: even iterating Characters links grapheme-break tables.)

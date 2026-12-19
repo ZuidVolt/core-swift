@@ -1,0 +1,4470 @@
+{
+  "entries" : [
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core18ProcessEnvironmentO6scoped9TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $scoped",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core18ProcessEnvironmentO7$scoped_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core18ProcessEnvironmentO6scoped9TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $scoped",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core18ProcessEnvironmentO7$scoped_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core2IOO7BackendV05localC09TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $localBackend",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core2IOO7BackendV06$localC0_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core2IOO7BackendV05localC09TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $localBackend",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2IOO7BackendV06$localC0_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core2IOO7ReactorV6DriverC7current9TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $current",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC8$current_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core2IOO7ReactorV6DriverC7current9TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $current",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC8$current_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core5ClockO12localBackend9TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $localBackend",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core5ClockO13$localBackend_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core5ClockO12localBackend9TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $localBackend",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core5ClockO13$localBackend_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core7EntropyO7BackendV05localC09TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $localBackend",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core7EntropyO7BackendV06$localC0_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "@__swiftmacro_4Core7EntropyO7BackendV05localC09TaskLocalfMp_.swift",
+      "function" : "one-time initialization function for $localBackend",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core7EntropyO7BackendV06$localC0_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "specialized naiveCore(n:m:eq:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core05naiveA01n1m2eqS2i_SiSbSi_SitXEtF039$s4Core10naiveUnitsySiSayxG_ACtSQRzlFSbG15_SitXEfU_SJ_Tg5SaySJGAGTf1nnc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "specialized naiveCore(n:m:eq:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core05naiveA01n1m2eqS2i_SiSbSi_SitXEtF039$s4Core10naiveUnitsySiSayxG_ACtSQRzlFSbG22_SitXEfU_s6UInt32V_Tg5Says0O0VGAITf1nnc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "specialized naiveCore(n:m:eq:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core05naiveA01n1m2eqS2i_SiSbSi_SitXEtF048$s4Core17editDistanceBytesySiAA8ByteSpanV_ADtFSbH9_SitXEfU_AA0jK0VAHTf1nnc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "editDistanceBytes(_:_:using:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core17editDistanceBytes__5usingSiSgAA8ByteSpanV_AfA5ArenaVztF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "specialized String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFSays6UInt32VG_s5NeverOTg5065$s4Core13decodeScalars33_39FFBA6F15F760BC3DC672AD2B545698LLySays6f10VGSSFAfA10cD6VXEfU_Tf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "specialized closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxSRys5UInt8VGKXEfU_Says6UInt32VG_s5NeverOTg5065$s4Core13decodeScalars33_39FFBA6F15F760BC3DC672AD2B545698LLySays6g10VGSSFAfA10cD6VXEfU_Tf1nc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "specialized closure #2 in implicit closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxyKXEfu_xyKXEfU0_Says6UInt32VG_s5NeverOTg5065$s4Core13decodeScalars33_39FFBA6F15F760BC3DC672AD2B545698LLySays6f10VGSSFAfA10cD6VXEfU_Tf1nc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Algorithms\/EditDistance.swift",
+      "function" : "specialized closure #1 in closure #2 in implicit closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxyKXEfu_xyKXEfU0_xSRys5UInt8VGKXEfU_Says6UInt32VG_s5NeverOTg5065$s4Core13decodeScalars33_39FFBA6F15F760BC3DC672AD2B545698LLySays6g10VGSSFAfA10cD6VXEfU_Tf1nc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Assertions\/Panic.swift",
+      "function" : "static Panic.withHook<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core5PanicO8withHookyxAA0B7HandlerV_xyYaq_YKXEtYaKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Assertions\/Panic.swift",
+      "function" : "static Panic.withHook<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core5PanicO8withHookyxAA0B7HandlerV_xyq_YKXEtKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Assertions\/RuntimeAssertions.swift",
+      "function" : "runtimeAssert(_:_:file:line:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core13runtimeAssert__4file4lineySbyXK_SSyXKs12StaticStringVSutF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Assertions\/RuntimeAssertions.swift",
+      "function" : "runtimePrecondition(positive:negative:_:file:line:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core19runtimePrecondition8positive8negative_4file4lineySbyXK_SbyXKSSyXKs12StaticStringVSutF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Assertions\/RuntimeAssertions.swift",
+      "function" : "runtimePrecondition(_:_:file:line:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core19runtimePrecondition__4file4lineySbyXK_SSyXKs12StaticStringVSutF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Assertions\/RuntimeAssertions.swift",
+      "function" : "runtimeAssertDynamic(_:_:file:line:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core20runtimeAssertDynamic__4file4lineySbyXK_SSyXKs12StaticStringVSutF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Assertions\/RuntimeAssertions.swift",
+      "function" : "runtimePostcondition(positive:negative:_:file:line:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core20runtimePostcondition8positive8negative_4file4lineySbyXK_SbyXKSSyXKs12StaticStringVSutF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Assertions\/RuntimeAssertions.swift",
+      "function" : "runtimePostcondition(_:_:file:line:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core20runtimePostcondition__4file4lineySbyXK_SSyXKs12StaticStringVSutF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "Array<A>.withMutableByteSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core3HexO6decodeySays5UInt8VGSSAC11DecodeErrorOYKFZs6ResultOyAgIGSRyAFGXEfU_AGyAIYKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in List<>.withByteSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListVAAs5UInt8VRszrlE12withByteSpanyqd__qd__AA0eF0Vqd_0_YKXEKs5ErrorRd_0_r0_lFqd__s0F0VyAEGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in List<>.withByteReader<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListVAAs5UInt8VRszrlE14withByteReaderyqd__qd__AA0eF0Vzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__AA0E4SpanVKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "List<>.withByteWriter<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListVAAs5UInt8VRszrlE14withByteWriteryqd__qd__AA0eF0Vzqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "List<>.withMutableByteSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListVAAs5UInt8VRszrlE19withMutableByteSpanyqd__qd__AA0efG0Vzqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "Array<A>.withMutableByteSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core6Base64O6decode_8alphabet7paddingSays5UInt8VGSS_AC8AlphabetOAC7PaddingOtAC11DecodeErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in Array.withMutableSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSa4CoreE15withMutableSpanyqd__qd__s0cD0VyxGzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SryxGzKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in Array.withSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSa4CoreE8withSpanyqd__qd__s0C0VyxGqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SRyxGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in Array<A>.withByteReader<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSa4Cores5UInt8VRszlE14withByteReaderyqd__qd__AA0dE0Vzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__AA0D4SpanVKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "Array<A>.withByteWriter<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSa4Cores5UInt8VRszlE14withByteWriteryqd__qd__AA0dE0Vzqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in Array<A>.withByteWriter<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSa4Cores5UInt8VRszlE14withByteWriteryqd__qd__AA0dE0Vzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SryACGzKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "Array<A>.withMutableByteSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSa4Cores5UInt8VRszlE19withMutableByteSpanyqd__qd__AA0deF0Vzqd_0_YKXEqd_0_YKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in ContiguousArray.withMutableSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$ss15ContiguousArrayV4CoreE15withMutableSpanyqd__qd__s0eF0VyxGzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SryxGzKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in ContiguousArray.withSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$ss15ContiguousArrayV4CoreE8withSpanyqd__qd__s0E0VyxGqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SRyxGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in ContiguousArray<A>.withByteReader<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$ss15ContiguousArrayV4Cores5UInt8VRszlE14withByteReaderyqd__qd__AC0fG0Vzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__AC0F4SpanVKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "ContiguousArray<A>.withByteWriter<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$ss15ContiguousArrayV4Cores5UInt8VRszlE14withByteWriteryqd__qd__AC0fG0Vzqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "closure #1 in ContiguousArray<A>.withByteWriter<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$ss15ContiguousArrayV4Cores5UInt8VRszlE14withByteWriteryqd__qd__AC0fG0Vzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SryAEGzKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Array+Span.swift",
+      "function" : "ContiguousArray<A>.withMutableByteSpan<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$ss15ContiguousArrayV4Cores5UInt8VRszlE19withMutableByteSpanyqd__qd__AC0fgH0Vzqd_0_YKXEqd_0_YKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Base64.swift",
+      "function" : "static Base64.decode(_:into:alphabet:padding:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core6Base64O6decode_4into8alphabet7paddingSRys5UInt8VGAA8ByteSpanV_AA5ArenaVzAC8AlphabetOAC7PaddingOtAC11DecodeErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Base64.swift",
+      "function" : "static Base64.encode(_:into:alphabet:padding:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core6Base64O6encode_4into8alphabet7paddingSRys5UInt8VGSgAA8ByteSpanV_AA5ArenaVzAC8AlphabetOAC7PaddingOtFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/ByteSpan.swift",
+      "function" : "ByteSpan.debugDescription.getter",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8ByteSpanV16debugDescriptionSSvg",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/FixedList.swift",
+      "function" : "FixedList.subscript.modify",
+      "kind" : "coroutine",
+      "mangled" : "$s4Core9FixedListVyq_SiciM",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/FixedList.swift",
+      "function" : "FixedList.subscript.read",
+      "kind" : "coroutine",
+      "mangled" : "$s4Core9FixedListVyq_Sicir",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashMap.swift",
+      "function" : "closure #1 in HashMap.forEach<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core7HashMapV7forEachyyyx_q_tqd__YKXEKs5ErrorRd__lFySiKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashMap.swift",
+      "function" : "HashMap.subscript.setter",
+      "kind" : "coroutine",
+      "mangled" : "$s4Core7HashMapV_7defaultq_x_q_yXKtcis",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashSet.swift",
+      "function" : "closure #1 in HashSet.forEach<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core7HashSetV7forEachyyyxqd__YKXEKs5ErrorRd__lFySiKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashUtilities.swift",
+      "function" : "swissForEachOccupiedSlot<A>(ctrl:capacity:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core24swissForEachOccupiedSlot4ctrl8capacity_ySPys5UInt8VG_SiySixYKXEtKs5ErrorRzlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashUtilities.swift",
+      "function" : "HashMap.forEach<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core7HashMapV7forEachyyyx_q_tqd__YKXEKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/HashUtilities.swift",
+      "function" : "HashSet.forEach<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core7HashSetV7forEachyyyxqd__YKXEKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Hex.swift",
+      "function" : "static Hex.decode(_:into:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core3HexO6decode_4intoSRys5UInt8VGAA8ByteSpanV_AA5ArenaVztAC11DecodeErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Hex.swift",
+      "function" : "static Hex.encode(_:into:uppercase:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core3HexO6encode_4into9uppercaseSRys5UInt8VGSgAA8ByteSpanV_AA5ArenaVzSbtFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineByteBuffer.swift",
+      "function" : "InlineByteBuffer.withMutableSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core16InlineByteBufferV15withMutableSpanyqd__qd__AA0fcG0Vzqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineHashMap.swift",
+      "function" : "InlineHashMap.forEach<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core13InlineHashMapV7forEachyyyq__q0_tqd__YKXEKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineHashMap.swift",
+      "function" : "InlineHashMap.subscript.setter",
+      "kind" : "coroutine",
+      "mangled" : "$s4Core13InlineHashMapV_7defaultq0_q__q0_yXKtcis",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineHashSet.swift",
+      "function" : "InlineHashSet.forEach<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core13InlineHashSetV7forEachyyyq_qd__YKXEKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineList.swift",
+      "function" : "closure #1 in InlineList.withMutableSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10InlineListV15withMutableSpanyqd__qd__s0eF0Vyq_Gzqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SwKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineList.swift",
+      "function" : "InlineList.withSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10InlineListV8withSpanyqd__qd__s0E0Vyq_Gqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
+      "function" : "InlineString.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core12InlineStringV04withC4Spanyqd__qd__AA0cE0Vqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
+      "function" : "closure #1 in InlineString.withCString<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core12InlineStringV11withCStringyqd__qd__SPys4Int8VGqd_0_YKXEKs5ErrorRd_0_r0_lFqd__SRys5UInt8VGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
+      "function" : "InlineString.withTransaction<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core12InlineStringV15withTransactionyS2bACyxGzqd__YKXEKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/InlineString.swift",
+      "function" : "InlineString.withSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core12InlineStringV8withSpanyqd__qd__s0E0Vys5UInt8VGqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "List.firstIndex<A>(where:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListV10firstIndex5whereSiSgSbxqd__YKXE_tKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "List.withMutableSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListV15withMutableSpanyqd__qd__s0dE0VyxGzqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "List.forEach<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListV7forEachyyyxqd__YKXEKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "List.contains<A>(where:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListV8contains5whereS2bxqd__YKXE_tKs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "List.withSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListV8withSpanyqd__qd__s0D0VyxGqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "List.subscript.modify",
+      "kind" : "coroutine",
+      "mangled" : "$s4Core4ListVyxSiciM",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "specialized OwnedEnv.withSpans<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core8OwnedEnvV9withSpansyxxs4SpanVys5UInt8VG_AFySiGtq_YKXEKs5ErrorR_r0_lFyt_sAK_pTg50187$s4Core10SubprocessO5spawn_9arguments11environment13argv0Override16workingDirectory15platformOptions11preparation5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA10ExecutableV_AA9b10ArgsVAA0U3c6VSays5g22VGSgSSSgAA08PlatformK0x42S11PreparationVSgAA11RedirectionOnA7_nA7_nv31AllocatorVAA2IOO7BackendVtA11_5h8OYKFZys4F21VyAYG_A17_ySiGtKXEfU_Tf1ncn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/List.swift",
+      "function" : "specialized closure #1 in OwnedArgs.withSpans<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core9OwnedArgsV9withSpansyxxs4SpanVys5UInt8VG_AFySiGtq_YKXEKs5ErrorR_r0_lFxAIKXEfU_yt_sAK_pTg50187$s4Core10SubprocessO5spawn_9arguments11environment13argv0Override16workingDirectory15platformOptions11preparation5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA10ExecutableV_AA9bc15VAA0U3EnvVSays5g22VGSgSSSgAA08PlatformK0w42S11PreparationVSgAA11RedirectionOnA7_nA7_nv31AllocatorVAA2IOO7BackendVtA11_5h8OYKFZys4F21VyAYG_A17_ySiGtKXEfU_Tf1nnnc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "closure #1 in InlineList<>.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10InlineListVAAs5UInt8VRs_rlE14withStringSpanyqd__qd__AA0fG0Vqd_0_YKXEKs5ErrorRd_0_r0_lFqd__s0G0VyAEGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 20,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "static FS.copy(from:to:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO4copy4from2toySS_SStAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "closure #1 in List<>.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core4ListVAAs5UInt8VRszrlE14withStringSpanyqd__qd__AA0eF0Vqd_0_YKXEKs5ErrorRd_0_r0_lFqd__s0F0VyAEGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "closure #1 in FixedList<>.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core9FixedListVAAs5UInt8VRs_rlE14withStringSpanyqd__qd__AA0fG0Vqd_0_YKXEKs5ErrorRd_0_r0_lFqd__s0G0VyAEGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "String.forEachLine<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE11forEachLineyyyAA10StringSpanV_SitxYKXEKs5ErrorRzlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "specialized String.forEachLine<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE11forEachLineyyyAA10StringSpanV_SitxYKXEKs5ErrorRzlFs5NeverO_Tg5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "specialized String.withPathSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE12withPathSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFyt_s5NeverOTg5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "specialized String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFSSSg_s5NeverOTg505$sSS4a58E20replacingOccurrences2of4with8maxBytesSSSgSS_SSSitFAfA10cD14VXEfU_AfHXEfU_SSADSiSays5UInt8VGTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "specialized String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFSSSg_s5NeverOTg5083$s4Core9VirtualIOC8realpath4path3buf5counts5Int32VSS_SvSgSitFAIytz_tYTXEfU_SSSgAA10cD6VXEfU_Tf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxSRys5UInt8VGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "specialized closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxSRys5UInt8VGKXEfU_SSSg_s5NeverOTg5083$s4Core9VirtualIOC8realpath4path3buf5counts5Int32VSS_SvSgSitFAIytz_tYTXEfU_SSSgAA10cD6VXEfU_Tf1nc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "specialized closure #2 in implicit closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxyKXEfu_xyKXEfU0_SSSg_s5NeverOTg5083$s4Core9VirtualIOC8realpath4path3buf5counts5Int32VSS_SvSgSitFAIytz_tYTXEfU_SSSgAA10cD6VXEfU_Tf1nc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "closure #1 in closure #2 in implicit closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxyKXEfu_xyKXEfU0_xSRys5UInt8VGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "specialized closure #1 in closure #2 in implicit closure #1 in String.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE14withStringSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxyKXEfu_xyKXEfU0_xSRys5UInt8VGKXEfU_SSSg_s5NeverOTg5083$s4Core9VirtualIOC8realpath4path3buf5counts5Int32VSS_SvSgSitFAIytz_tYTXEfU_SSSgAA10cD6VXEfU_Tf1nc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan+Bridge.swift",
+      "function" : "StaticString.withStringSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$ss12StaticStringV4CoreE04withB4SpanyxxAC0bE0Vq_YKXEKs5ErrorR_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan.swift",
+      "function" : "StringSpan.forEachSplit<A>(separator:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10StringSpanV12forEachSplit9separator_ys5UInt8V_yACxYKXEtKs5ErrorRzlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan.swift",
+      "function" : "StringSpan.forEachToken<A>(delimiters:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10StringSpanV12forEachToken10delimiters_yAC_yACxYKXEtKs5ErrorRzlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/StringSpan.swift",
+      "function" : "StringSpan.withUnsafeBufferPointer<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10StringSpanV23withUnsafeBufferPointeryxxSRys5UInt8VGq_YKXEKs5ErrorR_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/Strings.swift",
+      "function" : "closure #1 in String.forEachLine<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE11forEachLineyyyAA10StringSpanV_SitxYKXEKs5ErrorRzlFyADKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/DataStructures\/Strings.swift",
+      "function" : "specialized closure #1 in String.forEachLine<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE11forEachLineyyyAA10StringSpanV_SitxYKXEKs5ErrorRzlFyADKXEfU_s5NeverO_Tg5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/DataStructures\/Strings.swift",
+      "function" : "closure #1 in closure #1 in String.replacingOccurrences(of:with:maxBytes:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSS4CoreE20replacingOccurrences2of4with8maxBytesSSSgSS_SSSitFAfA10StringSpanVXEfU_AfHXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/Optional+Extensions.swift",
+      "function" : "Optional.unwrap<A>(default:recording:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSq4CoreE6unwrap7default9recordingAA11OutcomeBaseVyxqd__Sayqd__GGx_qd__yXKts8SendableRzs5ErrorRd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/Outcome.swift",
+      "function" : "OutcomeBase.unpack<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core11OutcomeBaseV6unpackyqd__qd__x_q0_tqd_0_YKXEKs5ErrorRd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/Result+Extensions.swift",
+      "function" : "Result.eraseToAnyError<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$ss6ResultO4CoreE15eraseToAnyErroryAByqd__s0F0_pGAByqd__qd_0_GxXEsAERd_0_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/Result+Extensions.swift",
+      "function" : "closure #1 in Result.eraseToAnyError<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$ss6ResultO4CoreE15eraseToAnyErroryAByqd__s0F0_pGAByqd__qd_0_GxXEsAERd_0_r0_lFsAE_pqd_0_XEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/ErrorHandling\/Result+Extensions.swift",
+      "function" : "Result.toOutcome<>()",
+      "kind" : "heap.runtime",
+      "mangled" : "$ss6ResultO4CoreE9toOutcomeAC0D4BaseVyxq_Sayq_GGys23ExpressibleByNilLiteralRzs8SendableRzrlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Allocator.swift",
+      "function" : "static Allocator.withDefault<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core9AllocatorV11withDefaultyxAC_xyq_YKXEtKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena+Allocator.swift",
+      "function" : "closure #1 in Arena.withAllocator<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core5ArenaV13withAllocatoryxxAA0D0Vq_YKXEKs5ErrorR_r0_lFxSpySo7CRArenaVGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena.swift",
+      "function" : "Arena.init(virtualReservation:resolvedReservation:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core5ArenaV18virtualReservation08resolvedD0ACSi_SvSgtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena.swift",
+      "function" : "Arena.init(virtualReservation:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core5ArenaV18virtualReservationACSi_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena.swift",
+      "function" : "Arena.withTemporaryScope<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core5ArenaV18withTemporaryScopeyxxACzq_YKXEKs5ErrorR_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena.swift",
+      "function" : "closure #1 in Arena.allocate<A>(_:count:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core5ArenaV8allocate_5countSryxGSgxm_Sits15BitwiseCopyableRzlFSvSgSi_SitXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/Arena.swift",
+      "function" : "Arena.init(capacity:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core5ArenaV8capacityACSi_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/BufferArena.swift",
+      "function" : "closure #1 in BufferArena.withAllocator<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core11BufferArenaV13withAllocatoryxxAA0E0Vq_YKXEKs5ErrorR_r0_lFxSpyACGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/BufferArena.swift",
+      "function" : "BufferArena.allocate<A>(_:count:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core11BufferArenaV8allocate_5countSryxGSgxm_Sits15BitwiseCopyableRzlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Memory\/BufferArena.swift",
+      "function" : "bufferArenaAllocatorProc(context:mode:size:alignment:oldPtr:oldSize:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core24bufferArenaAllocatorProc7context4mode4size9alignment6oldPtr0J4SizeSvSgAI_s5Int32VS2iAISitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/GenerationalPool.swift",
+      "function" : "SlotKey.description.getter",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core7SlotKeyV11descriptionSSvg",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/PoolAllocator.swift",
+      "function" : "closure #1 in PoolAllocator.withAllocator<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core13PoolAllocatorV04withC0yxxAA0C0Vq_YKXEKs5ErrorR_r0_lFxSpyACGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Memory\/PoolAllocator.swift",
+      "function" : "PoolAllocator.init(capacityBytes:blockSize:alignment:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core13PoolAllocatorV13capacityBytes9blockSize9alignmentACSi_S2itcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Memory\/PoolAllocator.swift",
+      "function" : "PoolAllocator.init(in:blockCount:blockSize:alignment:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core13PoolAllocatorV2in10blockCount0E4Size9alignmentACSpyAA5ArenaVG_S3itcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Entropy\/EntropyBackend.swift",
+      "function" : "Entropy.DeterministicSource.__allocating_init(seed:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core7EntropyO19DeterministicSourceC4seedAEs6UInt64V_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Entropy\/EntropyBackend.swift",
+      "function" : "static Entropy.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core7EntropyO7BackendV4withyxAE_xyYaq_YKXEtYaKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Entropy\/EntropyBackend.swift",
+      "function" : "closure #1 in static Entropy.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core7EntropyO7BackendV4withyxAE_xyYaq_YKXEtYaKs5ErrorR_r0_lFZxyYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Entropy\/EntropyBackend.swift",
+      "function" : "closure #1 in static Entropy.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core7EntropyO7BackendV4withyxAE_xyq_YKXEtKs5ErrorR_r0_lFZxyKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Entropy\/EntropyBackend.swift",
+      "function" : "static Entropy.withSeed<A, B>(_:_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core7EntropyO8withSeedyxs6UInt64V_xyYaq_YKXEtYaKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Entropy\/EntropyBackend.swift",
+      "function" : "static Entropy.withSeed<A, B>(_:_:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core7EntropyO8withSeedyxs6UInt64V_xyYaq_YKXEtYaKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Entropy\/EntropyBackend.swift",
+      "function" : "static Entropy.withSeed<A, B>(_:_:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core7EntropyO8withSeedyxs6UInt64V_xyq_YKXEtKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "static FS.currentDirectory()",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO16currentDirectorySSyAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "static FS.forEachDirectoryEntry(at:_:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core2FSO21forEachDirectoryEntry2at_yAA8PathSpanV_yAA06StringI0VXEtAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "static FS.copy(from:to:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO4copy4from2toyAA8PathSpanV_AHtAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 16,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "static FS.copy(from:to:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO4copy4from2toySS_SStAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "static FS.realpath(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO8realpathyS2SAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "closure #1 in static FS.realpath(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO8realpathyS2SAA2IOO5ErrorOYKFZySPys4Int8VGXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "static FS.realpath(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO8realpathySSAA8PathSpanVAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS.swift",
+      "function" : "closure #1 in static FS.realpath(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO8realpathySSAA8PathSpanVAA2IOO5ErrorOYKFZySPys4Int8VGXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BlockingExecutor.swift",
+      "function" : "static FS.withBlockingIO<A, B>(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO14withBlockingIOyxxyYbq_YKXEYaq_YKs8SendableRzs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BlockingExecutor.swift",
+      "function" : "one-time initialization function for shared",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core2FSO16BlockingExecutorC6shared_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BlockingExecutor.swift",
+      "function" : "one-time initialization function for shared",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2FSO16BlockingExecutorC6shared_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS\/BlockingExecutor.swift",
+      "function" : "FS.BlockingExecutor.Context.init()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO16BlockingExecutorC7ContextCAGycfc",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BlockingExecutor.swift",
+      "function" : "FS.BlockingExecutor.__allocating_init(threads:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2FSO16BlockingExecutorC7threadsAESi_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BlockingExecutor.swift",
+      "function" : "FS.BlockingExecutor.init(threads:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2FSO16BlockingExecutorC7threadsAESi_tcfc",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS\/BlockingExecutor.swift",
+      "function" : "FS.BlockingExecutor.init(threads:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO16BlockingExecutorC7threadsAESi_tcfc",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readOutcome(into:maxBytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV11readOutcome4into8maxBytesAA0F4BaseVySiAA2IOO5ErrorOSayANGGAA4ListVys5UInt8VGz_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readOutcome(into:maxBytes:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV11readOutcome4into8maxBytesAA0F4BaseVySiAA2IOO5ErrorOSayANGGAA4ListVys5UInt8VGz_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readOutcome(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV11readOutcome4intoAA0F4BaseVySiAA2IOO5ErrorOSayAMGGAA15MutableByteSpanVz_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readOutcome(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV11readOutcome4intoAA0F4BaseVySiAA2IOO5ErrorOSayAMGGSays5UInt8VGz_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readStringSpan<A>(into:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO12BorrowedFileV14readStringSpan4into_xAA5ArenaVz_xAA0fG0VKXEtKlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExactOutcome(into:count:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV16readExactOutcome4into5countAA0G4BaseVySiAA2IOO5ErrorOSayANGGAA4ListVys5UInt8VGz_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExactOutcome(into:count:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV16readExactOutcome4into5countAA0G4BaseVySiAA2IOO5ErrorOSayANGGAA4ListVys5UInt8VGz_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExactOutcome(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV16readExactOutcome4intoAA0G4BaseVySiAA2IOO5ErrorOSayAMGGAA15MutableByteSpanVz_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExactOutcome(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV16readExactOutcome4intoAA0G4BaseVySiAA2IOO5ErrorOSayAMGGSays5UInt8VGz_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.read(into:maxBytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV4read4into8maxBytesSiAA4ListVys5UInt8VGz_SitAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.read(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV4read4intoSiSays5UInt8VGz_tAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.pread(into:offset:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV5pread4into6offsetSiSays5UInt8VGz_s5Int64VtAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.pread(into:maxBytes:offset:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV5pread4into8maxBytes6offsetSiAA4ListVys5UInt8VGz_Sis5Int64VtAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.writev(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV6writevySiSaySWGAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readAll(into:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV7readAll4intoSRys5UInt8VGAA5ArenaVz_tAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readAll<let A>(into:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV7readAll4intoSiAA16InlineByteBufferVyxGz_tAA2IOO5ErrorOYKSiRVzlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readAll(into:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV7readAll4intoSiAA4ListVys5UInt8VGz_tAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readAll<A>(into:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO12BorrowedFileV7readAll4into_xAA5ArenaVz_xAA8ByteSpanVKXEtKlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readAll()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV7readAllSays5UInt8VGyAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.withLock<A>(operation:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO12BorrowedFileV8withLock9operation_xAC0F9OperationV_xyKXEtKlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExact(into:count:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO12BorrowedFileV9readExact4into5countyAA4ListVys5UInt8VGz_SitAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExact(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO12BorrowedFileV9readExact4intoySays5UInt8VGz_tAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readOutcome(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV11readOutcome4intoAA0E4BaseVySiAA2IOO5ErrorOSayAMGGAA15MutableByteSpanVz_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.File.readExactOutcome(into:count:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO4FileV16readExactOutcome4into5countAA0F4BaseVySiAA2IOO5ErrorOSayANGGAA4ListVys5UInt8VGz_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExactOutcome(into:count:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV16readExactOutcome4into5countAA0F4BaseVySiAA2IOO5ErrorOSayANGGAA4ListVys5UInt8VGz_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExactOutcome(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV16readExactOutcome4intoAA0F4BaseVySiAA2IOO5ErrorOSayAMGGAA15MutableByteSpanVz_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExactOutcome(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV16readExactOutcome4intoAA0F4BaseVySiAA2IOO5ErrorOSayAMGGSays5UInt8VGz_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.read(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV4read4intoSiSays5UInt8VGz_tAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.pread(into:offset:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV5pread4into6offsetSiSays5UInt8VGz_s5Int64VtAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.File.readExact(into:count:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO4FileV9readExact4into5countyAA4ListVys5UInt8VGz_SitAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/BorrowedFile.swift",
+      "function" : "FS.BorrowedFile.readExact(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV9readExact4intoySays5UInt8VGz_tAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.readBefore(into:timeout:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV10readBefore4into7timeoutSiAA15MutableByteSpanVz_AA8DurationVtYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.readBefore(into:timeout:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV10readBefore4into7timeoutSiSays5UInt8VGz_AA8DurationVtYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.readBefore(into:deadline:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV10readBefore4into8deadlineSiAA15MutableByteSpanVz_AA7InstantVtYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.readBefore(into:deadline:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV10readBefore4into8deadlineSiSays5UInt8VGz_AA7InstantVtYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.readBefore(into:deadline:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2FSO4FileV10readBefore4into8deadlineSiSays5UInt8VGz_AA7InstantVtYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.writeAsync(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV10writeAsync4fromSiAA8ByteSpanV_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.writeAsync(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV10writeAsync4fromSiSays5UInt8VG_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.readAsync(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV9readAsync4intoSiAA15MutableByteSpanVz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "FS.File.readAsync(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV9readAsync4intoSiSays5UInt8VGz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "IO.Pipe.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO4PipeV4read4intoSiAA15MutableByteSpanVz_tYaAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "IO.Pipe.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO4PipeV4read4intoSiSays5UInt8VGz_tYaAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File+Async.swift",
+      "function" : "IO.Pipe.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO4PipeV5write4fromSiSays5UInt8VG_tYaAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File.swift",
+      "function" : "static FS.File.withBackend<A, B>(_:_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2FSO4FileV11withBackendyxAA2IOO0E0V_xyYaq_YKXEtYaKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File.swift",
+      "function" : "static FS.File.withOpen<A>(path:flags:permissions:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO4FileV8withOpen4path5flags11permissions_xAA10StringSpanV_AC5FlagsVAC11PermissionsVxAEzKXEtKlFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File.swift",
+      "function" : "static FS.File.withOpen<A>(path:flags:permissions:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO4FileV8withOpen4path5flags11permissions_xAA8PathSpanV_AC5FlagsVAC11PermissionsVxAEzKXEtKlFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/FS\/File.swift",
+      "function" : "static FS.File.withOpen<A>(path:flags:permissions:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2FSO4FileV8withOpen4path5flags11permissions_xSS_AC5FlagsVAC11PermissionsVxAEzKXEtKlFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "AsyncLineSequence.makeAsyncIterator()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core17AsyncLineSequenceV04makeB8IteratorAC0bF0CyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "AsyncLineSequence.AsyncIterator.next()",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core17AsyncLineSequenceV0B8IteratorC4nextSSSgyYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "AsyncLineSequence.AsyncIterator.next()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core17AsyncLineSequenceV0B8IteratorC4nextSSSgyYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "AsyncLineSequence.AsyncIterator.init(state:isAuthorized:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core17AsyncLineSequenceV0B8IteratorC5state12isAuthorizedAeC15DescriptorStateC_Sbtc33_38187BAB29F3F1FF9228232D5281AECELlfc",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "protocol witness for AsyncIteratorProtocol.next() in conformance AsyncLineSequence.AsyncIterator",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core17AsyncLineSequenceV0B8IteratorCScIAAScI4next7ElementQzSgyYaKFTW",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "protocol witness for AsyncIteratorProtocol.next() in conformance AsyncLineSequence.AsyncIterator",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core17AsyncLineSequenceV0B8IteratorCScIAAScI4next7ElementQzSgyYaKFTW",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 16,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "AsyncLineSequence.DescriptorState.init(rawFd:maxLineLength:backend:separator:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core17AsyncLineSequenceV15DescriptorStateC5rawFd03maxC6Length7backend9separatorAEs5Int32V_SiAA2IOO7BackendVAC9SeparatorOtcfc",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "AsyncLineSequence.init(owningFd:maxLineLength:backend:separator:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core17AsyncLineSequenceV8owningFd03maxC6Length7backend9separatorACs5Int32V_SiAA2IOO7BackendVAC9SeparatorOtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "SubprocessOutputSequence.lines(using:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV5lines5usingAA09AsyncLineD0VAG9SeparatorO_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "SubprocessOutputSequence.lines.getter",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV5linesAA09AsyncLineD0Vvg",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "FS.File.lines(maxLineLength:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2FSO4FileV5lines13maxLineLengthAA05AsyncF8SequenceVSi_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "Net.Socket.lines(maxLineLength:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO6SocketV5lines13maxLineLengthAA05AsyncF8SequenceVSi_tF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/AsyncLineSequence.swift",
+      "function" : "$sScIsE4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKF4Core17AsyncLineSequenceV0F8IteratorC_Tgq5",
+      "kind" : "heap.async",
+      "mangled" : "$sScIsE4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKF4Core17AsyncLineSequenceV0F8IteratorC_Tgq5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Backend+Host.swift",
+      "function" : "hostPreallocate(_:fd:bytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core15hostPreallocate_2fd5bytess5Int32VSvSg_AFs6UInt64VtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Backend+Host.swift",
+      "function" : "@objc hostPreallocate(_:fd:bytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core15hostPreallocate_2fd5bytess5Int32VSvSg_AFs6UInt64VtFTo",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Backend.swift",
+      "function" : "one-time initialization function for defaultBackend",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core2IOO7BackendV07defaultC0_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Backend.swift",
+      "function" : "static IO.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7BackendV4withyxAE_xyYaq_YKXEtYaKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Backend.swift",
+      "function" : "closure #1 in static IO.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7BackendV4withyxAE_xyYaq_YKXEtYaKs5ErrorR_r0_lFZxyYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Backend.swift",
+      "function" : "closure #1 in closure #1 in static IO.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7BackendV4withyxAE_xyYaq_YKXEtYaKs5ErrorR_r0_lFZxyYaKXEfU_xyYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Backend.swift",
+      "function" : "closure #1 in static IO.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7BackendV4withyxAE_xyq_YKXEtKs5ErrorR_r0_lFZxyKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/BufferedReader.swift",
+      "function" : "IO.BufferedReader.readAll(into:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2IOO14BufferedReaderV7readAll4intoSRys5UInt8VGAA5ArenaVz_tAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/BufferedReader.swift",
+      "function" : "IO.BufferedReader.readAll()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2IOO14BufferedReaderV7readAllSays5UInt8VGyAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/MockBackend.swift",
+      "function" : "MockBackend.__allocating_init(base:fallbackMode:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core11MockBackendC4base12fallbackModeAcA2IOO0C0V_AC08FallbackF0OtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/MockBackend.swift",
+      "function" : "static MockBackend.strict()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core11MockBackendC6strictACyFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/MockBackend.swift",
+      "function" : "@objc mbPreallocate(ctx:fd:bytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core13mbPreallocate33_8985F77095A25EF6D2ED4C5A65970BEELL3ctx2fd5bytess5Int32VSvSg_AHs6UInt64VtFTo",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Pipe+Async.swift",
+      "function" : "IO.Pipe.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO4PipeV5write4fromSiAA8ByteSpanV_tYaAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/Reactor.swift",
+      "function" : "IO.Reactor.poll(into:timeout:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2IOO7ReactorV4poll4into7timeoutSiSayAE5EventVGz_AA8DurationVSgtAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "static IO.Backend.with<A, B>(_:_:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2IOO7BackendV4withyxAE_xyYaq_YKXEtYaKs5ErrorR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #2 in IO.Reactor.WorkerContext.waitForRead(fd:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7ReactorV13WorkerContextC11waitForRead2fdys5Int32V_tYaAC5ErrorOYKFyyXEfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 6,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #1 in closure #1 in IO.Reactor.WorkerContext.waitForRead(fd:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7ReactorV13WorkerContextC11waitForRead2fdys5Int32V_tYaAC5ErrorOYKFyyYaKXEfU_ySccyytsAL_pGXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #2 in IO.Reactor.WorkerContext.waitForWrite(fd:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7ReactorV13WorkerContextC12waitForWrite2fdys5Int32V_tYaAC5ErrorOYKFyyXEfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 6,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #1 in closure #1 in IO.Reactor.WorkerContext.waitForWrite(fd:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7ReactorV13WorkerContextC12waitForWrite2fdys5Int32V_tYaAC5ErrorOYKFyyYaKXEfU_ySccyytsAL_pGXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "IO.Reactor.WorkerContext.drainWakePipe()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2IOO7ReactorV13WorkerContextC13drainWakePipe33_65634BF58466A71CBB1B7389189DBB52LLyyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "IO.Reactor.WorkerContext.runLoop()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2IOO7ReactorV13WorkerContextC7runLoopyyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #2 in IO.Reactor.WorkerContext.runLoop()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core2IOO7ReactorV13WorkerContextC7runLoopyyFyAG5StateVzYuYTXEfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "static IO.Reactor.Driver.waitForRead(fd:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd7backendys5Int32V_AC7BackendVtYaAC5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "static IO.Reactor.Driver.waitForRead(fd:deadline:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd8deadlineys5Int32V_AA7InstantVtYaAC5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #1 in static IO.Reactor.Driver.waitForRead(fd:deadline:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd8deadlineys5Int32V_AA7InstantVtYaAC5ErrorOYKFZyScgyytsAO_pGzYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #1 in static IO.Reactor.Driver.waitForRead(fd:deadline:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd8deadlineys5Int32V_AA7InstantVtYaAC5ErrorOYKFZyScgyytsAO_pGzYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #2 in closure #1 in static IO.Reactor.Driver.waitForRead(fd:deadline:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd8deadlineys5Int32V_AA7InstantVtYaAC5ErrorOYKFZyScgyytsAO_pGzYaKXEfU_yyYaKcfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #2 in closure #1 in static IO.Reactor.Driver.waitForRead(fd:deadline:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd8deadlineys5Int32V_AA7InstantVtYaAC5ErrorOYKFZyScgyytsAO_pGzYaKXEfU_yyYaKcfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #1 in closure #1 in static IO.Reactor.Driver.waitForRead(fd:deadline:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd8deadlineys5Int32V_AA7InstantVtYaAC5ErrorOYKFZyScgyytsAO_pGzYaKXEfU_yyYaKcfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "closure #1 in closure #1 in static IO.Reactor.Driver.waitForRead(fd:deadline:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd8deadlineys5Int32V_AA7InstantVtYaAC5ErrorOYKFZyScgyytsAO_pGzYaKXEfU_yyYaKcfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "IO.Reactor.Driver.waitForRead(fd:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fdys5Int32V_tYaAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "static IO.Reactor.Driver.waitForWrite(fd:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC12waitForWrite2fd7backendys5Int32V_AC7BackendVtYaAC5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "IO.Reactor.Driver.waitForWrite(fd:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC12waitForWrite2fdys5Int32V_tYaAC5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "static IO.Reactor.Driver.host()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC4hostAGyAC5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "IO.Reactor.Driver.__allocating_init(backend:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC7backendAgC7BackendV_tAC5ErrorOYKcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/Reactor\/ReactorDriver.swift",
+      "function" : "IO.Reactor.Driver.init(backend:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC7backendAgC7BackendV_tAC5ErrorOYKcfc",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+Hooks.swift",
+      "function" : "vPreallocate(ctx:fd:bytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core12vPreallocate3ctx2fd5bytess5Int32VSvSg_AGs6UInt64VtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+Hooks.swift",
+      "function" : "@objc vPreallocate(ctx:fd:bytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core12vPreallocate3ctx2fd5bytess5Int32VSvSg_AGs6UInt64VtFTo",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+Hooks.swift",
+      "function" : "VirtualIO.VirtualSerialPort.__allocating_init(name:baudRate:capacity:rxCapacity:txCapacity:platform:eofOnEmpty:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC0B10SerialPortC4name8baudRate8capacity10rxCapacity02txK08platform10eofOnEmptyAESS_s6UInt32VS2iSgAoA0C0O8PlatformOSbtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+Hooks.swift",
+      "function" : "VirtualIO.VirtualSerialPort.read(into:count:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9VirtualIOC0B10SerialPortC4read4into5countSiSpys5UInt8VG_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+Hooks.swift",
+      "function" : "VirtualIO.VirtualSerialPort.write(from:count:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9VirtualIOC0B10SerialPortC5write4from5countSiSPys5UInt8VG_SitF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+Network.swift",
+      "function" : "closure #1 in VirtualIO.sendTo(fd:buf:count:flags:addr:addrLen:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9VirtualIOC6sendTo2fd3buf5count5flags4addr0J3LenSis5Int32V_SVSgSiAlMs6UInt32VtFSiytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+SocketsReactorProcess.swift",
+      "function" : "closure #1 in VirtualIO.reactorPoll(reactorFd:events:maxEvents:timeoutNanos:)",
+      "kind" : "coroutine",
+      "mangled" : "$s4Core9VirtualIOC11reactorPoll0D2Fd6events9maxEvents12timeoutNanoss5Int32VAJ_SvSgAJs5Int64VtFAJytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+SocketsReactorProcess.swift",
+      "function" : "VirtualIO.processSpawn(path:argv:envp:actions:outPid:outPidFd:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9VirtualIOC12processSpawn4path4argv4envp7actions6outPid0jK2Fds5Int32VSS_SPySPys4Int8VGSgGAQSgSVSgSpyALGSgAUtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+SocketsReactorProcess.swift",
+      "function" : "VirtualIO.processSpawn(path:argv:envp:actions:outPid:outPidFd:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9VirtualIOC12processSpawn4path4argv4envp7actions6outPid0jK2Fds5Int32VSS_SPySPys4Int8VGSgGAQSgSVSgSpyALGSgAUtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+SocketsReactorProcess.swift",
+      "function" : "closure #3 in VirtualIO.processSpawn(path:argv:envp:actions:outPid:outPidFd:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9VirtualIOC12processSpawn4path4argv4envp7actions6outPid0jK2Fds5Int32VSS_SPySPys4Int8VGSgGAQSgSVSgSpyALGSgAUtFAlC_SaySSGSDyS2SGA3LtYbcSgytz_tYTXEfU1_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+SocketsReactorProcess.swift",
+      "function" : "VirtualIO.processPreparation(inheritedEnvironment:fallbackPathValue:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9VirtualIOC18processPreparation20inheritedEnvironment17fallbackPathValueAA07ProcessE0VSaySays5UInt8VGG_SSSgtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO+SocketsReactorProcess.swift",
+      "function" : "VirtualIO.registerProcessHandler(path:handler:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9VirtualIOC22registerProcessHandler4path7handlerySS_s5Int32VAC_SaySSGSDyS2SGA3HtYbctF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "VirtualIO.VirtualFile.__allocating_init(data:permissions:mtimeNanos:isPipe:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC0B4FileC4data11permissions10mtimeNanos6isPipeAESays5UInt8VG_AA2FSO11PermissionsVs5Int64VSbtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "VirtualIO.VirtualSocket.__allocating_init(domain:type:protocolNumber:isNonBlocking:rxCapacity:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC0B6SocketC6domain4type14protocolNumber13isNonBlocking10rxCapacityAEs5Int32V_A2LSbSitcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "VirtualIO.VirtualReactor.__allocating_init()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC0B7ReactorCAEycfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "VirtualIO._openLocked(path:flags:mode:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC11_openLocked4path5flags4modes5Int32VSS_AIs6UInt32VtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "VirtualIO.preallocate(fd:bytes:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core9VirtualIOC11preallocate2fd5bytess5Int32VAH_s6UInt64VtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "VirtualIO._socketLocked(domain:type:protocolNumber:nonblocking:cloexec:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC13_socketLocked6domain4type14protocolNumber11nonblocking7cloexecs5Int32VAK_A4KtF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "closure #1 in VirtualIO.reactorCreate(cloexec:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC13reactorCreate7cloexecs5Int32VAG_tFAGytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "closure #1 in VirtualIO.pipe(fds:flags:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC4pipe3fds5flagss5Int32VSpyAHGSg_AHtFAHytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "static VirtualIO.linux()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC5linuxACyFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "closure #1 in VirtualIO.mkdir(path:permissions:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC5mkdir4path11permissionss5Int32VSS_s6UInt32VtFAHytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "closure #1 in VirtualIO.write(fd:buf:count:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9VirtualIOC5write2fd3buf5countSis5Int32V_SVSgSitFSiytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "static VirtualIO.darwin()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC6darwinACyFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "closure #1 in VirtualIO.pwrite(fd:buf:count:offset:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9VirtualIOC6pwrite2fd3buf5count6offsetSis5Int32V_SVSgSis5Int64VtFSiytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "closure #1 in VirtualIO.connect(fd:addr:addrlen:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC7connect2fd4addr7addrlens5Int32VAI_SVSgs6UInt32VtFAIytz_tYTXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/IO\/VirtualIO.swift",
+      "function" : "VirtualIO.__allocating_init(platform:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9VirtualIOC8platformA2C17SimulatedPlatformO_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net.swift",
+      "function" : "static Net.connectUnix(to:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO11connectUnix2toAC0D6StreamVAC7AddressO_tYaAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net.swift",
+      "function" : "static Net.connect(to:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO7connect2toAC9TcpStreamVAC7AddressO_tYaAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Address.swift",
+      "function" : "closure #1 in Net.Address.withSockAddr<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core3NetO7AddressO12withSockAddryxxSV_s6UInt32Vtq_YKXEKs5ErrorR_r0_lFxSryAHGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.TcpListener.IntoIncoming.init(rawFd:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO11TcpListenerV12IntoIncomingV5rawFdAGs5Int32V_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.TcpListener.intoIncoming()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO11TcpListenerV12intoIncomingAE04IntoF0VyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.TcpListener.incoming()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO11TcpListenerV8incomingAE12IntoIncomingVyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.UnixListener.IntoIncoming.init(rawFd:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO12UnixListenerV12IntoIncomingV5rawFdAGs5Int32V_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.UnixListener.intoIncoming()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO12UnixListenerV12intoIncomingAE04IntoF0VyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.UnixListener.incoming()",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO12UnixListenerV8incomingAE12IntoIncomingVyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.IncomingSockets.OwnedListener.__allocating_init(rawFd:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO15IncomingSocketsV13OwnedListenerC5rawFdAGs5Int32V_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.IncomingSockets.next()",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO15IncomingSocketsV4nextAC6SocketVSgyYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/IncomingSockets.swift",
+      "function" : "Net.IncomingSockets.init(rawFd:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core3NetO15IncomingSocketsV5rawFdAEs5Int32V_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.tryRead(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core3NetO10UnixStreamV7tryRead4intoAA2IOO11AsyncResultOy_SiGSays5UInt8VGz_tAI5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.TcpListener.acceptWithAddress(nonBlocking:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO11TcpListenerV17acceptWithAddress11nonBlockingAE8AcceptedVSb_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.TcpListener.accept(nonBlocking:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO11TcpListenerV6accept11nonBlockingAC0C6StreamVSb_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.UnixListener.acceptWithAddress(nonBlocking:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO12UnixListenerV17acceptWithAddress11nonBlockingAE8AcceptedVSb_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.UnixListener.accept(nonBlocking:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO12UnixListenerV6accept11nonBlockingAC0C6StreamVSb_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.acceptWithAddress(nonBlocking:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO6SocketV17acceptWithAddress11nonBlockingAE8AcceptedVSb_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO6SocketV4read4intoSiAA15MutableByteSpanVz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO6SocketV4read4intoSiSays5UInt8VGz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.tryRead(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core3NetO6SocketV4read4intoSiSays5UInt8VGz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO6SocketV5write4fromSiAA8ByteSpanV_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO6SocketV5write4fromSiSays5UInt8VG_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.accept(nonBlocking:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO6SocketV6accept11nonBlockingAESb_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.connect(to:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO6SocketV7connect2toyAC7AddressO_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.tryRead(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core3NetO6SocketV7tryRead4intoAA2IOO11AsyncResultOy_SiGSays5UInt8VGz_tAI5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.tryRead(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core3NetO8ReadHalfV03tryC04intoAA2IOO11AsyncResultOy_SiGSays5UInt8VGz_tAI5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Socket+Async.swift",
+      "function" : "Net.Socket.tryRead(into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core3NetO9TcpStreamV7tryRead4intoAA2IOO11AsyncResultOy_SiGSays5UInt8VGz_tAI5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Split.swift",
+      "function" : "Net.ReadHalf.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO8ReadHalfV4read4intoSiAA15MutableByteSpanVz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Split.swift",
+      "function" : "Net.ReadHalf.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO8ReadHalfV4read4intoSiSays5UInt8VGz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Split.swift",
+      "function" : "Net.ReadHalf.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO8ReadHalfV4read4intoSiSrys5UInt8VG_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Split.swift",
+      "function" : "Net.WriteHalf.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9WriteHalfV5write4fromSiAA8ByteSpanV_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Split.swift",
+      "function" : "Net.WriteHalf.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9WriteHalfV5write4fromSiSRys5UInt8VG_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Socket\/Split.swift",
+      "function" : "Net.WriteHalf.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9WriteHalfV5write4fromSiSays5UInt8VG_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Tcp.swift",
+      "function" : "Net.TcpListener.IntoIncoming.next()",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO11TcpListenerV12IntoIncomingV4nextAC0C6StreamVSgyYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Tcp.swift",
+      "function" : "Net.TcpStream.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9TcpStreamV4read4intoSiAA15MutableByteSpanVz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Tcp.swift",
+      "function" : "Net.TcpStream.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9TcpStreamV4read4intoSiSays5UInt8VGz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Tcp.swift",
+      "function" : "Net.TcpStream.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9TcpStreamV5write4fromSiAA8ByteSpanV_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Tcp.swift",
+      "function" : "Net.TcpStream.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9TcpStreamV5write4fromSiSays5UInt8VG_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Tcp.swift",
+      "function" : "static Net.TcpStream.connect(to:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO9TcpStreamV7connect2toAeC7AddressO_tYaAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/URL\/URL.swift",
+      "function" : "closure #1 in Net.FixedURL.init(parsing:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core3NetO8FixedURLV7parsingAEy_xGSS_tAA2IOO5ErrorOYKcfcAgA10StringSpanVKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Unix.swift",
+      "function" : "Net.UnixStream.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO10UnixStreamV4read4intoSiAA15MutableByteSpanVz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Unix.swift",
+      "function" : "Net.UnixStream.read(into:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO10UnixStreamV4read4intoSiSays5UInt8VGz_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Unix.swift",
+      "function" : "Net.UnixStream.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO10UnixStreamV5write4fromSiAA8ByteSpanV_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Unix.swift",
+      "function" : "Net.UnixStream.write(from:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO10UnixStreamV5write4fromSiSays5UInt8VG_tYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Unix.swift",
+      "function" : "static Net.UnixStream.connect(to:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO10UnixStreamV7connect2toAeC7AddressO_tYaAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Net\/Unix.swift",
+      "function" : "Net.UnixListener.IntoIncoming.next()",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core3NetO12UnixListenerV12IntoIncomingV4nextAC0C6StreamVSgyYaAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C, D>(executable:arguments:environment:workingDirectory:platformOptions:preparation:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run10executable9arguments11environment16workingDirectory15platformOptions11preparation5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVSSSgAA08PlatformJ0VAA18ProcessPreparationVSgq_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0R0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA14OutputProtocolR0_AA19ErrorOutputProtocolR1_Ri_zr2_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C>(executable:arguments:environment:workingDirectory:platformOptions:preparation:input:output:error:allocator:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run10executable9arguments11environment16workingDirectory15platformOptions11preparation5input6output5error9allocator7backendAA15ExecutionResultVyytq_q0_GAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVSSSgAA08PlatformJ0VAA18ProcessPreparationVSgxq_q0_AA9AllocatorVAA2IOO7BackendVtYaKAA13InputProtocolRzAA14OutputProtocolR_AA19ErrorOutputProtocolR0_r1_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C>(executable:arguments:environment:workingDirectory:platformOptions:preparation:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run10executable9arguments11environment16workingDirectory15platformOptions11preparation6output5error9allocator7backend4bodyAA15ExecutionResultVyxq_q0_GAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVSSSgAA08PlatformJ0VAA18ProcessPreparationVSgq_q0_AA9AllocatorVAA2IOO7BackendVxAA0Q0VyAA7NoInputVq_q0_GYaKXEtYaKs8SendableRzAA14OutputProtocolR_AA19ErrorOutputProtocolR0_Ri_zr1_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 7,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZyyYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 5,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in closure #1 in static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZyyYaKXEfU_yScgyAA05_TaskK033_786EE299B5F47399F3E45D57E8353989LLOy0S4TypeQy0_A4_Qy1_Gs0T0_pGzYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in closure #1 in static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZyyYaKXEfU_yScgyAA05_TaskK033_786EE299B5F47399F3E45D57E8353989LLOy0S4TypeQy0_A4_Qy1_Gs0T0_pGzYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #2 in closure #1 in closure #1 in static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZyyYaKXEfU_yScgyAA05_TaskK033_786EE299B5F47399F3E45D57E8353989LLOy0S4TypeQy0_A4_Qy1_Gs0T0_pGzYaKXEfU_A7_yYaKcfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #3 in closure #1 in closure #1 in static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZyyYaKXEfU_yScgyAA05_TaskK033_786EE299B5F47399F3E45D57E8353989LLOy0S4TypeQy0_A4_Qy1_Gs0T0_pGzYaKXEfU_A7_yYaKcfU1_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in closure #1 in closure #1 in static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZyyYaKXEfU_yScgyAA05_TaskK033_786EE299B5F47399F3E45D57E8353989LLOy0S4TypeQy0_A4_Qy1_Gs0T0_pGzYaKXEfU_A7_yYacfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #2 in static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZyyYaYbcfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C>(_:input:output:error:allocator:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backendAA15ExecutionResultVyytq_q0_GAA13ConfigurationV_xq_q0_AA9AllocatorVAA2IOO7BackendVtYaKAA13InputProtocolRzAA06OutputP0R_AA05ErrorqP0R0_r1_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B>(_:input:output:error:allocator:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backendAA15ExecutionResultVyytxq_GAA13ConfigurationV_AA8ByteSpanVxq_AA9AllocatorVAA2IOO7BackendVtYaKAA14OutputProtocolRzAA05ErrorqR0R_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in static Subprocess.run<A, B>(_:input:output:error:allocator:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backendAA15ExecutionResultVyytxq_GAA13ConfigurationV_AA8ByteSpanVxq_AA9AllocatorVAA2IOO7BackendVtYaKAA14OutputProtocolRzAA05ErrorqR0R_r0_lFZyAA0I0VyAA16CustomWriteInputVxq_GYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in static Subprocess.run<A, B>(_:input:output:error:allocator:backend:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backendAA15ExecutionResultVyytxq_GAA13ConfigurationV_AA8ByteSpanVxq_AA9AllocatorVAA2IOO7BackendVtYaKAA14OutputProtocolRzAA05ErrorqR0R_r0_lFZyAA0I0VyAA16CustomWriteInputVxq_GYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C, D>(_:arguments:environment:workingDirectory:platformOptions:preparation:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_9arguments11environment16workingDirectory15platformOptions11preparation5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVSSSgAA08PlatformI0VAA18ProcessPreparationVSgq_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0Q0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA14OutputProtocolR0_AA19ErrorOutputProtocolR1_Ri_zr2_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C>(_:arguments:environment:workingDirectory:platformOptions:preparation:input:output:error:allocator:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_9arguments11environment16workingDirectory15platformOptions11preparation5input6output5error9allocator7backendAA15ExecutionResultVyytq_q0_GAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVSSSgAA08PlatformI0VAA18ProcessPreparationVSgxq_q0_AA9AllocatorVAA2IOO7BackendVtYaKAA13InputProtocolRzAA14OutputProtocolR_AA19ErrorOutputProtocolR0_r1_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B>(_:arguments:environment:workingDirectory:platformOptions:preparation:input:output:error:allocator:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_9arguments11environment16workingDirectory15platformOptions11preparation5input6output5error9allocator7backendAA15ExecutionResultVyytxq_GAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVSSSgAA08PlatformI0VAA18ProcessPreparationVSgAA8ByteSpanVxq_AA9AllocatorVAA2IOO7BackendVtYaKAA14OutputProtocolRzAA19ErrorOutputProtocolR_r0_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "static Subprocess.run<A, B, C>(_:arguments:environment:workingDirectory:platformOptions:preparation:output:error:allocator:backend:body:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10SubprocessO3run_9arguments11environment16workingDirectory15platformOptions11preparation6output5error9allocator7backend4bodyAA15ExecutionResultVyxq_q0_GAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVSSSgAA08PlatformI0VAA18ProcessPreparationVSgq_q0_AA9AllocatorVAA2IOO7BackendVxAA0P0VyAA7NoInputVq_q0_GYaKXEtYaKs8SendableRzAA14OutputProtocolR_AA19ErrorOutputProtocolR0_Ri_zr1_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKFyScgyyts5Error_pGzYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKFyScgyyts5Error_pGzYaKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #2 in closure #1 in withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKFyScgyyts5Error_pGzYaKXEfU_yyYacfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #2 in closure #1 in withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKFyScgyyts5Error_pGzYaKXEfU_yyYacfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in closure #2 in closure #1 in withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKFyScgyyts5Error_pGzYaKXEfU_yyYacfU0_yyYaYbcfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in closure #1 in withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKFyScgyyts5Error_pGzYaKXEfU_yyYacfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/API.swift",
+      "function" : "closure #1 in closure #1 in withAsyncTaskCleanupHandler(_:onCleanup:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core27withAsyncTaskCleanupHandler_02onE0yyyYaKXE_yyYaYbctYaKFyScgyyts5Error_pGzYaKXEfU_yyYacfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Executable.resolveExecutablePath(withPathValue:executableProbe:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10ExecutableV07resolveB4Path04withD5Value15executableProbeS2SSg_SbSSYbcSgtAA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "static Executable.possibleExecutablePaths(in:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10ExecutableV08possibleB5Paths2inSaySSGSSSg_tFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.Element.withUnsafeBytes<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core10SubprocessO5spawn_5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA13ConfigurationV_AA11RedirectionOnAOnAOnAA9AllocatorVAA2IOO7BackendVtAS5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.Element.withUnsafeBytes<A, B>(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO5spawn_5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA13ConfigurationV_AA11RedirectionOnAOnAOnAA9AllocatorVAA2IOO7BackendVtAS5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "static Environment.validateRawEntry(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core11EnvironmentV16validateRawEntryyySRys5UInt8VGAA15SubprocessErrorVYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Environment.updating(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core11EnvironmentV8updatingyACSDyAC3KeyVSSSgGF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Environment.updating(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core11EnvironmentV8updatingyACSDyAC3KeyVSSSgGF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Environment.validate()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core11EnvironmentV8validateyyAA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.reserveCapacity(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV15reserveCapacityyySiF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.init(reservingCapacity:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV17reservingCapacityACSi_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.setExecutablePathOverride(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV25setExecutablePathOverrideyys4SpanVys5UInt8VGF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "closure #1 in Arguments.append(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV6appendyyAA10StringSpanVF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "closure #1 in Arguments.append(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV6appendyyAA8ByteSpanVF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "closure #1 in Arguments.append(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV6appendyys4SpanVys5UInt8VGF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "closure #1 in Arguments.append(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV6appendyys4SpanVys5UInt8VGFySRyAHGXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "closure #1 in Arguments.Element.withUnsafeBytes<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core9ArgumentsV7ElementO15withUnsafeBytesyxxSWq_YKXEKs5ErrorR_r0_lFxSRys5UInt8VGKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.init(reservingCapacity:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV7copyingACs4SpanVys5UInt8VGh_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.init(reservingCapacity:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV7copyingAcA10StringSpanVh_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Arguments.init(reservingCapacity:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ArgumentsV7copyingAcA8ByteSpanVh_tcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Environment.updating(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$sSlsE3mapySayqd__Gqd__7ElementQzqd_0_YKXEqd_0_YKs5ErrorRd_0_r0_lFSD4KeysVy4Core11EnvironmentV3KeyVSSSg_G_Says5UInt8VGs5NeverOTg509$s4Core11f19V8updatingyACSDyAC3g12VSSSgGFSays5H9VGAFXEfU_Tf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Configuration.swift",
+      "function" : "Environment.updating(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$sSlsE3mapySayqd__Gqd__7ElementQzqd_0_YKXEqd_0_YKs5ErrorRd_0_r0_lFSD4KeysVy4Core11EnvironmentV3KeyVSSSg_G_Says5UInt8VGs5NeverOTg509$s4Core11f19V8updatingyACSDyAC3g12VSSSgGFSays5H9VGAFXEfU_Tf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/OS\/Process\/Environment.swift",
+      "function" : "snapshotEnviron()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core15snapshotEnviron33_4C21104BE27FA69ED0CBFDA8B3650AAFLLSaySays5UInt8VGGyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Environment.swift",
+      "function" : "environmentTable()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core16environmentTableSaySS3key_SS5valuetGyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Environment.swift",
+      "function" : "closure #1 in static ProcessEnvironment.withTable<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core18ProcessEnvironmentO9withTableyxSDyS2SG_xyq_YKXEtKs5ErrorR_r0_lFZxyKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "ChildProcess.waitAsync(pollInterval:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core12ChildProcessV9waitAsync12pollIntervalAA17TerminationStatusOAA8DurationV_tYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "ChildProcess.waitAsync(pollInterval:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core12ChildProcessV9waitAsync12pollIntervalAA17TerminationStatusOAA8DurationV_tYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "specialized withUncancelledTask<A>(returning:_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core19withUncancelledTask9returning_xxm_xyYaYbctYas8SendableRzlFyt_Tt0g5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "specialized withUncancelledTask<A>(returning:_:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core19withUncancelledTask9returning_xxm_xyYaYbctYas8SendableRzlFyt_Tt0g5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "Execution.init(processIdentifier:backend:inputWriter:outputStream:errorStream:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core9ExecutionV17processIdentifier7backend11inputWriter12outputStream05errorI0ACyxq_q0_Gs5Int32V_AA2IOO7BackendVAA013StandardInputG0CSgAA24SubprocessOutputSequenceVSgAUtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "Execution.runTeardownSequence<A>(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV19runTeardownSequence33_F7FD831209F39DBD92477E18620D147ELLyyqd__Yas8SendableRd__STRd__AA0D4StepV7ElementRtd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #2 in Execution.runTeardownSequence<A>(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV19runTeardownSequence33_F7FD831209F39DBD92477E18620D147ELLyyqd__Yas8SendableRd__STRd__AA0D4StepV7ElementRtd__lFAA0dM10CompletionAELLOScGyALGzYaXEfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #2 in Execution.runTeardownSequence<A>(_:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9ExecutionV19runTeardownSequence33_F7FD831209F39DBD92477E18620D147ELLyyqd__Yas8SendableRd__STRd__AA0D4StepV7ElementRtd__lFAA0dM10CompletionAELLOScGyALGzYaXEfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #1 in closure #2 in Execution.runTeardownSequence<A>(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV19runTeardownSequence33_F7FD831209F39DBD92477E18620D147ELLyyqd__Yas8SendableRd__STRd__AA0D4StepV7ElementRtd__lFAA0dM10CompletionAELLOScGyALGzYaXEfU0_ALyYacfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #3 in Execution.runTeardownSequence<A>(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV19runTeardownSequence33_F7FD831209F39DBD92477E18620D147ELLyyqd__Yas8SendableRd__STRd__AA0D4StepV7ElementRtd__lFAA0dM10CompletionAELLOScGyALGzYaXEfU1_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #3 in Execution.runTeardownSequence<A>(_:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9ExecutionV19runTeardownSequence33_F7FD831209F39DBD92477E18620D147ELLyyqd__Yas8SendableRd__STRd__AA0D4StepV7ElementRtd__lFAA0dM10CompletionAELLOScGyALGzYaXEfU1_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #1 in closure #3 in Execution.runTeardownSequence<A>(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV19runTeardownSequence33_F7FD831209F39DBD92477E18620D147ELLyyqd__Yas8SendableRd__STRd__AA0D4StepV7ElementRtd__lFAA0dM10CompletionAELLOScGyALGzYaXEfU1_ALyYacfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "Execution.send(signal:toProcessGroup:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9ExecutionV4send6signal14toProcessGroupyAA6SignalV_SbtAA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "Execution.teardown<A>(using:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV8teardown5usingAA17TerminationStatusOSgqd___tYas8SendableRd__STRd__AA12TeardownStepV7ElementRtd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "Execution.teardown<A>(using:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9ExecutionV8teardown5usingAA17TerminationStatusOSgqd___tYas8SendableRd__STRd__AA12TeardownStepV7ElementRtd__lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #1 in Execution.teardown<A>(using:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV8teardown5usingAA17TerminationStatusOSgqd___tYas8SendableRd__STRd__AA12TeardownStepV7ElementRtd__lFyyYaYbcfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #1 in closure #1 in Execution.teardown<A>(using:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV8teardown5usingAA17TerminationStatusOSgqd___tYas8SendableRd__STRd__AA12TeardownStepV7ElementRtd__lFyyYaYbcfU_yScGyAA0H11GroupResult33_F7FD831209F39DBD92477E18620D147ELLOGzYaXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #1 in closure #1 in Execution.teardown<A>(using:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core9ExecutionV8teardown5usingAA17TerminationStatusOSgqd___tYas8SendableRd__STRd__AA12TeardownStepV7ElementRtd__lFyyYaYbcfU_yScGyAA0H11GroupResult33_F7FD831209F39DBD92477E18620D147ELLOGzYaXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Execution.swift",
+      "function" : "closure #2 in closure #1 in closure #1 in Execution.teardown<A>(using:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV8teardown5usingAA17TerminationStatusOSgqd___tYas8SendableRd__STRd__AA12TeardownStepV7ElementRtd__lFyyYaYbcfU_yScGyAA0H11GroupResult33_F7FD831209F39DBD92477E18620D147ELLOGzYaXEfU_APyYacfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "ArrayInput.write(with:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10ArrayInputV5write4withyAA08StandardC6WriterC_tYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "ArrayInput.write(with:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10ArrayInputV5write4withyAA08StandardC6WriterC_tYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "protocol witness for InputProtocol.write(with:) in conformance ArrayInput",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core10ArrayInputVAA0C8ProtocolA2aDP5write4withyAA08StandardC6WriterC_tYaKFTW",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StringInput.write(with:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core11StringInputV5write4withyAA08StandardC6WriterC_tYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StringInput.write(with:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core11StringInputV5write4withyAA08StandardC6WriterC_tYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "protocol witness for InputProtocol.write(with:) in conformance StringInput<A, B>",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core11StringInputVyxq_GAA0C8ProtocolA2aEP5write4withyAA08StandardC6WriterC_tYaKFTW",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StandardInputWriter.__allocating_init(file:backend:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core19StandardInputWriterC4file7backendAcA2FSO4FileV_AA2IOO7BackendVtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StandardInputWriter.__allocating_init(rawFd:backend:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core19StandardInputWriterC5rawFd7backendACs5Int32V_AA2IOO7BackendVtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StandardInputWriter.write<A, B>(_:using:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core19StandardInputWriterC5write_5usingSiq__xmtYaAA15SubprocessErrorVYKs16_UnicodeEncodingRzSyR_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StandardInputWriter.write(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core19StandardInputWriterC5writeySiAA10StringSpanVYaAA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StandardInputWriter.write(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core19StandardInputWriterC5writeySiAA8ByteSpanVYaAA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StandardInputWriter.write(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core19StandardInputWriterC5writeySiSSYaAA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Input.swift",
+      "function" : "StandardInputWriter.write(_:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core19StandardInputWriterC5writeySiSays5UInt8VGYaAA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/LineSplitter.swift",
+      "function" : "SyncLineSplitter.append(_:maxLineLength:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO23drainChildSyncStreaming_7backend13maxLineLength8deadline11isCancelled08onOutputI00n5ErrorI0yAA0D7ProcessVz_AA2IOO7BackendVSiAA7InstantVSgSbyXEySSXEySSXEtAN0P0OYKFZAUSgSWXEfU1_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/LineSplitter.swift",
+      "function" : "SyncLineSplitter.append(_:maxLineLength:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO23drainChildSyncStreaming_7backend13maxLineLength8deadline11isCancelled08onOutputI00n5ErrorI0yAA0D7ProcessVz_AA2IOO7BackendVSiAA7InstantVSgSbyXEySSXEySSXEtAN0P0OYKFZAUSgSWXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/LineSplitter.swift",
+      "function" : "SyncLineSplitter.finish()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO23drainChildSyncStreaming_7backend13maxLineLength8deadline11isCancelled08onOutputI00n5ErrorI0yAA0D7ProcessVz_AA2IOO7BackendVSiAA7InstantVSgSbyXEySSXEySSXEtAN0P0OYKFZAUSgyXEfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/LineSplitter.swift",
+      "function" : "SyncLineSplitter.finish()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO23drainChildSyncStreaming_7backend13maxLineLength8deadline11isCancelled08onOutputI00n5ErrorI0yAA0D7ProcessVz_AA2IOO7BackendVSiAA7InstantVSgSbyXEySSXEySSXEtAN0P0OYKFZAUSgyXEfU2_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/LineSplitter.swift",
+      "function" : "SyncLineSplitter.append(_:maxLineLength:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core16SyncLineSplitterV6append_03maxC6LengthSaySSGSW_SitAA2IOO5ErrorOYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/LineSplitter.swift",
+      "function" : "SyncLineSplitter.finish()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core16SyncLineSplitterV6finishSSSgyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Output.swift",
+      "function" : "OutputProtocol.captureOutput(fromFd:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core14OutputProtocolPAAE07captureB06fromFd7backend0B4TypeQzs5Int32V_AA2IOO7BackendVtYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Output.swift",
+      "function" : "OutputProtocol.captureOutput(fromFd:backend:allocator:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core14OutputProtocolPAAE07captureB06fromFd7backend9allocator0B4TypeQzs5Int32V_AA2IOO7BackendVAA9AllocatorVtYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Output.swift",
+      "function" : "OutputProtocol.captureOutput(fromFd:backend:allocator:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core14OutputProtocolPAAE07captureB06fromFd7backend9allocator0B4TypeQzs5Int32V_AA2IOO7BackendVAA9AllocatorVtYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Output.swift",
+      "function" : "OutputProtocol.captureOutput(fromFd:backend:allocator:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core14OutputProtocolPAAE07captureB06fromFd7backend9allocator0B4TypeQzs5Int32V_AA2IOO7BackendVAA9AllocatorVtYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/IO\/Output.swift",
+      "function" : "OutputProtocol.captureOutput(fromFd:backend:allocator:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core14OutputProtocolPAAE07captureB06fromFd7backend9allocator0B4TypeQzs5Int32V_AA2IOO7BackendVAA9AllocatorVtYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/OwnedArgs.swift",
+      "function" : "OwnedEnv.init(in:entryCapacity:byteCapacity:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8OwnedEnvV2in13entryCapacity04byteF0AcA5ArenaVz_S2itcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/OwnedArgs.swift",
+      "function" : "OwnedArgs.init(in:argumentCapacity:byteCapacity:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core9OwnedArgsV2in16argumentCapacity04byteF0AcA5ArenaVz_S2itcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/OwnedArgs.swift",
+      "function" : "closure #1 in closure #1 in OwnedArgs.withSpans<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core9OwnedArgsV9withSpansyxxs4SpanVys5UInt8VG_AFySiGtq_YKXEKs5ErrorR_r0_lFxAIKXEfU_xAJKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/OwnedArgs.swift",
+      "function" : "specialized closure #1 in OwnedArgs.withSpans<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core9OwnedArgsV9withSpansyxxs4SpanVys5UInt8VG_AFySiGtq_YKXEKs5ErrorR_r0_lFxAIKXEfU_yt_sAK_pTg50187$s4Core10SubprocessO5spawn_9arguments11environment13argv0Override16workingDirectory15platformOptions11preparation5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA10ExecutableV_AA9bc15VAA0U3EnvVSays5g22VGSgSSSgAA08PlatformK0w42S11PreparationVSgAA11RedirectionOnA7_nA7_nv31AllocatorVAA2IOO7BackendVtA11_5h8OYKFZys4F21VyAYG_A17_ySiGtKXEfU_Tf1nnnc_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/Platforms\/Process+Platform.swift",
+      "function" : "static Subprocess.finishSpawn(resolvedPath:argv:envp:streams:workingDirectory:platformOptions:strictExecutablePath:backend:)",
+      "kind" : "heap.box",
+      "mangled" : "$s4Core10SubprocessO11finishSpawn33_F74060AFDC1AC6842A7A98BD5544CECELL12resolvedPath4argv4envp7streams16workingDirectory15platformOptions016strictExecutableM07backendAA12ChildProcessVSS_SPySPys4Int8VGSgGATSgAA0D7StreamsAELLVnSSSgAA08PlatformT0VSbAA2IOO7BackendVtA0_5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 10,
+      "file" : "Sources\/Core\/OS\/Process\/Platforms\/Process+Platform.swift",
+      "function" : "static Subprocess.finishSpawn(resolvedPath:argv:envp:streams:workingDirectory:platformOptions:strictExecutablePath:backend:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core10SubprocessO11finishSpawn33_F74060AFDC1AC6842A7A98BD5544CECELL12resolvedPath4argv4envp7streams16workingDirectory15platformOptions016strictExecutableM07backendAA12ChildProcessVSS_SPySPys4Int8VGSgGATSgAA0D7StreamsAELLVnSSSgAA08PlatformT0VSbAA2IOO7BackendVtA0_5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 5,
+      "file" : "Sources\/Core\/OS\/Process\/Platforms\/Process+Platform.swift",
+      "function" : "closure #6 in static Subprocess.finishSpawn(resolvedPath:argv:envp:streams:workingDirectory:platformOptions:strictExecutablePath:backend:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core10SubprocessO11finishSpawn33_F74060AFDC1AC6842A7A98BD5544CECELL12resolvedPath4argv4envp7streams16workingDirectory15platformOptions016strictExecutableM07backendAA12ChildProcessVSS_SPySPys4Int8VGSgGATSgAA0D7StreamsAELLVnSSSgAA08PlatformT0VSbAA2IOO7BackendVtA0_5ErrorOYKFZs5Int32VARXEfU4_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Platforms\/Process+Platform.swift",
+      "function" : "closure #2 in closure #1 in closure #6 in static Subprocess.finishSpawn(resolvedPath:argv:envp:streams:workingDirectory:platformOptions:strictExecutablePath:backend:)",
+      "kind" : "heap.closure_context",
+      "mangled" : "$s4Core10SubprocessO11finishSpawn33_F74060AFDC1AC6842A7A98BD5544CECELL12resolvedPath4argv4envp7streams16workingDirectory15platformOptions016strictExecutableM07backendAA12ChildProcessVSS_SPySPys4Int8VGSgGATSgAA0D7StreamsAELLVnSSSgAA08PlatformT0VSbAA2IOO7BackendVtA0_5ErrorOYKFZs5Int32VARXEfU4_A6_SRys6UInt32VGXEfU_A6_ycfU0_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/OS\/Process\/Platforms\/Process+Platform.swift",
+      "function" : "specialized packInheritedEnv #1 (_:) in static Subprocess.spawn(_:stdin:stdout:stderr:allocator:backend:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO5spawn_5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA13ConfigurationV_AA11RedirectionOnAOnAOnAA9AllocatorVAA2IOO7BackendVtAS5ErrorOYKFZ16packInheritedEnvL_yySDyAA11EnvironmentV3KeyVSSSgGFTf0nnnnss_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Platforms\/Process+Platform.swift",
+      "function" : "closure #1 in static Subprocess.spawn(_:arguments:environment:argv0Override:workingDirectory:platformOptions:preparation:stdin:stdout:stderr:allocator:backend:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core10SubprocessO5spawn_9arguments11environment13argv0Override16workingDirectory15platformOptions11preparation5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA10ExecutableV_AA9OwnedArgsVAA0U3EnvVSays5UInt8VGSgSSSgAA08PlatformK0VAA0S11PreparationVSgAA11RedirectionOnA7_nA7_nAA9AllocatorVAA2IOO7BackendVtA11_5ErrorOYKFZys4SpanVyAYG_A17_ySiGtKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Process+Sync.swift",
+      "function" : "static Subprocess.drainInterleaved(outFd:errFd:chunkCapacity:backend:deadline:isCancelled:onOutBytes:onOutEof:onErrBytes:onErrEof:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core10SubprocessO16drainInterleaved33_E8EB4FA6C198A7BA7608EB042EBEBFB9LL5outFd03errN013chunkCapacity7backend8deadline11isCancelled10onOutBytes0vW3Eof0v3ErrX00vzY0ys5Int32VSg_ARSiAA2IOO7BackendVAA7InstantVSgSbyXEAT5ErrorOSgSWXEA0_yXEA0_SWXEA0_yXEtA_YKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Process+Sync.swift",
+      "function" : "specialized static Subprocess.drainInterleaved(outFd:errFd:chunkCapacity:backend:deadline:isCancelled:onOutBytes:onOutEof:onErrBytes:onErrEof:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core10SubprocessO16drainInterleaved33_E8EB4FA6C198A7BA7608EB042EBEBFB9LL5outFd03errN013chunkCapacity7backend8deadline11isCancelled10onOutBytes0vW3Eof0v3ErrX00vzY0ys5Int32VSg_ARSiAA2IOO7BackendVAA7InstantVSgSbyXEAT5ErrorOSgSWXEA0_yXEA0_SWXEA0_yXEtA_YKFZ09$s4Core10B196O21drainChildSyncBounded_12stdoutBuffer06stderrH07backend8deadline11isCancelledyAA0D7ProcessVz_AA010InlineByteH0VyxGzAMyq_GzAA2IOO7BackendVAA7InstantVSgSbyXEtAQ5ErrorOYKSiRVzSiRV_r0_lFZAXSgyXEfU0_09$s4Core10B196O21drainChildSyncBounded_12stdoutBuffer06stderrH07backend8deadline11isCancelledyAA0D7ProcessVz_AA010InlineByteH0VyxGzAMyq_GzAA2IOO7BackendVAA7InstantVSgSbyXEtAQ5ErrorOYKSiRVzSiRV_r0_lFZAXSgyXEfU2_Tf1nnnnnnncncn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Process+Sync.swift",
+      "function" : "specialized static Subprocess.drainInterleaved(outFd:errFd:chunkCapacity:backend:deadline:isCancelled:onOutBytes:onOutEof:onErrBytes:onErrEof:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core10SubprocessO16drainInterleaved33_E8EB4FA6C198A7BA7608EB042EBEBFB9LL5outFd03errN013chunkCapacity7backend8deadline11isCancelled10onOutBytes0vW3Eof0v3ErrX00vzY0ys5Int32VSg_ARSiAA2IOO7BackendVAA7InstantVSgSbyXEAT5ErrorOSgSWXEA0_yXEA0_SWXEA0_yXEtA_YKFZ09$s4Core10b65O14drainChildSync_7backend14maxOutputBytes9allocator8deadline11isU104Says5UInt8VG_ALtAA0D7ProcessVz_AA2IOO7BackendVSiAA9AllocatorVAA7InstantVSgSbyXEtAP5ErrorOYKFZAYSgyXEfU0_09$s4Core10b65O14drainChildSync_7backend14maxOutputBytes9allocator8deadline11isU104Says5UInt8VG_ALtAA0D7ProcessVz_AA2IOO7BackendVSiAA9AllocatorVAA7InstantVSgSbyXEtAP5ErrorOYKFZAYSgyXEfU2_Tf1nnnnnnncncn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/Process+Sync.swift",
+      "function" : "specialized static Subprocess.drainInterleaved(outFd:errFd:chunkCapacity:backend:deadline:isCancelled:onOutBytes:onOutEof:onErrBytes:onErrEof:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core10SubprocessO16drainInterleaved33_E8EB4FA6C198A7BA7608EB042EBEBFB9LL5outFd03errN013chunkCapacity7backend8deadline11isCancelled10onOutBytes0vW3Eof0v3ErrX00vzY0ys5Int32VSg_ARSiAA2IOO7BackendVAA7InstantVSgSbyXEAT5ErrorOSgSWXEA0_yXEA0_SWXEA0_yXEtA_YKFZ09$s4Core10b65O14drainChildSync_7backend14maxOutputBytes9allocator8deadline11isU104Says5UInt8VG_ALtAA0D7ProcessVz_AA2IOO7BackendVSiAA9AllocatorVAA7InstantVSgSbyXEtAP5ErrorOYKFZAYSgyXEfU0_09$s4Core10b65O14drainChildSync_7backend14maxOutputBytes9allocator8deadline11isU104Says5UInt8VG_ALtAA0D7ProcessVz_AA2IOO7BackendVSiAA9AllocatorVAA7InstantVSgSbyXEtAP5ErrorOYKFZAYSgyXEfU2_Tf1nnnnnnncncn_n09$s4Core10b77O7runSync_5stdin6stdout6stderr14maxOutputBytes9allocator7backend8deadline11isu127AA0D15ExecutionResultVAA13ConfigurationV_AA11RedirectionOnARnARnSiAA9AllocatorVAA2IOO7BackendVAA7InstantVSgSbyXEtAV5ErrorOYKFZfI8_SbycfU_Tf1nnnnncnnn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/ProcessPreparation.swift",
+      "function" : "ProcessPreparation.environment(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core18ProcessPreparationV11environmentyAA11EnvironmentVAfA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 5,
+      "file" : "Sources\/Core\/OS\/Process\/ProcessPreparation.swift",
+      "function" : "ProcessPreparation.environment(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core18ProcessPreparationV11environmentyAA11EnvironmentVAfA15SubprocessErrorVYKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/Result.swift",
+      "function" : "ExecutionResult<>.description.getter",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core15ExecutionResultVAAs23CustomStringConvertible10OutputTypeRp_sAdERp0_rlE11descriptionSSvg",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessError.swift",
+      "function" : "SubprocessError.description.getter",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core15SubprocessErrorV11descriptionSSvg",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "static Subprocess.run<A, B, C, D>(_:input:output:error:allocator:backend:body:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core10SubprocessO3run_5input6output5error9allocator7backend4bodyAA15ExecutionResultVyxq0_q1_GAA13ConfigurationV_q_q0_q1_AA9AllocatorVAA2IOO7BackendVxAA0J0Vyq_q0_q1_GYaKXEtYaKs8SendableRzAA13InputProtocolR_AA06OutputR0R0_AA05ErrorsR0R1_Ri_zr2_lFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "SubprocessOutputSequence.AsyncIterator.next()",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV13AsyncIteratorV4nextAC6BufferVSgyYaF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "SubprocessOutputSequence.AsyncIterator.next()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV13AsyncIteratorV4nextAC6BufferVSgyYaF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "protocol witness for AsyncIteratorProtocol.next() in conformance SubprocessOutputSequence.AsyncIterator",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV13AsyncIteratorVScIAAScI4next7ElementQzSgyYaKFTW",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "SubprocessOutputSequence.makeAsyncIterator()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV17makeAsyncIteratorAC0fG0VyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "SubprocessOutputSequence.init(file:backend:processIdentifier:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV4file7backend17processIdentifierAcA2FSO4FileV_AA2IOO7BackendVs5Int32VtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "SubprocessOutputSequence.init(rawFd:backend:processIdentifier:)",
+      "kind" : "heap.class",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV5rawFd7backend17processIdentifierACs5Int32V_AA2IOO7BackendVAHtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "SubprocessOutputSequence.Buffer.withByteSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core24SubprocessOutputSequenceV6BufferV12withByteSpanyxxAA0gH0Vq_YKXEKs5ErrorR_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/OS\/Process\/SubprocessOutputSequence.swift",
+      "function" : "$sScIsE4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKF4Core24SubprocessOutputSequenceV13AsyncIteratorV_Tgq5",
+      "kind" : "heap.async",
+      "mangled" : "$sScIsE4next9isolation7ElementQzSgScA_pSgYi_tYa7FailureQzYKF4Core24SubprocessOutputSequenceV13AsyncIteratorV_Tgq5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/Parsers\/JSONArray.swift",
+      "function" : "splitJSONArray(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core14splitJSONArrayySaySnySiGGSgAA10StringSpanVF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static JsonArrayBuilder.buildArray(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core16JsonArrayBuilderV05buildC0ySayAA0B5ValueOGSayAGGFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static JsonArrayBuilder.buildBlock(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core16JsonArrayBuilderV10buildBlockySayAA0B5ValueOGAGd_tFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static JsonArrayBuilder.buildExpression(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core16JsonArrayBuilderV15buildExpressionySayAA0B5ValueOGAFFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static JsonObjectBuilder.buildArray(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core17JsonObjectBuilderV10buildArrayySayAA0B5FieldVGSayAGGFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static JsonObjectBuilder.buildBlock(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core17JsonObjectBuilderV10buildBlockySayAA0B5FieldVGAGd_tFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static JsonObjectBuilder.buildExpression(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core17JsonObjectBuilderV15buildExpressionySayAA0B5FieldVGAFFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 7,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.parseValue(_:path:faults:depth:maxDepth:)",
+      "kind" : "heap.box",
+      "mangled" : "$s4Core8PureJsonO10parseValue33_00C99FBC1DADB0ABD06791BB9BFB116DLL_4path6faults5depth8maxDepthAA0cE0OSgAA10StringSpanV_SaySSGSayAA0C5FaultVGzS2itFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 9,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.parseValue(_:path:faults:depth:maxDepth:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO10parseValue33_00C99FBC1DADB0ABD06791BB9BFB116DLL_4path6faults5depth8maxDepthAA0cE0OSgAA10StringSpanV_SaySSGSayAA0C5FaultVGzS2itFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 24,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.jsonUnescape(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO12jsonUnescapeySSAA10StringSpanVFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 3,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.at(_:_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO2atyAA0C5ValueOSg_SayAA0C5FaultVGtAF_SaySSGtFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.int(_:path:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO3int_4pathSiSg_SayAA0C5FaultVGtAA0C5ValueO_SaySSGtFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.array<A>(_:path:of:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO5array_4path2ofSayxGSg_SayAA0C5FaultVGtAA0C5ValueO_SaySSGxSg_AKtAMXEtlFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.array(_:)",
+      "kind" : "heap.box",
+      "mangled" : "$s4Core8PureJsonO5arrayyAA0C5ValueOSayAFGyXEFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.field(_:_:path:want:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO5field__4path4wantAA0C5ValueOSg_SayAA0C5FaultVGtAH_SSSaySSGSStFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.field<A>(_:_:path:default:of:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO5field__4path7default2ofx_SayAA0C5FaultVGtAA0C5ValueO_SSSaySSGxxSg_AJtALXEtlFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.oneOf<A>(_:_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO5oneOfyxSg_SayAA0C5FaultVGtAA0C5ValueO_SayAE_AHtAJcGtlFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.object(_:)",
+      "kind" : "heap.box",
+      "mangled" : "$s4Core8PureJsonO6objectyAA0C5ValueOSayAA0C5FieldVGyXEFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "static PureJson.string(_:path:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO6string_4pathSSSg_SayAA0C5FaultVGtAA0C5ValueO_SaySSGtFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Parsers\/PureJson.swift",
+      "function" : "JsonFault.description.getter",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9JsonFaultV11descriptionSSvg",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 5,
+      "file" : "Sources\/Core\/Parsers\/PureJsonKeys.swift",
+      "function" : "static PureJson.convertToSnakeCase(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO18convertToSnakeCaseyS2SFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/Parsers\/PureJsonKeys.swift",
+      "function" : "static PureJson.convertFromSnakeCase(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PureJsonO20convertFromSnakeCaseyS2SFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Parsers\/PureJsonKeys.swift",
+      "function" : "static PureJson.mapKeys(_:_:)",
+      "kind" : "heap.box",
+      "mangled" : "$s4Core8PureJsonO7mapKeysyAA0C5ValueOAF_S2SXEtFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Parsers\/PureJsonKeys.swift",
+      "function" : "specialized static PureJson.mapKeys(_:_:)",
+      "kind" : "heap.box",
+      "mangled" : "$s4Core8PureJsonO7mapKeysyAA0C5ValueOAF_S2SXEtFZ08$s4Core8bc22O13camelCaseKeysyAA0C5F12OAFFZS2Scfu_ACXMtTf1ncn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Parsers\/PureJsonKeys.swift",
+      "function" : "specialized static PureJson.mapKeys(_:_:)",
+      "kind" : "heap.box",
+      "mangled" : "$s4Core8PureJsonO7mapKeysyAA0C5ValueOAF_S2SXEtFZ08$s4Core8bc22O13snakeCaseKeysyAA0C5F12OAFFZS2Scfu_ACXMtTf1ncn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10ExecutableV07resolveB4Path04withD5Value15executableProbeS2SSg_SbSSYbcSgtAA15SubprocessErrorVYKF14checkCandidateL_8dirBytesAGSRys5UInt8VG_tFTf0nsnn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10ExecutableV2atyAcA8PathSpanVFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10ExecutableV4pathyAcA8PathSpanVFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10PathBufferV8toStringSSyFSSAA0B4SpanVXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO5spawn_9arguments11environment13argv0Override16workingDirectory15platformOptions11preparation5stdin6stdout6stderr9allocator7backendAA12ChildProcessVAA10ExecutableV_AA9OwnedArgsVAA0U3EnvVSays5UInt8VGSgAA8PathSpanVAA08PlatformK0VAA0S11PreparationVSgAA11RedirectionOnA8_nA8_nAA9AllocatorVAA2IOO7BackendVtA12_5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core10SubprocessO7runSync10executable9arguments11environment16workingDirectory15platformOptions11preparation5stdin6stdout6stderr14maxOutputBytes9allocator7backendAA0D15ExecutionResultVAA10ExecutableV_AA9ArgumentsVAA11EnvironmentVAA8PathSpanVAA08PlatformK0VAA18ProcessPreparationVSgAA11RedirectionOnA5_nA5_nSiAA9AllocatorVAA2IOO7BackendVtA9_5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core13ConfigurationV10executable9arguments11environment16workingDirectory15platformOptions9allocator11preparationAcA10ExecutableV_AA9ArgumentsVAA11EnvironmentVAA8PathSpanVhAA08PlatformI0VAA9AllocatorVSgAA18ProcessPreparationVSgtcfC",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "static FS.realpath(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core2FSO8realpathySSAA8PathSpanVAA2IOO5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5025$s4Core2FSO6remove2atyAA8bc10V_tAA2IOO5g7OYKFZs5h6VSPys4F7VGXEfU_Tf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5030$s4Core2FSO6rename4from2toyAA8bc12V_AHtAA2IOO5g7OYKFZs5h6VSPys4F15VGXEfU_AnQXEfU_AGTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5030$s4Core2FSO6rename4from2toyAA8bc12V_AHtAA2IOO5g7OYKFZs5h6VSPys4F7VGXEfU_ACTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5033$s4Core2FSO12isExecutable2atSbAA8bc7V_tFZs5h6VSPys4F7VGXEfU_Tf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5035$s4Core2FSO15removeDirectory2atyAA8bc10V_tAA2IOO5g7OYKFZs5h6VSPys4F7VGXEfU_Tf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5042$s4Core2FSO10volumeInfo2atAC06VolumeD0VAA8bc10V_tAA2IOO5g7OYKFZs5h6VSPys4F7VGXEfU_s6UInt64VA3OTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5042$s4Core2FSO21forEachDirectoryEntry2at_yAA8bc26V_yAA06StringI0VXEtAA2IOO5g17OYKFZyyAIcXEfU_s5h72VSpyAA13_ListDirState33_FCCBB6B30F0E4C2B04509D3BBE048B59LLVGXEfU_AOSPys4F7VGXEfU_SpyAA13_ListDirState33_FCCBB6B30F0E4C2B04509D3BBE048B59LLVGTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5046$s4Core2FSO13makeDirectory2at11permissionsyAA8bc26V_AC11PermissionsVtAA2IOO5g7OYKFZs5h6VSPys4F7VGXEfU_AA2FSO0P0VTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5050$s4Core2FSO4FileV4open4path5flags11permissionsAeA8bc35V_AC5FlagsVAC11PermissionsVtAA2IOO5g7OYKFZs5h6VSPys4F41VGXEfU_AMs6UInt32VAoZTf3nnnpSSi1pSSi420_nTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5050$s4Core2FSO4FileV4open4path5flags11permissionsAeA8bc35V_AC5FlagsVAC11PermissionsVtAA2IOO5g7OYKFZs5h6VSPys4F42VGXEfU_AMs6UInt32VAoZTf3nnnpSSi28pSSi420_nTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5050$s4Core2FSO4FileV4open4path5flags11permissionsAeA8bc35V_AC5FlagsVAC11PermissionsVtAA2IOO5g7OYKFZs5h6VSPys4F7VGXEfU_AA2FSO0R0VAO0T0VTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "specialized PathSpan.withCString<A, B>(_:)",
+      "kind" : "explicit.alloc",
+      "mangled" : "$s4Core8PathSpanV11withCStringyxxSPys4Int8VGq_YKXEq_YKs5ErrorR_r0_lFs5Int32V_s5NeverOTg5058$s4Core2FSO3DirV8openFile4path5flags11permissionsAC0E0VAA8bc35V_AC5FlagsVAC11PermissionsVtAA2IOO5g6OYKFs5h6VSPys4F7VGXEfU_AA2FSO0M0VAO0T0VAO0V0VTf1cn_n",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PathSpanV12debugSummarySSyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.forEachComponent<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core8PathSpanV16forEachComponentyyyAA0bF0OxYKXEKs5ErrorRzlF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8PathSpanV8toStringSSyF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 2,
+      "file" : "Sources\/Core\/Paths\/PathSpan.swift",
+      "function" : "PathSpan.toString()",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core9VirtualIOC8realpath4path3buf5counts5Int32VSS_SvSgSitFAIytz_tYTXEfU_SSSgAA10StringSpanVXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Paths\/Paths+Bridge.swift",
+      "function" : "closure #1 in String.withPathSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE12withPathSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFxAA06StringD0VKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/Paths\/Paths+Bridge.swift",
+      "function" : "specialized String.withPathSpan<A, B>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$sSS4CoreE12withPathSpanyxxAA0cD0Vq_YKXEKs5ErrorR_r0_lFyt_s5NeverOTg5",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Terminal\/Progress.swift",
+      "function" : "static Terminal.barLine(_:at:width:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8TerminalO7barLine_2at5widthSSAC13ProgressStateV_AA7InstantVSitFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 4,
+      "file" : "Sources\/Core\/Terminal\/Width.swift",
+      "function" : "static Terminal.stripANSI(_:into:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8TerminalO9stripANSI_4intoyAA10StringSpanV_Says5UInt8VGztFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Terminal\/Width.swift",
+      "function" : "static Terminal.stripANSI(_:)",
+      "kind" : "heap.runtime",
+      "mangled" : "$s4Core8TerminalO9stripANSIyS2SFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockAsync.swift",
+      "function" : "IO.Backend.waitForExit(pid:pollInterval:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7BackendV11waitForExit3pid12pollIntervalys5Int32V_AA8DurationVtYaKF",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockAsync.swift",
+      "function" : "static IO.Reactor.Driver.waitForRead(fd:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC11waitForRead2fd7backendys5Int32V_AC7BackendVtYaAC5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockAsync.swift",
+      "function" : "static IO.Reactor.Driver.waitForWrite(fd:backend:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core2IOO7ReactorV6DriverC12waitForWrite2fd7backendys5Int32V_AC7BackendVtYaAC5ErrorOYKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockAsync.swift",
+      "function" : "static Clock.sleep(for:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core5ClockO5sleep3foryAA8DurationV_tYaKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockAsync.swift",
+      "function" : "static Clock.sleep(until:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core5ClockO5sleep5untilyAA7InstantV_tYaKFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockAsync.swift",
+      "function" : "static Clock.measure<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core5ClockO7measureyAA8DurationVyyYaxYKXEYaKs5ErrorRzlFZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockAsync.swift",
+      "function" : "closure #1 in closure #1 in closure #1 in Execution.teardown<A>(using:)",
+      "kind" : "heap.async",
+      "mangled" : "$s4Core9ExecutionV8teardown5usingAA17TerminationStatusOSgqd___tYas8SendableRd__STRd__AA12TeardownStepV7ElementRtd__lFyyYaYbcfU_yScGyAA0H11GroupResult33_F7FD831209F39DBD92477E18620D147ELLOGzYaXEfU_APyYacfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockBackend.swift",
+      "function" : "closure #1 in static Clock.withBackend<A, B>(_:_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core5ClockO11withBackendyxAA0bD0V_xyq_YKXEtKs5ErrorR_r0_lFZxyKXEfU_",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockBackend.swift",
+      "function" : "one-time initialization function for defaultBackend",
+      "kind" : "global.storage",
+      "mangled" : "$s4Core5ClockO14defaultBackend_WZ",
+      "target" : "host"
+    },
+    {
+      "config" : "default",
+      "count" : 1,
+      "file" : "Sources\/Core\/Time\/ClockBackend.swift",
+      "function" : "static Clock.measure<A>(_:)",
+      "kind" : "heap.existential",
+      "mangled" : "$s4Core5ClockO7measureyAA8DurationVyyxYKXEKs5ErrorRzlFZ",
+      "target" : "host"
+    }
+  ],
+  "schemaVersion" : 1,
+  "toolVersion" : "2.2"
+}

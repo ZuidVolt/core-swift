@@ -129,10 +129,15 @@
             }
         }
 
-        /// Array convenience: appends the stripped bytes to `out`.
-        public static func stripANSI(_ span: StringSpan, into out: inout [UInt8]) {
-            stripANSI(span) { out.append($0) }
-        }
+        // Array convenience: hosted only. The sink form above is the primary,
+        // embedded-friendly entry point; this twin exists for callers that
+        // already own an Array buffer and has no Embedded caller in the tree.
+        #if CORE_HAS_HOST_OS || !Embedded
+            /// Array convenience: appends the stripped bytes to `out`.
+            public static func stripANSI(_ span: StringSpan, into out: inout [UInt8]) {
+                stripANSI(span) { out.append($0) }
+            }
+        #endif
 
         // MARK: - Shared byte-walk helpers
 

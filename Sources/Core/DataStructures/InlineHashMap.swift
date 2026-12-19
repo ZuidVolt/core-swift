@@ -5,13 +5,13 @@ public import CoreCxx
 /// Storage is allocated 100% inline on the stack or enclosing struct via SE-0452 `InlineArray`; zero heap allocation.
 ///
 /// ### Optional-slot overhead
-/// `InlineArray` must be fully initialized, so inactive slots are `Optional`
-/// (`Key?`/`Value?`) rather than uninitialized memory like `HashMap`'s heap
-/// buffer. The discriminator pads each slot to its type's stride: `Int?`
-/// costs 16 bytes, not 8. Measured: `InlineHashMap<64, Int, Int>` occupies
-/// 2128 bytes of stack vs ~1088 bytes of heap for an equivalent `HashMap`
-/// (~2x). Prefer narrow key/value types (`Int32`) when stack budget matters;
-/// reach for `HashMap` when occupancy is low or capacity is large.
+/// `InlineArray` must be fully initialized, so inactive slots carry a
+/// discriminator. A single shared tag per slot keeps it to one per slot:
+/// measured `InlineHashMap<64, Int, Int>` occupies 1616 bytes of stack
+/// (~24% less than the earlier per-field `Optional` layout's 2128) vs
+/// ~1088 bytes of heap for an equivalent `HashMap`. Prefer narrow
+/// key/value types (`Int32`) when stack budget matters; reach for
+/// `HashMap` when occupancy is low or capacity is large.
 public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable {
     /// One shared discriminator per slot instead of one per key and one per value.
     @usableFromInline

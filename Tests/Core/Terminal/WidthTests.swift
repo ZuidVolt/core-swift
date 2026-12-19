@@ -130,7 +130,7 @@ struct WidthTests {
         }
         var stripped = [UInt8]()
         bytes.withUnsafeBufferPointer { buf in
-            Terminal.stripANSI(StringSpan(Span(_unsafeElements: buf)), into: &stripped)
+            Terminal.stripANSI(StringSpan(Span(_unsafeElements: buf))) { stripped.append($0) }
         }
         #expect(w == 3)
         #expect(stripped == [0xE2, 0x82, 0x80])
@@ -138,6 +138,21 @@ struct WidthTests {
             Terminal.cellWidth(StringSpan(Span(_unsafeElements: buf)))
         }
         #expect(sw == 1)
+    }
+
+    @Test("array convenience agrees with the sink form")
+    func arrayConvenienceAgrees() throws {
+        // `into:` is the hosted twin of the sink; both must strip identically.
+        let corpus = ["", "plain", "\u{1B}[31mhi\u{1B}[0m", "日本語", "a\u{1B}[2Xb", "ab\u{1B}[31"]
+        for s in corpus {
+            var want = [UInt8]()
+            var got = [UInt8]()
+            s.withStringSpan { span in
+                Terminal.stripANSI(span) { want.append($0) }
+                Terminal.stripANSI(span, into: &got)
+            }
+            #expect(got == want, "\(s.debugDescription)")
+        }
     }
 
     @Test("foreign bytes fail soft: counted, never trapped, always advancing")

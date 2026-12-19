@@ -221,7 +221,7 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// The span is valid only for the duration of the call; it borrows self's
     /// storage and cannot be escaped. Zero heap.
     @inlinable
-    public func withSpan<R, E: Error>(_ body: (Span<UInt8>) throws(E) -> R) rethrows -> R {
+    public func withSpan<R, E: Error>(_ body: (Span<UInt8>) throws(E) -> R) throws(E) -> R {
         let activeSpan = storage.span.extracting(0..<_count)
         return try body(activeSpan)
     }
@@ -230,7 +230,7 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     ///
     /// Same lifetime contract as `withSpan`: the span borrows self and dies with the call.
     @inlinable
-    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) rethrows -> R {
+    public func withStringSpan<R, E: Error>(_ body: (StringSpan) throws(E) -> R) throws(E) -> R {
         let activeSpan = storage.span.extracting(0..<_count)
         return try body(StringSpan(activeSpan))
     }
@@ -244,13 +244,43 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// interior NULs - legal content here - truncate what C sees. When storage has no
     /// base address (e.g. `Capacity == 0`), an empty string literal is used instead.
     @inlinable
-    public func withCString<R, E: Error>(_ body: (UnsafePointer<CChar>) throws(E) -> R) rethrows -> R {
-        try storage.span.withUnsafeBufferPointer { buf in
+    public func withCString<R, E: Error>(_ body: (UnsafePointer<CChar>) throws(E) -> R) throws(E) -> R {
+        try storage.span.withUnsafeBufferPointer { buf throws(E) in
             guard let base = buf.baseAddress else {
-                return try "".withCString(body)
+                return try "".withCString { ptr throws(E) in
+                    try body(ptr)
+                }
             }
             return try body(UnsafeRawPointer(base).assumingMemoryBound(to: CChar.self))
         }
+    }
+
+    /// Runs `body` with a mutable NUL-terminated view of the full inline
+    /// storage, then re-synchronizes `count` with the first NUL written.
+    ///
+    /// The C-write counterpart of `withCString`: a backend that fills a
+    /// caller buffer writes through this pointer, and the resync afterwards
+    /// makes the result readable through the normal span API. `body` may
+    /// write at most `Capacity - 1` bytes plus the terminator.
+    internal mutating func withMutableCString<R>(
+        _ body: (UnsafeMutablePointer<CChar>) -> R
+    ) -> R {
+        let result = storage.span.withUnsafeBufferPointer { buf -> R in
+            guard let base = buf.baseAddress else {
+                // Capacity == 0: no storage exists, so hand C a stack
+                // terminator instead of allocating an empty C string.
+                var terminator: CChar = 0
+                return withUnsafeMutablePointer(to: &terminator) { body($0) }
+            }
+            return body(
+                UnsafeMutablePointer(mutating: UnsafeRawPointer(base).assumingMemoryBound(to: CChar.self)))
+        }
+        // Resync with the first NUL the C side wrote; the terminator
+        // invariant must hold again before the span API is used.
+        var length = 0
+        while length < Capacity, storage[length] != 0 { length += 1 }
+        _count = min(length, capacity)
+        return result
     }
 
     // MARK: - Formatting

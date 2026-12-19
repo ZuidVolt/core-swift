@@ -97,6 +97,26 @@ struct ProgressTests {
         #expect(String(decoding: plainOut, as: UTF8.self) == "50%|███▌   | 50/100 [00:06<00:06, 8.3/s]\n")
     }
 
+    @Test("sink twin emits exactly the barLine bytes")
+    func emitBarLineAgrees() throws {
+        let t0 = Instant.now()
+        let cases: [Terminal.ProgressState] = [
+            Terminal.ProgressState(total: 100, completed: 50, startedAt: t0),
+            Terminal.ProgressState(total: nil, completed: 7, startedAt: t0),
+            Terminal.ProgressState(total: 16, completed: 1, startedAt: t0),
+            Terminal.ProgressState(total: 100, completed: 0, startedAt: t0),
+        ]
+        for s in cases {
+            for width in [0, 1, 38, 40, 100] {
+                var bytes = [UInt8]()
+                Terminal.emitBarLine(s, at: t0 + .seconds(5), width: width) { bytes.append($0) }
+                #expect(
+                    String(decoding: bytes, as: UTF8.self)
+                        == Terminal.barLine(s, at: t0 + .seconds(5), width: width))
+            }
+        }
+    }
+
     @Test("grid shows the last redrawn line")
     func gridRedraw() throws {
         let t0 = Instant.now()

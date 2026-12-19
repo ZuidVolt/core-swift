@@ -1,4 +1,8 @@
-#if Parsers
+// The tree tier owns Strings, arrays and boxes, so it follows the owned-String
+// bridge predicate (CORE_HAS_HOST_OS || !Embedded), the same as
+// String.withStringSpan. Embedded keeps MicroJSONReader and the JSONArray span
+// parsers instead; there is no tree materialization without a full String.
+#if Parsers && (CORE_HAS_HOST_OS || !Embedded)
     // Sources/Core/Parsers/PureJson.swift — PureJSON: functional JSON over MicroJSONReader.
     //
     // Shared value types any JSON system can reuse (`JsonValue`, `JsonField`,

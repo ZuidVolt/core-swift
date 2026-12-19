@@ -26,6 +26,39 @@ Next, in order:
 
 Ranking rationale at the start of this round, before any probing, was: fail-closed audit, SIL inventory, baseline, EditDistance, eager init, Statistics, Progress, policy engine, runtime allocator, structural work. What changed after probing: EditDistance and Statistics are done (cheap wins), `ByteBuffer` eager-init was demoted (non-optional storage makes it a whole-file refactor), and the baseline/diff step is now the critical path for everything in Phase 2.
 
+## Audit snapshot (committed base `725914e`)
+
+Removed since `e3116a0` (default traits, occurrences): `heap.runtime` 105→71, `heap.existential` 36→5, `heap.box` 15→8, `heap.class` 1→0, `explicit.alloc` 39→32. Gate: 18 sites in 10 files → 1 allowlisted.
+
+Remaining implicit heap (default traits): `PureJson.swift` (29 runtime + 2 box), `PureJsonKeys.swift` (11 runtime + 6 box), `Process/Environment.swift` (6), `FS.swift` (2 existential + 1 closure context), `PathSpan`/`PathBuffer` (3 existential), `Width.swift` (4, Array convenience), `Progress.barLine` (1). Coverage is 86/127 files under default traits and 50/127 under minimal.
+
+Status since this snapshot: `PureJson`/`PureJsonKeys`, `Environment`, `Width` and `Progress` are at zero embedded sites; the `FS`/`Paths` existentials are gone (typed throws) and the directory visitor's closure context is gone with the pull-based `Dir.Iterator` backend ABI; the module-wide `heap.existential` count is zero. The host target now has its own committed baseline in the matrix.
+
+Stack ledger: `BoundedGenerationalPool` ≈ 4 KB at `MaxCapacity` 256 on 32-bit (caveat documented on the type), EditDistance Myers table 2 KiB per call (documented), panic scratch 256 B, AllocationProbe control block ~52-88 B. No long-lived stack-promoted state: 1 short-lived `alloc_ref [stack]`, 0 `partial_apply [on_stack]`, 0 `heap.class`.
+
+## Next stage plan: implicit-heap files, then quality
+
+### A. Implicit-heap files (default-traits inventory, ordered by value/ease)
+
+1. **Decide `PureJson`'s fate first** (29 runtime + 2 box, the single biggest source). It is a heap tree by design; `MicroJSONReader` is its zero-allocation twin. Recommendation: gate the tree tier to `CORE_HAS_HOST_OS || !Embedded`, keep the span reader/writer in Embedded, and declare the hosted remainder `default` policy. This removes ~40 of the 86 implicit sites by scope, not by heroics.
+2. **`PureJsonKeys`** (11 runtime + 6 box): the allocating case-conversion paths already have `hasFeature(Embedded)` fallbacks; finish the same treatment for the remaining key materialization or gate it hosted.
+3. **`Process/Environment`** (6): host-shaped by nature (`getenv`, string tables). Gate the owning API to hosted and keep the span/owned-args path for children.
+4. **`Terminal/Width`** (4): the `[UInt8]` convenience; migrate call sites to the sink form and gate the array twin hosted.
+5. **`Progress.barLine`** (1): documented scripting twin. Add an `emitBarLine` sink variant; leave `barLine` as the hosted convenience.
+6. **`FS.swift`** (2 existential + 1 closure context): inspect the `withoutActuallyEscaping` visitor and the generic throwing closures; try `@inline(always)` or a function-pointer visitor state to remove the box, verified by SIL.
+7. **`PathSpan`/`PathBuffer`** (3 existential): same generic-closure pattern as `InlineString.withSpan`; probe whether the box is a classifier artifact or real, and fix or allowlist with evidence.
+
+### B. Close the coverage gap
+
+Coverage is 86/127 under default traits and 50/127 under minimal. The unproven files are largely host-only code, so the matrix should run the `host` target with the policy file and keep a separate host baseline. That converts "unproven" into "audited under host" without pretending Embedded covers it.
+
+### C. Quality passes
+
+1. Readability batch 3: `OS/IO/Backend*.swift`, `OS/Process/*`, `Memory/AllocationProbe.swift`, `Scripts/AllocAudit.swift`, `Benchmarks/main.swift`.
+2. Every public type with storage gets a memory contract: ownership, lifetime, zero-heap claim, stack budget (the `BoundedGenerationalPool`/EditDistance docs are the template).
+3. Test depth: exact-record goldens for the audit, mutation-driven adequacy for each container family, and property tests for the new `Outcome`/probe APIs.
+4. Policy adoption for files proven clean under both embedded configs, one file at a time, with the baseline diff as the gate.
+
 ## Phase 0 - make the existing gate trustworthy (S)
 
 - [x] Fail closed: nonzero compiler exit with no parsed allocation diagnostic is a distinct failure exit code (3), never `✓`. *(drafted in `Scripts/AllocAudit.swift` v2)*

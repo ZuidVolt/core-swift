@@ -1232,52 +1232,97 @@
                 }
             }
 
+            /// One open directory scan over the flat table. The table has no
+            /// stable cursor, so the scan is materialized at open time and the
+            /// pull hooks hand the names out in order. Test-only infrastructure:
+            /// the host backend streams `readdir` without materializing.
+            final class VirtualDirCursor {
+                let names: [String]
+                var index = 0
+                init(_ names: [String]) { self.names = names }
+            }
+
             /// Child names via prefix scan over the flat table (explicit dirs
-            /// plus implied parents). Unsorted, without `.`/`..` (there are none
-            /// in the table). Missing paths (no entry, no children, not root)
-            /// report ENOENT; files report ENOTDIR.
-            public func listdir(
-                path: String,
-                visitCtx: UnsafeMutableRawPointer?,
-                visit: ListDirVisit?
+            /// plus implied parents), deduplicated and unsorted, without
+            /// `.`/`..` (there are none in the table). Missing paths (no entry,
+            /// no children, not root) report ENOENT; files report ENOTDIR.
+            /// `nil` on error with `lastErrno` set. Caller holds `stateLock`.
+            private func scanDirectory(_ path: String) -> [String]? {
+                var p = path
+                while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+                if p.isEmpty {
+                    lastErrno = 2  // ENOENT
+                    return nil
+                }
+                if files[p] != nil, !directories.contains(p) {
+                    lastErrno = 20  // ENOTDIR
+                    return nil
+                }
+                let prefix = p == "/" ? "/" : p + "/"
+                var names: [String] = []
+                var seen = Set<String>()
+                var found = p == "/" || directories.contains(p)
+                func emit(_ key: String) {
+                    guard key.hasPrefix(prefix) else { return }
+                    var rest = key.dropFirst(prefix.count)
+                    if let slash = rest.firstIndex(of: "/") { rest = rest[..<slash] }
+                    guard !rest.isEmpty else { return }
+                    let name = String(rest)
+                    if seen.insert(name).inserted {
+                        found = true
+                        names.append(name)
+                    }
+                }
+                for key in files.keys { emit(key) }
+                for dir in directories { emit(dir) }
+                guard found else {
+                    lastErrno = 2  // ENOENT
+                    return nil
+                }
+                return names
+            }
+
+            /// Opens a directory scan (see `scanDirectory`); the cursor owns
+            /// the materialized names.
+            public func listdirOpen(path: String) -> UnsafeMutableRawPointer? {
+                let names: [String]? = stateLock.withLock { _ in scanDirectory(path) }
+                guard let names else { return nil }
+                return Unmanaged.passRetained(VirtualDirCursor(names)).toOpaque()
+            }
+
+            /// Writes the next materialized name into `buffer`.
+            public func listdirNext(
+                cursor: UnsafeMutableRawPointer?,
+                buffer: UnsafeMutablePointer<CChar>?,
+                capacity: Int
             ) -> Int32 {
-                guard let visit else {
+                guard let cursor, let buffer, capacity > 0 else {
                     stateLock.withLock { _ in lastErrno = 22 }  // EINVAL
                     return -1
                 }
-                return stateLock.withLock { _ in
-                    var p = path
-                    while p.count > 1, p.hasSuffix("/") { p.removeLast() }
-                    if p.isEmpty {
-                        lastErrno = 2  // ENOENT
-                        return -1
-                    }
-                    if files[p] != nil, !directories.contains(p) {
-                        lastErrno = 20  // ENOTDIR
-                        return -1
-                    }
-                    let prefix = p == "/" ? "/" : p + "/"
-                    var seen = Set<String>()
-                    var found = p == "/" || directories.contains(p)
-                    func emit(_ key: String) {
-                        guard key.hasPrefix(prefix) else { return }
-                        var rest = key.dropFirst(prefix.count)
-                        if let slash = rest.firstIndex(of: "/") { rest = rest[..<slash] }
-                        guard !rest.isEmpty else { return }
-                        let name = String(rest)
-                        if seen.insert(name).inserted {
-                            found = true
-                            name.withCString { visit(visitCtx, $0) }
-                        }
-                    }
-                    for key in files.keys { emit(key) }
-                    for dir in directories { emit(dir) }
-                    guard found else {
-                        lastErrno = 2  // ENOENT
-                        return -1
-                    }
-                    return 0
+                let scan = Unmanaged<VirtualDirCursor>.fromOpaque(cursor).takeUnretainedValue()
+                guard scan.index < scan.names.count else { return 0 }
+                let name = scan.names[scan.index]
+                scan.index += 1
+                let utf8 = name.utf8
+                guard utf8.count < capacity else {
+                    stateLock.withLock { _ in lastErrno = platform == .darwin ? 63 : 36 }  // ENAMETOOLONG
+                    return -1
                 }
+                var i = 0
+                for byte in utf8 {
+                    buffer[i] = CChar(bitPattern: byte)
+                    i += 1
+                }
+                buffer[i] = 0
+                return 1
+            }
+
+            /// Releases a cursor from `listdirOpen`.
+            public func listdirClose(cursor: UnsafeMutableRawPointer?) -> Int32 {
+                guard let cursor else { return -1 }
+                Unmanaged<VirtualDirCursor>.fromOpaque(cursor).release()
+                return 0
             }
 
             /// Report the virtual working directory. Always succeeds when the

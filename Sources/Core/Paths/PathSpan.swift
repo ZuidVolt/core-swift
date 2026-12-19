@@ -565,8 +565,9 @@ public struct PathSpan: ~Escapable, Copyable, BitwiseCopyable, Sendable, Equatab
     /// Stages the path bytes and an implicit null terminator onto the stack
     /// via `withUnsafeTemporaryAllocation`, guaranteeing zero heap allocation.
     @inlinable
-    public func withCString<R, E: Error>(_ body: (UnsafePointer<CChar>) throws(E) -> R) rethrows -> R {
-        try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: count + 1) { buffer in
+    public func withCString<R, E: Error>(_ body: (UnsafePointer<CChar>) throws(E) -> R) throws(E) -> R {
+        try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: count + 1) {
+            (buffer: UnsafeMutableBufferPointer<UInt8>) throws(E) -> R in
             for i in 0..<count {
                 buffer[i] = span[i]
             }

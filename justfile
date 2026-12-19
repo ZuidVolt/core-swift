@@ -102,7 +102,10 @@ alloc-policy *args:
 # Trait matrix: each named config gets its own JSON report. Coverage lines
 # (files that emitted code) go to stderr with the rest of the notes. A config
 # that fails to compile is reported but does not abort the others: the matrix
-# exists to expose exactly those combinations.
+# exists to expose exactly those combinations. The host leg is SIL-only and is
+# diffed against its own baseline (Scripts/alloc-baseline-host.json): host
+# sites are a different population from the embedded ones, so sharing one
+# baseline would report every host group as new.
 alloc-matrix:
     #!/usr/bin/env bash
     set -uo pipefail
@@ -116,7 +119,7 @@ alloc-matrix:
             status=1
         fi
     done
-    if just alloc-audit --target host --config default --sil --json > ".build/alloc-reports/host.json"; then
+    if just alloc-audit --target host --config default --sil --policy Scripts/alloc-policy.json --diff --baseline Scripts/alloc-baseline-host.json --json > ".build/alloc-reports/host.json"; then
         echo "host: ok"
     else
         echo "host: FAILED (see .build/alloc-reports/host.json)" >&2

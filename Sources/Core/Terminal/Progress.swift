@@ -136,14 +136,29 @@
             }
         }
 
-        /// Scripting twin: collect and decode. Prefer the streaming `renderBar`
-        /// in hot loops; this allocates once (reserved up front).
-        public static func barLine(_ state: ProgressState, at now: Instant = .now(), width: Int) -> String {
-            var out = [UInt8]()
-            out.reserveCapacity(max(0, width) + 64)
-            renderBar(state, at: now, width: width) { out.append($0) }
-            return String(decoding: out, as: UTF8.self)
+        /// Streaming twin of `barLine`: renders the same bytes through `emit`
+        /// without collecting them (embedded-friendly; the sink decides what
+        /// storage, if any, it uses). `barLine` is this plus an Array.
+        public static func emitBarLine(
+            _ state: ProgressState,
+            at now: Instant = .now(),
+            width: Int,
+            emit: (UInt8) -> Void
+        ) {
+            renderBar(state, at: now, width: width, emit: emit)
         }
+
+        #if CORE_HAS_HOST_OS || !Embedded
+            /// Scripting twin: collect and decode. Prefer the streaming
+            /// `renderBar`/`emitBarLine` in hot loops; this allocates once
+            /// (reserved up front).
+            public static func barLine(_ state: ProgressState, at now: Instant = .now(), width: Int) -> String {
+                var out = [UInt8]()
+                out.reserveCapacity(max(0, width) + 64)
+                emitBarLine(state, at: now, width: width) { out.append($0) }
+                return String(decoding: out, as: UTF8.self)
+            }
+        #endif
 
         /// Emit one redraw: `\r` + EL + line when `ansi`, line + `\n`
         /// otherwise. Stamps `lastEmittedAt` for the `shouldRender` throttle.

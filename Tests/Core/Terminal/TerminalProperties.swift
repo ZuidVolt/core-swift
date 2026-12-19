@@ -81,7 +81,7 @@ struct TerminalProperties {
             }
             var stripped = [UInt8]()
             bytes.withUnsafeBufferPointer { buf in
-                Terminal.stripANSI(StringSpan(Span(_unsafeElements: buf)), into: &stripped)
+                Terminal.stripANSI(StringSpan(Span(_unsafeElements: buf))) { stripped.append($0) }
             }
             let sw = stripped.withUnsafeBufferPointer { buf in
                 Terminal.cellWidth(StringSpan(Span(_unsafeElements: buf)))

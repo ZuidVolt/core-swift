@@ -89,7 +89,7 @@ public struct PathBuffer<let Capacity: Int>: Copyable, Sendable, Equatable, Hash
     /// spelling wherever lifetimes fight back: the borrow region is the
     /// closure body, so callers never juggle borrow scopes by hand.
     @inlinable
-    public func withPathSpan<R, E: Error>(_ body: (PathSpan) throws(E) -> R) rethrows -> R {
+    public func withPathSpan<R, E: Error>(_ body: (PathSpan) throws(E) -> R) throws(E) -> R {
         try body(toPathSpan())
     }
 

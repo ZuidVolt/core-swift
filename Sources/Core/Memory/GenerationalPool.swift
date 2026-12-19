@@ -1,16 +1,73 @@
-// Sources/Core/DataStructures/GenerationalPool.swift
+// Sources/Core/Memory/GenerationalPool.swift
+//
+// Generational pools, in reading order:
+//
+//   1. SlotKey                  shared handle + the ABA invariant
+//   2. GenerationalPool         heap tier, geometric growth via an Allocator
+//   3. InlineGenerationalPool   fixed tier, 100% inline storage, zero heap
+//   4. BoundedGenerationalPool  source-compatible forwarding wrapper over 3
+//
+// The shared slot layout and free-list mechanics are described once below;
+// each tier's documentation then covers only what differs.
 
-/// A lightweight 64-bit handle pointing to an element in a GenerationalPool.
-/// Pairs a physical slot index with a generational counter to provide ABA protection
-/// and prevent use-after-free bugs without garbage collection or reference counting.
+// MARK: - Shared vocabulary
+//
+// Slot layout
+// -----------
+// A pool is a flat array of slots. Each slot stores:
+//
+//   value       the live element, or nil when the slot is free
+//   generation  occupancy epoch of the slot; 0 is never issued
+//   nextFree    next free slot, valid only while this slot is free
+//
+// Free slots form a singly linked list headed by `freeHead`, with
+// `UInt32.max` as the empty sentinel: insertion pops the head, removal pushes
+// the removed slot back on it. Live slots are never on the list.
+//
+// Generational (ABA) invariant
+// ----------------------------
+// A key pairs a slot index with the generation it observed. Removing an
+// element advances that slot's generation before recycling it, and
+// `SlotKey.advancedGeneration` guarantees the new value differs from the old
+// one and is never 0. A slot is therefore never reused with the generation of
+// its previous occupant: every lookup compares index and generation, so a
+// stale key keeps failing after the slot has been refilled. After 2^32 - 1
+// recycles of one slot the 32-bit generation repeats and an ancient key could
+// alias again - the inherent horizon of a finite counter.
+
+/// A handle to one element of a generational pool.
+///
+/// `index` selects the physical slot and `generation` the occupancy epoch of
+/// that slot. Keys are plain 64-bit values: cheap to copy, hash and pass
+/// around, and they never keep an element alive.
+///
+/// A key is honored only while its slot still holds the generation the key was
+/// issued for (see "Generational (ABA) invariant" at the top of this file).
+/// Removal invalidates every key for the slot, and reuse issues a fresh
+/// generation.
 public struct SlotKey: Copyable, Equatable, Hashable, Sendable {
+    /// Physical slot index.
     public let index: UInt32
+    /// Occupancy epoch of that slot when this key was issued.
     public let generation: UInt32
 
+    /// Creates a key from a slot index and generation.
     @inlinable
     public init(index: UInt32, generation: UInt32) {
         self.index = index
         self.generation = generation
+    }
+
+    /// The generation a slot advances to when its occupant is removed.
+    ///
+    /// A wrapping 32-bit successor that skips 0: generations run
+    /// 1, 2, ..., UInt32.max, 1, ... with 0 reserved for "never issued". It has
+    /// no fixed point, which is what makes a recycled slot reject old keys.
+    @inlinable
+    @inline(__always)
+    internal static func advancedGeneration(_ generation: UInt32) -> UInt32 {
+        let bumped = generation &+ 1
+        return bumped == 0 ? 1 : bumped
     }
 }
 
@@ -22,16 +79,24 @@ public struct SlotKey: Copyable, Equatable, Hashable, Sendable {
     }
 #endif
 
-/// A generational object pool inspired by Rust's `slotmap` and generational arenas.
-/// Provides O(1) insertion, O(1) removal, and O(1) safe handle lookup.
-/// Stale handles return `nil` automatically when their target has been deleted or reused.
+// MARK: - Heap-backed pool
+
+/// A growable generational pool backed by an explicit procedural `Allocator`.
 ///
-/// ### Storage
-/// Slot storage is a `List<SlotEntry>` backed by an explicit procedural `Allocator`
-/// — zero ARC, zero CoW, deterministic lifecycle. `Element: BitwiseCopyable` is
-/// required so geometric growth can relocate slots with a single `memcpy`
-/// without drop-glue or retain/release traffic.
+/// Slots live in a `List`, so the pool grows geometrically and its capacity is
+/// limited only by the allocator. Slots are addressed by index, never by
+/// pointer, so keys stay valid across growth.
+///
+/// `Element: BitwiseCopyable` keeps slots trivially relocatable: growth is a
+/// single `memcpy` with no drop glue or retain/release traffic. Back the pool
+/// with an `Arena` or `PoolAllocator` (see `init(in:)`) when steady-state
+/// allocation must be zero.
+///
+/// Handle semantics are described by `SlotKey`. For a fixed-capacity,
+/// zero-heap pool see `InlineGenerationalPool`.
 public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
+    /// One slot of this pool; the shared layout is described at the top of
+    /// this file.
     @usableFromInline
     internal struct SlotEntry: BitwiseCopyable {
         @usableFromInline
@@ -52,13 +117,17 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
     @usableFromInline
     internal var slots: List<SlotEntry>
 
+    /// Head of the free list; `UInt32.max` when every slot is live.
     @usableFromInline
     internal var freeHead: UInt32
 
+    /// Number of live elements.
     @usableFromInline
     internal var _count: Int
 
-    /// Initializes an empty generational pool with reserved capacity.
+    /// Creates an empty pool, reserving `initialCapacity` slots up front.
+    ///
+    /// With a capacity of 0 the first allocation happens on the first insert.
     @inlinable
     public init(initialCapacity: Int = 16, allocator: Allocator = .default) {
         self.slots = List<SlotEntry>(capacity: initialCapacity, allocator: allocator)
@@ -66,7 +135,7 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
         self._count = 0
     }
 
-    /// Convenience initializer to allocate the pool's slot storage within an Arena.
+    /// Creates an empty pool whose slot storage grows from `arena`.
     @inlinable
     public init(in arena: inout Arena, initialCapacity: Int = 16) {
         var alloc: Allocator = .default
@@ -76,25 +145,31 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
         self.init(initialCapacity: initialCapacity, allocator: alloc)
     }
 
-    /// Number of active live elements currently in the pool.
+    /// The number of live elements.
     @inlinable
     public var count: Int {
         _count
     }
 
-    /// Total number of physical slots currently allocated.
+    /// The number of physical slots currently allocated.
+    ///
+    /// This is `slots.count`, so it reports 0 after `removeAll()` even though
+    /// the backing buffer is retained.
     @inlinable
     public var capacity: Int {
         slots.count
     }
 
-    /// Whether the pool contains zero active elements.
+    /// Whether the pool holds no live elements.
     @inlinable
     public var isEmpty: Bool {
         _count == 0
     }
 
-    /// Inserts an element into the pool, returning a generational `SlotKey`.
+    /// Inserts an element and returns its key.
+    ///
+    /// Reuses the most recently freed slot when one is available, otherwise
+    /// appends a slot (growing geometrically).
     @inlinable
     public mutating func insert(_ element: Element) -> SlotKey {
         _count += 1
@@ -110,7 +185,11 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
         return SlotKey(index: idx, generation: 1)
     }
 
-    /// Removes an element by key. Returns `nil` if the key is stale or invalid (double-free safe).
+    /// Removes the element for `key` and returns it.
+    ///
+    /// Returns `nil` when the key is stale, out of range, or was already
+    /// removed (double-free safe). The slot is recycled and its generation
+    /// advanced, invalidating every key issued for it.
     @inlinable
     public mutating func remove(_ key: SlotKey) -> Element? {
         let idx = Int(key.index)
@@ -119,19 +198,18 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
         guard let val = slots[idx].value else { return nil }
 
         slots[idx].value = nil
-        // Increment generation to invalidate all existing handles to this slot
-        slots[idx].generation &+= 1
-        // If generation overflow wraps to 0, advance to 1 (0 reserved if needed)
-        if slots[idx].generation == 0 {
-            slots[idx].generation = 1
-        }
+        slots[idx].generation = SlotKey.advancedGeneration(slots[idx].generation)
         slots[idx].nextFree = freeHead
         freeHead = UInt32(idx)
         _count -= 1
         return val
     }
 
-    /// Accesses the element associated with the given key. Returns `nil` if stale.
+    /// Accesses the element for `key`, or `nil` when the key is stale.
+    ///
+    /// Assigning through a stale key is a no-op. Assigning `nil` clears the
+    /// slot's value without recycling the slot or invalidating its key; use
+    /// `remove(_:)` to free a slot.
     @inlinable
     public subscript(key: SlotKey) -> Element? {
         get {
@@ -150,7 +228,7 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
         }
     }
 
-    /// Checks whether the given key points to an active, non-stale element.
+    /// Whether `key` refers to a live element.
     @inlinable
     public func contains(_ key: SlotKey) -> Bool {
         let idx = Int(key.index)
@@ -158,7 +236,11 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
         return slots[idx].generation == key.generation && slots[idx].value != nil
     }
 
-    /// Removes all elements and resets the pool.
+    /// Removes every element and drops all slots, keeping the backing buffer.
+    ///
+    /// Because the slots themselves are discarded, generations restart at 1:
+    /// keys issued before this call may alias elements inserted afterwards.
+    /// `InlineGenerationalPool.removeAll()` does not have this caveat.
     @inlinable
     public mutating func removeAll() {
         for i in 0..<slots.count {
@@ -173,80 +255,19 @@ public struct GenerationalPool<Element: BitwiseCopyable>: ~Copyable {
     }
 }
 
-/// A bounded generational object pool with a maximum capacity fixed at compile time.
+// MARK: - Inline pool
+
+/// A generational pool with a compile-time capacity and 100% inline storage.
 ///
-/// Thin forwarding wrapper over `InlineGenerationalPool`: storage is fully inline
-/// (`InlineArray`, zero heap). The allocator/arena initializer shapes are kept for
-/// source compatibility but no longer allocate.
+/// Slots live in an SE-0452 `InlineArray`, so the pool performs zero heap
+/// allocations and works on bare-metal Embedded Swift and microcontrollers.
+/// `tryInsert(_:)` reports a full pool with `nil`; `insert(_:)` traps instead.
 ///
-/// `Element: BitwiseCopyable` is kept on this spelling so slots stay trivially
-/// relocatable without drop glue.
-public struct BoundedGenerationalPool<let MaxCapacity: Int, Element: BitwiseCopyable>: ~Copyable {
-    @usableFromInline
-    internal var storage: InlineGenerationalPool<MaxCapacity, Element>
-
-    /// Initializes an empty bounded pool. `allocator` is accepted for source
-    /// compatibility and ignored: storage is inline.
-    @inlinable
-    public init(allocator: Allocator = .default) {
-        _ = allocator
-        self.storage = InlineGenerationalPool()
-    }
-
-    /// Convenience initializer kept for source compatibility; `arena` is unused.
-    @inlinable
-    public init(in arena: inout Arena) {
-        self.storage = InlineGenerationalPool()
-    }
-
-    /// Number of active live elements currently in the pool.
-    @inlinable
-    public var count: Int { storage.count }
-
-    /// Compile-time maximum number of elements this pool can store.
-    @inlinable
-    public var capacity: Int { storage.capacity }
-
-    /// Whether the pool contains zero active elements.
-    @inlinable
-    public var isEmpty: Bool { storage.isEmpty }
-
-    /// Whether the pool has reached its maximum compile-time capacity.
-    @inlinable
-    public var isFull: Bool { storage.isFull }
-
-    /// Attempts to insert an element, returning a generational `SlotKey`.
-    @inlinable
-    public mutating func tryInsert(_ element: Element) -> SlotKey? { storage.tryInsert(element) }
-
-    /// Inserts an element, trapping if capacity is exceeded.
-    @inlinable
-    public mutating func insert(_ element: Element) -> SlotKey { storage.insert(element) }
-
-    /// Removes an element by key (double-free safe).
-    @inlinable
-    public mutating func remove(_ key: SlotKey) -> Element? { storage.remove(key) }
-
-    /// Accesses the element associated with the given key. Returns `nil` if stale.
-    @inlinable
-    public subscript(key: SlotKey) -> Element? {
-        get { storage[key] }
-        set { storage[key] = newValue }
-    }
-
-    /// Checks whether the given key points to an active, non-stale element.
-    @inlinable
-    public func contains(_ key: SlotKey) -> Bool { storage.contains(key) }
-
-    /// Removes all elements, preserving generation history.
-    @inlinable
-    public mutating func removeAll() { storage.removeAll() }
-}
-
-/// An inline generational object pool with a maximum capacity fixed at compile time.
-/// Storage is allocated 100% inline via SE-0452 `InlineArray`; zero heap allocations.
-/// Strictly safe for bare-metal Embedded Swift and microcontrollers.
+/// Handle semantics are described by `SlotKey`. For the heap-growing tier see
+/// `GenerationalPool`; `BoundedGenerationalPool` forwards to this type.
 public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
+    /// One slot of this pool; the shared layout is described at the top of
+    /// this file.
     @usableFromInline
     internal struct SlotEntry {
         @usableFromInline
@@ -267,13 +288,15 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
     @usableFromInline
     internal var slots: InlineArray<Capacity, SlotEntry>
 
+    /// Head of the free list; `UInt32.max` when every slot is live.
     @usableFromInline
     internal var freeHead: UInt32
 
+    /// Number of live elements.
     @usableFromInline
     internal var _count: Int
 
-    /// Initializes an empty inline generational pool with pre-chained free list.
+    /// Creates an empty pool with every slot pre-chained onto the free list.
     @inlinable
     public init() {
         var s = InlineArray<Capacity, SlotEntry>(repeating: SlotEntry(generation: 1, value: nil, nextFree: UInt32.max))
@@ -285,32 +308,33 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
         self._count = 0
     }
 
-    /// Number of active live elements currently in the pool.
+    /// The number of live elements.
     @inlinable
     public var count: Int {
         _count
     }
 
-    /// Compile-time maximum number of elements this pool can store.
+    /// The compile-time maximum number of elements (`Capacity`).
     @inlinable
     public var capacity: Int {
         Capacity
     }
 
-    /// Whether the pool contains zero active elements.
+    /// Whether the pool holds no live elements.
     @inlinable
     public var isEmpty: Bool {
         _count == 0
     }
 
-    /// Whether the pool has reached its maximum compile-time capacity.
+    /// Whether every slot is live.
     @inlinable
     public var isFull: Bool {
         _count == Capacity
     }
 
-    /// Attempts to insert an element into the pool, returning a generational `SlotKey`.
-    /// Returns `nil` without modifying state if the pool is full.
+    /// Inserts an element if a free slot exists, returning its key.
+    ///
+    /// Returns `nil` and leaves the pool unchanged when it is full.
     @inlinable
     public mutating func tryInsert(_ element: Element) -> SlotKey? {
         guard freeHead != UInt32.max else { return nil }
@@ -321,8 +345,7 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
         return SlotKey(index: UInt32(idx), generation: slots[idx].generation)
     }
 
-    /// Inserts an element into the pool, returning a generational `SlotKey`.
-    /// Traps with a precondition failure if capacity is exceeded.
+    /// Inserts an element, trapping if the pool is full.
     @inlinable
     public mutating func insert(_ element: Element) -> SlotKey {
         guard let key = tryInsert(element) else {
@@ -331,7 +354,10 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
         return key
     }
 
-    /// Removes an element by key. Returns `nil` if the key is stale or invalid (double-free safe).
+    /// Removes the element for `key` and returns it.
+    ///
+    /// Same stale-key and double-free contract as
+    /// `GenerationalPool.remove(_:)`.
     @inlinable
     public mutating func remove(_ key: SlotKey) -> Element? {
         let idx = Int(key.index)
@@ -340,17 +366,17 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
         guard let val = slots[idx].value else { return nil }
 
         slots[idx].value = nil
-        slots[idx].generation &+= 1
-        if slots[idx].generation == 0 {
-            slots[idx].generation = 1
-        }
+        slots[idx].generation = SlotKey.advancedGeneration(slots[idx].generation)
         slots[idx].nextFree = freeHead
         freeHead = UInt32(idx)
         _count -= 1
         return val
     }
 
-    /// Accesses the element associated with the given key. Returns `nil` if stale.
+    /// Accesses the element for `key`, or `nil` when the key is stale.
+    ///
+    /// Same stale-key rules as `GenerationalPool`'s subscript: stale writes are
+    /// no-ops and assigning `nil` does not recycle the slot.
     @inlinable
     public subscript(key: SlotKey) -> Element? {
         get {
@@ -369,7 +395,7 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
         }
     }
 
-    /// Checks whether the given key points to an active, non-stale element.
+    /// Whether `key` refers to a live element.
     @inlinable
     public func contains(_ key: SlotKey) -> Bool {
         let idx = Int(key.index)
@@ -377,20 +403,98 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
         return slots[idx].generation == key.generation && slots[idx].value != nil
     }
 
-    /// Removes all elements and resets the pool.
+    /// Removes every element while preserving generation history.
+    ///
+    /// Each live slot advances its generation and the free list is re-chained
+    /// from slot 0, so keys issued before the call stay stale. O(`Capacity`).
     @inlinable
     public mutating func removeAll() {
         for i in 0..<Capacity {
             if slots[i].value != nil {
                 slots[i].value = nil
-                slots[i].generation &+= 1
-                if slots[i].generation == 0 {
-                    slots[i].generation = 1
-                }
+                slots[i].generation = SlotKey.advancedGeneration(slots[i].generation)
             }
             slots[i].nextFree = (i + 1 < Capacity) ? UInt32(i + 1) : UInt32.max
         }
         freeHead = (Capacity > 0) ? 0 : UInt32.max
         _count = 0
     }
+}
+
+// MARK: - Bounded wrapper
+
+/// A fixed-capacity generational pool with the capacity encoded in the type.
+///
+/// A thin forwarding wrapper over `InlineGenerationalPool`: storage is fully
+/// inline, so the pool never touches the heap. The `allocator` and `arena`
+/// initializer parameters are accepted for source compatibility and ignored.
+///
+/// ### Stack budget
+/// Footprint grows with `MaxCapacity` times the slot stride (roughly 16 bytes
+/// per slot on a 32-bit target plus the key): about 136 B at 8, 1 KB at 64 and
+/// 4 KB at 256. A 4-8 KB MCU task stack cannot afford the large end - keep
+/// `MaxCapacity` small on embedded targets and use the heap `GenerationalPool`
+/// when the bound is large.
+///
+/// `Element: BitwiseCopyable` is kept on this spelling for source
+/// compatibility; `InlineGenerationalPool` itself does not require it.
+public struct BoundedGenerationalPool<let MaxCapacity: Int, Element: BitwiseCopyable>: ~Copyable {
+    @usableFromInline
+    internal var storage: InlineGenerationalPool<MaxCapacity, Element>
+
+    /// Creates an empty pool. `allocator` is ignored: storage is inline.
+    @inlinable
+    public init(allocator: Allocator = .default) {
+        _ = allocator
+        self.storage = InlineGenerationalPool()
+    }
+
+    /// Creates an empty pool. `arena` is ignored: storage is inline.
+    @inlinable
+    public init(in arena: inout Arena) {
+        self.storage = InlineGenerationalPool()
+    }
+
+    /// The number of live elements.
+    @inlinable
+    public var count: Int { storage.count }
+
+    /// The compile-time maximum number of elements (`MaxCapacity`).
+    @inlinable
+    public var capacity: Int { storage.capacity }
+
+    /// Whether the pool holds no live elements.
+    @inlinable
+    public var isEmpty: Bool { storage.isEmpty }
+
+    /// Whether every slot is live.
+    @inlinable
+    public var isFull: Bool { storage.isFull }
+
+    /// Inserts if there is room, returning `nil` when full.
+    @inlinable
+    public mutating func tryInsert(_ element: Element) -> SlotKey? { storage.tryInsert(element) }
+
+    /// Inserts, trapping when full.
+    @inlinable
+    public mutating func insert(_ element: Element) -> SlotKey { storage.insert(element) }
+
+    /// Removes by key (double-free safe).
+    @inlinable
+    public mutating func remove(_ key: SlotKey) -> Element? { storage.remove(key) }
+
+    /// Accesses the element for `key`, or `nil` when the key is stale.
+    @inlinable
+    public subscript(key: SlotKey) -> Element? {
+        get { storage[key] }
+        set { storage[key] = newValue }
+    }
+
+    /// Whether `key` refers to a live element.
+    @inlinable
+    public func contains(_ key: SlotKey) -> Bool { storage.contains(key) }
+
+    /// Removes every element while preserving generation history.
+    @inlinable
+    public mutating func removeAll() { storage.removeAll() }
 }

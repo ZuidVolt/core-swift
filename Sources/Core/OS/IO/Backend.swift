@@ -69,10 +69,33 @@ public typealias ReadvHook = @convention(c) (UnsafeMutableRawPointer?, Int32, Un
 public typealias UnlinkHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Int32
 public typealias MkdirHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UInt32) -> Int32
 public typealias RmdirHook = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Int32
-public typealias ListDirVisit = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void
-public typealias ListDirHook =
+/// Opens a directory scan for a NUL-terminated path and returns an opaque
+/// cursor, or `nil` on failure (errno describes why).
+///
+/// The cursor is owned by the caller and must be released with
+/// `ListDirCloseHook`. The path string is only borrowed for the call: a
+/// backend that needs it later must copy it into the cursor.
+public typealias ListDirOpenHook =
     @convention(c) (
-        UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?, ListDirVisit?
+        UnsafeMutableRawPointer?, UnsafePointer<CChar>?
+    ) -> UnsafeMutableRawPointer?
+
+/// Writes the next child name into `name` as a NUL-terminated string (at most
+/// `capacity` bytes including the terminator) and returns 1, returns 0 at end
+/// of directory, or -1 on error.
+///
+/// A name that does not fit is an error, never a truncation. The name buffer
+/// belongs to the caller and stays valid after the call; a backend must not
+/// keep a pointer into it.
+public typealias ListDirNextHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, UnsafeMutablePointer<CChar>?, Int
+    ) -> Int32
+
+/// Releases a cursor from `ListDirOpenHook`. Returns 0 on success.
+public typealias ListDirCloseHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?, UnsafeMutableRawPointer?
     ) -> Int32
 public typealias GetcwdHook = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int) -> Int32
 public typealias RealpathHook =
@@ -218,7 +241,9 @@ extension IO {
             public var unlinkHook: UnlinkHook
             public var mkdirHook: MkdirHook
             public var rmdirHook: RmdirHook
-            public var listDirHook: ListDirHook
+            public var listDirOpenHook: ListDirOpenHook
+            public var listDirNextHook: ListDirNextHook
+            public var listDirCloseHook: ListDirCloseHook
             public var getcwdHook: GetcwdHook
             public var realpathHook: RealpathHook
             public var renameHook: RenameHook
@@ -400,7 +425,9 @@ extension IO {
                     self.unlinkHook = hostUnlink
                     self.mkdirHook = hostMkdir
                     self.rmdirHook = hostRmdir
-                    self.listDirHook = hostListDir
+                    self.listDirOpenHook = hostListDirOpen
+                    self.listDirNextHook = hostListDirNext
+                    self.listDirCloseHook = hostListDirClose
                     self.getcwdHook = hostGetcwd
                     self.realpathHook = hostRealpath
                     self.renameHook = hostRename
@@ -463,7 +490,9 @@ extension IO {
                     self.unlinkHook = unconfiguredUnlink
                     self.mkdirHook = unconfiguredMkdir
                     self.rmdirHook = unconfiguredRmdir
-                    self.listDirHook = unconfiguredListDir
+                    self.listDirOpenHook = unconfiguredListDirOpen
+                    self.listDirNextHook = unconfiguredListDirNext
+                    self.listDirCloseHook = unconfiguredListDirClose
                     self.getcwdHook = unconfiguredGetcwd
                     self.realpathHook = unconfiguredRealpath
                     self.renameHook = unconfiguredRename
@@ -537,7 +566,9 @@ extension IO {
                 unlink: UnlinkHook? = nil,
                 mkdir: MkdirHook? = nil,
                 rmdir: RmdirHook? = nil,
-                listDir: ListDirHook? = nil,
+                listDirOpen: ListDirOpenHook? = nil,
+                listDirNext: ListDirNextHook? = nil,
+                listDirClose: ListDirCloseHook? = nil,
                 getcwd: GetcwdHook? = nil,
                 realpath: RealpathHook? = nil,
                 terminalWidth: TerminalWidthHook? = nil,
@@ -592,7 +623,9 @@ extension IO {
                     self.unlinkHook = unlink ?? hostUnlink
                     self.mkdirHook = mkdir ?? hostMkdir
                     self.rmdirHook = rmdir ?? hostRmdir
-                    self.listDirHook = listDir ?? hostListDir
+                    self.listDirOpenHook = listDirOpen ?? hostListDirOpen
+                    self.listDirNextHook = listDirNext ?? hostListDirNext
+                    self.listDirCloseHook = listDirClose ?? hostListDirClose
                     self.getcwdHook = getcwd ?? hostGetcwd
                     self.realpathHook = realpath ?? hostRealpath
                     self.terminalWidthHook = terminalWidth ?? hostTerminalWidth
@@ -629,7 +662,9 @@ extension IO {
                     self.unlinkHook = unlink ?? unconfiguredUnlink
                     self.mkdirHook = mkdir ?? unconfiguredMkdir
                     self.rmdirHook = rmdir ?? unconfiguredRmdir
-                    self.listDirHook = listDir ?? unconfiguredListDir
+                    self.listDirOpenHook = listDirOpen ?? unconfiguredListDirOpen
+                    self.listDirNextHook = listDirNext ?? unconfiguredListDirNext
+                    self.listDirCloseHook = listDirClose ?? unconfiguredListDirClose
                     self.getcwdHook = getcwd ?? unconfiguredGetcwd
                     self.realpathHook = realpath ?? unconfiguredRealpath
                     self.terminalWidthHook = terminalWidth ?? unconfiguredTerminalWidth
@@ -689,7 +724,9 @@ extension IO {
                 unlink: UnlinkHook? = nil,
                 mkdir: MkdirHook? = nil,
                 rmdir: RmdirHook? = nil,
-                listDir: ListDirHook? = nil,
+                listDirOpen: ListDirOpenHook? = nil,
+                listDirNext: ListDirNextHook? = nil,
+                listDirClose: ListDirCloseHook? = nil,
                 getcwd: GetcwdHook? = nil,
                 realpath: RealpathHook? = nil,
                 terminalWidth: TerminalWidthHook? = nil,
@@ -745,7 +782,9 @@ extension IO {
                 if let unlink { copy.unlinkHook = unlink }
                 if let mkdir { copy.mkdirHook = mkdir }
                 if let rmdir { copy.rmdirHook = rmdir }
-                if let listDir { copy.listDirHook = listDir }
+                if let listDirOpen { copy.listDirOpenHook = listDirOpen }
+                if let listDirNext { copy.listDirNextHook = listDirNext }
+                if let listDirClose { copy.listDirCloseHook = listDirClose }
                 if let getcwd { copy.getcwdHook = getcwd }
                 if let realpath { copy.realpathHook = realpath }
                 if let terminalWidth { copy.terminalWidthHook = terminalWidth }
@@ -904,12 +943,20 @@ extension IO {
                 rmdirHook(context, path)
             }
 
-            public func listdir(
-                _ path: UnsafePointer<CChar>?,
-                _ visitContext: UnsafeMutableRawPointer?,
-                _ visit: ListDirVisit?
+            public func listdirOpen(_ path: UnsafePointer<CChar>?) -> UnsafeMutableRawPointer? {
+                listDirOpenHook(context, path)
+            }
+
+            public func listdirNext(
+                _ cursor: UnsafeMutableRawPointer?,
+                _ name: UnsafeMutablePointer<CChar>?,
+                _ capacity: Int
             ) -> Int32 {
-                listDirHook(context, path, visitContext, visit)
+                listDirNextHook(context, cursor, name, capacity)
+            }
+
+            public func listdirClose(_ cursor: UnsafeMutableRawPointer?) -> Int32 {
+                listDirCloseHook(context, cursor)
             }
 
             public func getcwd(_ buf: UnsafeMutableRawPointer?, _ count: Int) -> Int32 {

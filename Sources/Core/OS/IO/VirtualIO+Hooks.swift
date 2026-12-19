@@ -208,14 +208,28 @@
             return vSelf(ctx).rmdir(path: String(cString: path))
         }
 
-        internal func vListDir(
+        internal func vListDirOpen(
             ctx: UnsafeMutableRawPointer?,
-            path: UnsafePointer<CChar>?,
-            visitCtx: UnsafeMutableRawPointer?,
-            visit: ListDirVisit?
+            path: UnsafePointer<CChar>?
+        ) -> UnsafeMutableRawPointer? {
+            guard let path else { return nil }
+            return vSelf(ctx).listdirOpen(path: String(cString: path))
+        }
+
+        internal func vListDirNext(
+            ctx: UnsafeMutableRawPointer?,
+            cursor: UnsafeMutableRawPointer?,
+            name: UnsafeMutablePointer<CChar>?,
+            capacity: Int
         ) -> Int32 {
-            guard let path, let visit else { return -1 }
-            return vSelf(ctx).listdir(path: String(cString: path), visitCtx: visitCtx, visit: visit)
+            vSelf(ctx).listdirNext(cursor: cursor, buffer: name, capacity: capacity)
+        }
+
+        internal func vListDirClose(
+            ctx: UnsafeMutableRawPointer?,
+            cursor: UnsafeMutableRawPointer?
+        ) -> Int32 {
+            vSelf(ctx).listdirClose(cursor: cursor)
         }
 
         internal func vTerminalWidth(ctx: UnsafeMutableRawPointer?) -> Int32 {

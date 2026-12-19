@@ -133,7 +133,9 @@
                     unlink: mbUnlink,
                     mkdir: mbMkdir,
                     rmdir: mbRmdir,
-                    listDir: mbListDir,
+                    listDirOpen: mbListDirOpen,
+                    listDirNext: mbListDirNext,
+                    listDirClose: mbListDirClose,
                     getcwd: mbGetcwd,
                     realpath: mbRealpath,
                     terminalWidth: mbTerminalWidth,
@@ -443,24 +445,77 @@
             return mb.base.rmdir(path)
         }
 
-        private func mbListDir(
+        /// Cursor for a mock directory scan: either a materialized
+        /// `onListDir` snapshot or a passthrough handle owned by the base
+        /// backend.
+        private final class MockDirCursor {
+            let names: [String]?
+            let baseCursor: UnsafeMutableRawPointer?
+            var index = 0
+            init(names: [String]) {
+                self.names = names
+                self.baseCursor = nil
+            }
+            init(base: UnsafeMutableRawPointer?) {
+                self.names = nil
+                self.baseCursor = base
+            }
+        }
+
+        private func mbListDirOpen(
             ctx: UnsafeMutableRawPointer?,
-            path: UnsafePointer<CChar>?,
-            visitCtx: UnsafeMutableRawPointer?,
-            visit: ListDirVisit?
-        ) -> Int32 {
+            path: UnsafePointer<CChar>?
+        ) -> UnsafeMutableRawPointer? {
             let mb = mbSelf(ctx)
             if let onListDir = mb.onListDir {
-                guard let path, let visit, let names = onListDir(String(cString: path)) else { return -1 }
-                for name in names {
-                    name.withCString { visit(visitCtx, $0) }
-                }
-                return 0
+                guard let path, let names = onListDir(String(cString: path)) else { return nil }
+                return Unmanaged.passRetained(MockDirCursor(names: names)).toOpaque()
             }
             if mb.fallbackMode == .strictPanic {
                 panic("MockBackend: invoked unsupported I/O hook 'listdir' in strict mode")
             }
-            return mb.base.listdir(path, visitCtx, visit)
+            guard let cursor = mb.base.listdirOpen(path) else { return nil }
+            return Unmanaged.passRetained(MockDirCursor(base: cursor)).toOpaque()
+        }
+
+        private func mbListDirNext(
+            ctx: UnsafeMutableRawPointer?,
+            cursor: UnsafeMutableRawPointer?,
+            name: UnsafeMutablePointer<CChar>?,
+            capacity: Int
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            guard let cursor else { return -1 }
+            let box = Unmanaged<MockDirCursor>.fromOpaque(cursor).takeUnretainedValue()
+            if let names = box.names {
+                guard let name, capacity > 0, box.index < names.count else {
+                    return box.index < names.count ? -1 : 0
+                }
+                let utf8 = names[box.index].utf8
+                box.index += 1
+                guard utf8.count < capacity else { return -1 }
+                var i = 0
+                for byte in utf8 {
+                    name[i] = CChar(bitPattern: byte)
+                    i += 1
+                }
+                name[i] = 0
+                return 1
+            }
+            return mb.base.listdirNext(box.baseCursor, name, capacity)
+        }
+
+        private func mbListDirClose(
+            ctx: UnsafeMutableRawPointer?,
+            cursor: UnsafeMutableRawPointer?
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            guard let cursor else { return -1 }
+            let box = Unmanaged<MockDirCursor>.fromOpaque(cursor).takeRetainedValue()
+            if let baseCursor = box.baseCursor {
+                return mb.base.listdirClose(baseCursor)
+            }
+            return 0
         }
 
         private func mbTerminalWidth(ctx: UnsafeMutableRawPointer?) -> Int32 {

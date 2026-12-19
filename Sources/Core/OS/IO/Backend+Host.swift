@@ -355,6 +355,19 @@ import CoreCxx
         #endif
     }
 
+    @usableFromInline
+    internal func hostSetErrno(_ value: Int32) {
+        #if hasFeature(Embedded)
+            core_host_errno_set(value)
+        #elseif canImport(Darwin)
+            Darwin.errno = value
+        #elseif canImport(Glibc)
+            Glibc.errno = value
+        #elseif canImport(Musl)
+            core_host_errno_set(value)
+        #endif
+    }
+
     /// Host errno read, symmetric with `hostZeroErrno`. Deliberately NOT the
     /// `getErrno` hook: these run in host implementations where the errno
     /// was set by host syscalls, so the value must come from the same world
@@ -452,62 +465,113 @@ import CoreCxx
         #endif
     }
 
+    /// Opens a host directory scan (`opendir`); the returned cursor is the
+    /// `DIR*` owned by the caller until `hostListDirClose`.
     @usableFromInline
-    internal func hostListDir(
-        _ context: UnsafeMutableRawPointer?,
-        _ cPath: UnsafePointer<CChar>?,
-        _ visitCtx: UnsafeMutableRawPointer?,
-        _ visit: ListDirVisit?
-    ) -> Int32 {
-        guard let cPath, let visit else { return -1 }
+    internal func hostListDirOpen(
+        _: UnsafeMutableRawPointer?,
+        _ cPath: UnsafePointer<CChar>?
+    ) -> UnsafeMutableRawPointer? {
+        guard let cPath else { return nil }
         #if canImport(Darwin)
-            guard let dir = Darwin.opendir(cPath) else { return -1 }
-            defer { Darwin.closedir(dir) }
+            guard let dir = Darwin.opendir(cPath) else { return nil }
+            return UnsafeMutableRawPointer(dir)
+        #elseif canImport(Glibc)
+            guard let dir = Glibc.opendir(cPath) else { return nil }
+            return UnsafeMutableRawPointer(dir)
+        #elseif canImport(Musl)
+            guard let dir = Musl.opendir(cPath) else { return nil }
+            return UnsafeMutableRawPointer(dir)
+        #else
+            return nil
+        #endif
+    }
+
+    /// Copies one `d_name` into `name` (NUL-terminated, bounded by
+    /// `capacity`). Returns 0 for "." / ".." (keep scanning), 1 when a name
+    /// was written, or -1 when it does not fit (errno is ENAMETOOLONG; a
+    /// truncated name would silently alias a different entry).
+    @usableFromInline
+    internal func hostCopyDirEntryName(
+        _ entry: UnsafePointer<CChar>,
+        _ name: UnsafeMutablePointer<CChar>,
+        _ capacity: Int
+    ) -> Int32 {
+        var length = 0
+        while entry[length] != 0 { length += 1 }
+        if entry[0] == 0x2E, length == 1 || (length == 2 && entry[1] == 0x2E) { return 0 }
+        guard length < capacity else {
+            #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+                hostSetErrno(ENAMETOOLONG)
+            #endif
+            return -1
+        }
+        for i in 0...length { name[i] = entry[i] }
+        return 1
+    }
+
+    /// Reads one host directory entry into `name`. The entry name is copied
+    /// out of `d_name` before returning: the `readdir` buffer is reused by the
+    /// next call, so nothing may point into it.
+    @usableFromInline
+    internal func hostListDirNext(
+        _: UnsafeMutableRawPointer?,
+        _ cursor: UnsafeMutableRawPointer?,
+        _ name: UnsafeMutablePointer<CChar>?,
+        _ capacity: Int
+    ) -> Int32 {
+        guard let cursor, let name, capacity > 0 else { return -1 }
+        #if canImport(Darwin)
+            let dir = cursor.assumingMemoryBound(to: DIR.self)
             hostZeroErrno()
             while let ent = Darwin.readdir(dir) {
-                // NOTE: the name pointer must not escape this closure: it
-                // borrows a copy of d_name that dies with the call. (An
-                // earlier shape returned it outward and read garbage on
-                // embedded, where the stack slot does not survive — caught
-                // by the macosHost smoke, silent on hosted by luck.)
-                withUnsafeBytes(of: ent.pointee.d_name) { raw in
-                    guard let name = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return }
-                    if name[0] == 0x2E, name[1] == 0 { return }  // "."
-                    if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { return }  // ".."
-                    visit(visitCtx, name)
+                let result = withUnsafeBytes(of: ent.pointee.d_name) { raw -> Int32 in
+                    guard let entry = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return 0 }
+                    return hostCopyDirEntryName(entry, name, capacity)
                 }
+                if result != 0 { return result }
             }
             return hostErrno() == 0 ? 0 : -1
         #elseif canImport(Glibc)
-            guard let dir = Glibc.opendir(cPath) else { return -1 }
-            defer { Glibc.closedir(dir) }
+            let dir = cursor.assumingMemoryBound(to: DIR.self)
             hostZeroErrno()
             while let ent = Glibc.readdir(dir) {
-                // NOTE: see Darwin branch above — the name pointer must not
-                // escape the withUnsafeBytes scope.
-                withUnsafeBytes(of: ent.pointee.d_name) { raw in
-                    guard let name = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return }
-                    if name[0] == 0x2E, name[1] == 0 { return }  // "."
-                    if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { return }  // ".."
-                    visit(visitCtx, name)
+                let result = withUnsafeBytes(of: ent.pointee.d_name) { raw -> Int32 in
+                    guard let entry = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return 0 }
+                    return hostCopyDirEntryName(entry, name, capacity)
                 }
+                if result != 0 { return result }
             }
             return hostErrno() == 0 ? 0 : -1
         #elseif canImport(Musl)
-            guard let dir = Musl.opendir(cPath) else { return -1 }
-            defer { Musl.closedir(dir) }
+            let dir = cursor.assumingMemoryBound(to: DIR.self)
             hostZeroErrno()
             while let ent = Musl.readdir(dir) {
-                // NOTE: see Darwin branch above — the name pointer must not
-                // escape the withUnsafeBytes scope.
-                withUnsafeBytes(of: ent.pointee.d_name) { raw in
-                    guard let name = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return }
-                    if name[0] == 0x2E, name[1] == 0 { return }  // "."
-                    if name[0] == 0x2E, name[1] == 0x2E, name[2] == 0 { return }  // ".."
-                    visit(visitCtx, name)
+                let result = withUnsafeBytes(of: ent.pointee.d_name) { raw -> Int32 in
+                    guard let entry = raw.baseAddress?.assumingMemoryBound(to: CChar.self) else { return 0 }
+                    return hostCopyDirEntryName(entry, name, capacity)
                 }
+                if result != 0 { return result }
             }
             return hostErrno() == 0 ? 0 : -1
+        #else
+            return -1
+        #endif
+    }
+
+    /// Closes a host directory scan (`closedir`).
+    @usableFromInline
+    internal func hostListDirClose(
+        _: UnsafeMutableRawPointer?,
+        _ cursor: UnsafeMutableRawPointer?
+    ) -> Int32 {
+        guard let cursor else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.closedir(cursor.assumingMemoryBound(to: DIR.self))
+        #elseif canImport(Glibc)
+            return Glibc.closedir(cursor.assumingMemoryBound(to: DIR.self))
+        #elseif canImport(Musl)
+            return Musl.closedir(cursor.assumingMemoryBound(to: DIR.self))
         #else
             return -1
         #endif

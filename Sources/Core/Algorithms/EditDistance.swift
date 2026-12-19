@@ -77,7 +77,8 @@ public func editDistanceBytes(_ a: ByteSpan, _ b: ByteSpan, using arena: inout A
 // MARK: - Engine (not public API; naiveUnits doubles as the test oracle)
 
 /// Single-word Myers over bytes with an inline 256-entry pattern table.
-/// `InlineArray` keeps the 2 KiB table on the stack; the table is built
+/// `InlineArray` keeps the 2 KiB table on the stack (a quarter to half of a
+/// small MCU task stack, so avoid deep recursion around this call); the table is built
 /// before the closure exists so the lookup closure only reads it.
 private func myersBytes(_ a: ByteSpan, _ b: ByteSpan) -> Int {
     let (pat, txt) = a.count <= b.count ? (a, b) : (b, a)

@@ -26,11 +26,27 @@
     }
 
     @usableFromInline
-    internal func unconfiguredListDir(
+    internal func unconfiguredListDirOpen(
         _: UnsafeMutableRawPointer?,
-        _: UnsafePointer<CChar>?,
+        _: UnsafePointer<CChar>?
+    ) -> UnsafeMutableRawPointer? {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredListDirNext(
         _: UnsafeMutableRawPointer?,
-        _: ListDirVisit?
+        _: UnsafeMutableRawPointer?,
+        _: UnsafeMutablePointer<CChar>?,
+        _: Int
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+
+    @usableFromInline
+    internal func unconfiguredListDirClose(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafeMutableRawPointer?
     ) -> CInt {
         panic("IO.Backend unconfigured")
     }
