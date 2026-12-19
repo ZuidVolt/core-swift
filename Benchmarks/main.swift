@@ -523,7 +523,9 @@ let stdInsertUs = measureMedian(runs: hashBenchRuns, iterations: 1) {
 }
 
 let swissInsertUs = measureMedian(runs: hashBenchRuns, iterations: 1) {
-    var m = HashMap<Int, Int>(initialCapacity: elementCount)
+    // minimumCapacity: takes an ITEM count; initialCapacity: is raw table
+    // slots and still rehashes at the 87.5% load line.
+    var m = HashMap<Int, Int>(minimumCapacity: elementCount)
     for k in testKeys {
         m.insert(key: k, value: k * 10)
     }
@@ -562,7 +564,7 @@ for k in testKeys {
     stdPrepopulated[k] = k * 10
 }
 
-var swissPrepopulated = HashMap<Int, Int>(initialCapacity: elementCount)
+var swissPrepopulated = HashMap<Int, Int>(minimumCapacity: elementCount)
 for k in testKeys {
     swissPrepopulated.insert(key: k, value: k * 10)
 }
@@ -657,7 +659,7 @@ let stdSetInsertUs = measureMedian(runs: hashBenchRuns, iterations: 1) {
     blackHole(s.count)
 }
 let swissSetInsertUs = measureMedian(runs: hashBenchRuns, iterations: 1) {
-    var s = HashSet<Int>(initialCapacity: elementCount)
+    var s = HashSet<Int>(minimumCapacity: elementCount)
     for k in testKeys {
         s.insert(k)
     }
@@ -668,7 +670,7 @@ print(
         format: "        Insert Throughput: Swift Set = %.2f ms, Swiss HashSet = %.2f ms",
         stdSetInsertUs / 1000.0, swissSetInsertUs / 1000.0))
 
-var swissPreSet = HashSet<Int>(initialCapacity: elementCount)
+var swissPreSet = HashSet<Int>(minimumCapacity: elementCount)
 for k in testKeys {
     swissPreSet.insert(k)
 }

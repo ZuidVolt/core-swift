@@ -34,7 +34,7 @@ Remaining implicit heap (default traits): `PureJson.swift` (29 runtime + 2 box),
 
 Status since this snapshot: `PureJson`/`PureJsonKeys`, `Environment`, `Width` and `Progress` are at zero embedded sites; the `FS`/`Paths` existentials are gone (typed throws) and the directory visitor's closure context is gone with the pull-based `Dir.Iterator` backend ABI; the module-wide `heap.existential` count is zero. The host target now has its own committed baseline in the matrix.
 
-Stack ledger: `BoundedGenerationalPool` ≈ 4 KB at `MaxCapacity` 256 on 32-bit (caveat documented on the type), EditDistance Myers table 2 KiB per call (documented), panic scratch 256 B, AllocationProbe control block ~52-88 B. No long-lived stack-promoted state: 1 short-lived `alloc_ref [stack]`, 0 `partial_apply [on_stack]`, 0 `heap.class`.
+Stack ledger (measured, rv32 Embedded unless noted): `BoundedGenerationalPool<256, UInt8>` 3080 B resident (4104 B for Int), init peak halved by the in-place pool init; `InlineHashMap<64, Int, Int>` 840 B resident but ~1696 B across ops (capacity 16 is the MCU-friendly 216 B); `InlineHashSet<64>` ~1824 B ops; `BufferedReader<4096>` 4108 B (host-shaped default, should be opt-in on Embedded); EditDistance Myers table 2 KiB; panic scratch 256 B; `AllocationProbe` 44 B; `IO.Backend` 232 B rv32-default / 36 B rv32-minimal / 464 B host. Worst measured chain 2656 B (`TcpListener.tryAcceptWithAddress`), no recursion. No long-lived stack-promoted state: 1 short-lived `alloc_ref [stack]`, 0 `partial_apply [on_stack]`, 0 `heap.class`.
 
 ## Next stage plan: implicit-heap files, then quality
 
