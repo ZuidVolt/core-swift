@@ -160,6 +160,18 @@
                 try socket.tryConnect(to: address)
             }
 
+            #if AsyncIO
+                /// Creates a TCP stream and synchronously completes a
+                /// non-blocking connect (embedded-friendly: `poll` + clock,
+                /// no async runtime).
+                public static func connect(to address: borrowing Address, timeout: Duration?) throws(IO.Error) -> Self {
+                    let dom = try domain(for: address)
+                    let sock = try Socket.make(domain: dom, type: .stream, nonBlocking: true)
+                    try sock.connect(to: address, timeout: timeout)
+                    return Self(socket: sock)
+                }
+            #endif
+
             /// Non-blocking read into a `MutableByteSpan`.
             public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
                 try socket.tryRead(into: &buffer)

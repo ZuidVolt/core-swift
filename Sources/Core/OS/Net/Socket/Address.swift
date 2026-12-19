@@ -20,7 +20,7 @@
             /// syscall, where it would be silent.
             @inlinable
             public static func unix(_ path: PathSpan) -> Self? {
-                let maxPath = IO.Backend.current.platform == .darwin ? 103 : 107
+                let maxPath = IO.Backend.current.resolvedSocketABI.unixPathLimit
                 guard path.count <= maxPath else { return nil }
                 var storage = InlineArray<108, UInt8>(repeating: 0)
                 let s = path.asStringSpan()
@@ -366,18 +366,36 @@
 
             // MARK: - SockAddr Serialization & Parsing
 
+            /// Stack scratch for a kernel `sockaddr`: 128 bytes, 8-byte aligned.
+            ///
+            /// `UInt64` storage is deliberate. `sockaddr_in6` contains 32-bit
+            /// port/flow/scope fields and `sockaddr_storage` is 8-byte aligned
+            /// on 64-bit targets; a `UInt8` (or even `UInt32`) allocation only
+            /// promises weaker alignment, and passing a misaligned pointer to
+            /// the kernel is undefined behavior on strict-alignment CPUs.
+            @inlinable
+            internal static func withSockAddrScratch<R, E: Error>(
+                _ body: (UnsafeMutableRawPointer, Int) throws(E) -> R
+            ) rethrows -> R {
+                try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 16) { buffer in
+                    buffer.initialize(repeating: 0)
+                    return try body(UnsafeMutableRawPointer(buffer.baseAddress!), buffer.count * MemoryLayout<UInt64>.size)
+                }
+            }
+
             @inline(always)
             @inlinable
             internal static func writeSockAddrHeader(
                 _ base: UnsafeMutablePointer<UInt8>,
                 family: UInt8,
                 len: UInt8,
-                platform: IO.Platform
+                abi: IO.SocketABI
             ) {
-                if platform == .darwin {
+                switch abi.sockAddrLayout {
+                case .bsd:
                     base[0] = len
                     base[1] = family
-                } else {
+                case .posix:
                     base[0] = family
                     base[1] = 0
                 }
@@ -386,22 +404,20 @@
             /// Formats this address into a stack-allocated POSIX `sockaddr` buffer.
             @inlinable
             public func withSockAddr<R, E: Error>(_ body: (UnsafeRawPointer, UInt32) throws(E) -> R) rethrows -> R {
-                let platform = IO.Backend.current.platform
-                return try withUnsafeTemporaryAllocation(of: UInt32.self, capacity: 32) { u32Buffer in
-                    u32Buffer.initialize(repeating: 0)
-                    let rawBase = UnsafeMutableRawPointer(u32Buffer.baseAddress!)
+                let abi = IO.Backend.current.resolvedSocketABI
+                return try Self.withSockAddrScratch { rawBase, _ in
                     let base = rawBase.assumingMemoryBound(to: UInt8.self)
                     let addrLen: UInt32
 
                     switch self {
                     case .unix(let pathBytes, let length):
                         let pathCount = Int(length)
-                        let maxLen = platform == .darwin ? 106 : 110
-                        let maxPath = platform == .darwin ? 103 : 107
+                        let maxLen = abi.unixSockAddrLimit
+                        let maxPath = abi.unixPathLimit
                         let pathClamped = min(pathCount, maxPath)
                         let totalLen = UInt8(min(2 + pathClamped + 1, maxLen))
 
-                        Self.writeSockAddrHeader(base, family: 1, len: totalLen, platform: platform)
+                        Self.writeSockAddrHeader(base, family: 1, len: totalLen, abi: abi)
                         for i in 0..<pathClamped {
                             base[2 + i] = pathBytes[i]
                         }
@@ -409,14 +425,13 @@
                         addrLen = UInt32(totalLen)
 
                     case .ipv4(let address, let port):
-                        Self.writeSockAddrHeader(base, family: 2, len: 16, platform: platform)
+                        Self.writeSockAddrHeader(base, family: 2, len: 16, abi: abi)
                         rawBase.storeBytes(of: port.bigEndian, toByteOffset: 2, as: UInt16.self)
                         rawBase.storeBytes(of: address.bigEndian, toByteOffset: 4, as: UInt32.self)
                         addrLen = 16
 
                     case .ipv6(let octets, let port, let flowInfo, let scopeId):
-                        let fam: UInt8 = platform == .darwin ? 30 : 10
-                        Self.writeSockAddrHeader(base, family: fam, len: 28, platform: platform)
+                        Self.writeSockAddrHeader(base, family: UInt8(abi.ipv6Family), len: 28, abi: abi)
                         rawBase.storeBytes(of: port.bigEndian, toByteOffset: 2, as: UInt16.self)
                         rawBase.storeBytes(of: flowInfo, toByteOffset: 4, as: UInt32.self)
                         rawBase.storeBytes(of: octets, toByteOffset: 8, as: InlineArray<16, UInt8>.self)
@@ -432,18 +447,19 @@
             public static func fromSockAddr(_ ptr: UnsafeRawPointer, length: UInt32) -> Self? {
                 guard length >= 2 else { return nil }
                 let raw = ptr
-                let platform = IO.Backend.current.platform
+                let abi = IO.Backend.current.resolvedSocketABI
                 let family: UInt16
-                if platform == .darwin {
+                switch abi.sockAddrLayout {
+                case .bsd:
                     family = UInt16(raw.load(fromByteOffset: 1, as: UInt8.self))
-                } else {
+                case .posix:
                     family = raw.loadUnaligned(fromByteOffset: 0, as: UInt16.self)
                 }
 
                 switch family {
                 case 1:  // AF_UNIX
                     var storage = InlineArray<108, UInt8>(repeating: 0)
-                    let maxPath = platform == .darwin ? 104 : 108
+                    let maxPath = abi.sockAddrLayout == .bsd ? 104 : 108
                     let scanLimit = min(Int(length) - 2, maxPath)
                     var actualLen = 0
                     for i in 0..<scanLimit {
@@ -471,6 +487,44 @@
                 default:
                     return nil
                 }
+            }
+
+            // MARK: - ABI Validation
+
+            /// Validates the backend's declared sockaddr ABI before the first
+            /// socket exists.
+            ///
+            /// Called from socket creation so a backend whose `platform` or
+            /// `socketABI` was configured in the wrong order - or never - fails
+            /// at the first socket instead of silently serializing a header the
+            /// kernel/library cannot parse. Virtual and mock backends simulate
+            /// other platforms, so only real host backends are checked against
+            /// the C library actually linked into this process.
+            internal static func checkSockAddrABI(_ backend: IO.Backend) {
+                let abi = backend.resolvedSocketABI
+                assert(
+                    abi.unixSockAddrLimit <= 128,
+                    "sockaddr_un (\(abi.unixSockAddrLimit) B) exceeds the 128-byte stack scratch")
+                assert(
+                    abi.ipv6Family > 0 && abi.ipv6Family <= Int32(UInt8.max),
+                    "AF_INET6 \(abi.ipv6Family) does not fit a BSD family byte")
+                #if !Embedded
+                    // Only the natural host platform with no explicit override is
+                    // checked: an explicit `socketABI` or a simulated platform is
+                    // a deliberate choice (tests, cross-target harnesses), not an
+                    // init-order accident.
+                    if backend.usesHostReactor, backend.socketABI == nil, backend.platform == .current {
+                        #if canImport(Darwin)
+                            assert(
+                                abi.sockAddrLayout == .bsd,
+                                "Darwin host backend must use the BSD sockaddr layout, got \(abi)")
+                        #elseif canImport(Glibc) || canImport(Musl)
+                            assert(
+                                abi.sockAddrLayout == .posix,
+                                "Linux host backend must use the POSIX sockaddr layout, got \(abi)")
+                        #endif
+                    }
+                #endif
             }
 
             // MARK: - Inspection Properties

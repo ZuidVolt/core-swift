@@ -10,11 +10,16 @@
             case ipv4
             case ipv6
 
+            /// The stack's address-family number for this domain.
             public func rawValue(for platform: IO.Platform = .current) -> Int32 {
+                rawValue(for: platform.socketABI)
+            }
+
+            internal func rawValue(for abi: IO.SocketABI) -> Int32 {
                 switch self {
                 case .unix: return 1
                 case .ipv4: return 2
-                case .ipv6: return platform == .linux ? 10 : 30
+                case .ipv6: return abi.ipv6Family
                 }
             }
         }
@@ -125,7 +130,9 @@
                 nonBlocking: Bool = true
             ) throws(IO.Error) -> Self {
                 let backend = IO.Backend.current
-                let domVal = domain.rawValue(for: backend.platform)
+                Net.Address.checkSockAddrABI(backend)
+                let abi = backend.resolvedSocketABI
+                let domVal = domain.rawValue(for: abi)
                 let fd = backend.socket(
                     domVal,
                     type.rawValue,
@@ -147,7 +154,9 @@
                 nonBlocking: Bool = true
             ) throws(IO.Error) -> Pair {
                 let backend = IO.Backend.current
-                let domVal = domain.rawValue(for: backend.platform)
+                Net.Address.checkSockAddrABI(backend)
+                let abi = backend.resolvedSocketABI
+                let domVal = domain.rawValue(for: abi)
                 var fdsOut: (Int32, Int32) = (-1, -1)
                 let err: IO.Error? = withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2) { fds in
                     let ret = backend.socketpair(
@@ -246,59 +255,86 @@
                     return .ready(())
                 }
                 let code = backend.getErrno()
-                // Check for EISCONN (socket is already connected)
-                if (backend.platform == .darwin && code == 56) || (backend.platform == .linux && code == 106) {
+                let abi = backend.resolvedSocketABI
+                // EISCONN: the socket is already connected.
+                if abi.isAlreadyConnected(code) {
                     return .ready(())
                 }
-                // Check for EINPROGRESS, EWOULDBLOCK / EAGAIN, or EALREADY
-                if (backend.platform == .darwin && (code == 35 || code == 36 || code == 37))
-                    || (backend.platform == .linux && (code == 11 || code == 114 || code == 115)) {
+                // EINPROGRESS, EWOULDBLOCK / EAGAIN, or EALREADY.
+                if abi.isConnectInProgress(code) {
                     return .wouldBlock
                 }
-                throw IO.Error.fromErrno(code, platform: backend.platform)
-            }
-
-            /// Internal platform-resolved constants for socket options.
-            @inlinable
-            internal static func solSocket(for platform: IO.Platform) -> Int32 {
-                platform == .darwin ? 0xFFFF : 1
-            }
-
-            @inlinable
-            internal static func soError(for platform: IO.Platform) -> Int32 {
-                platform == .darwin ? 0x1007 : 4
+                throw IO.Error.fromErrno(code, abi: abi)
             }
 
             /// Verifies whether an in-flight asynchronous connection completed successfully via `SO_ERROR`.
             public func checkConnectResult() throws(IO.Error) -> Bool {
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var err: Int32 = 0
                 var len = UInt32(MemoryLayout<Int32>.size)
-                let level = Self.solSocket(for: backend.platform)
-                let optname = Self.soError(for: backend.platform)
-                let res = backend.getsockopt(rawFd, level, optname, &err, &len)
+                let res = backend.getsockopt(rawFd, abi.solSocket, abi.soError, &err, &len)
                 if res != 0 {
                     throw backend.lastError()
                 }
                 if err == 0 {
                     return true
                 }
-                let code = err
-                // Still in progress / connecting
-                if (backend.platform == .darwin && (code == 35 || code == 36 || code == 37))
-                    || (backend.platform == .linux && (code == 11 || code == 114 || code == 115)) {
+                // Still in progress / connecting.
+                if abi.isConnectInProgress(err) {
                     return false
                 }
-                throw IO.Error.fromErrno(code, platform: backend.platform)
+                throw IO.Error.fromErrno(err, abi: abi)
             }
+
+            #if AsyncIO
+                /// Starts a non-blocking connect and synchronously waits for it
+                /// to resolve.
+                ///
+                /// Embedded-friendly: waits with `poll(2)` and measures the
+                /// deadline on the monotonic clock - no async runtime, no
+                /// allocation. `timeout == nil` waits indefinitely; a finite
+                /// timeout throws `.timedOut` once it expires. A reported
+                /// connect error is thrown as its typed `IO.Error`.
+                public func connect(to address: borrowing Address, timeout: Duration?) throws(IO.Error) {
+                    switch try tryConnect(to: address) {
+                    case .ready:
+                        return
+                    case .wouldBlock:
+                        break
+                    }
+
+                    let deadline = timeout.map { Instant.now().advanced(by: $0) }
+                    var allowZeroProbe = true
+                    while true {
+                        var waitTimeout: Duration?
+                        if let deadline {
+                            let left = deadline.durationSince(Instant.now())
+                            if left <= .zero {
+                                // A zero timeout is a single probe, never a busy spin.
+                                if !allowZeroProbe { throw IO.Error.timedOut }
+                                waitTimeout = .zero
+                            } else {
+                                waitTimeout = left
+                            }
+                            allowZeroProbe = false
+                        }
+                        if try waitWritable(timeout: waitTimeout) {
+                            if try checkConnectResult() { return }
+                        } else if deadline != nil {
+                            throw IO.Error.timedOut
+                        }
+                    }
+                }
+            #endif
 
             /// Configures `SO_REUSEADDR` to allow rapid restart of listeners during TCP `TIME_WAIT`.
             public func setReuseAddress(_ enable: Bool) throws(IO.Error) {
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var val: Int32 = enable ? 1 : 0
-                let level = Self.solSocket(for: backend.platform)
-                let optname: Int32 = backend.platform == .darwin ? 0x0004 : 2
-                let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+                let ret = backend.setsockopt(
+                    rawFd, abi.solSocket, abi.soReuseAddr, &val, UInt32(MemoryLayout<Int32>.size))
                 if ret != 0 {
                     throw backend.lastError()
                 }
@@ -307,10 +343,10 @@
             /// Configures `SO_REUSEPORT` (essential for mDNS / Matter commissioning alongside system daemons).
             public func setReusePort(_ enable: Bool) throws(IO.Error) {
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var val: Int32 = enable ? 1 : 0
-                let level = Self.solSocket(for: backend.platform)
-                let optname: Int32 = backend.platform == .darwin ? 0x0200 : 15
-                let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+                let ret = backend.setsockopt(
+                    rawFd, abi.solSocket, abi.soReusePort, &val, UInt32(MemoryLayout<Int32>.size))
                 if ret != 0 {
                     throw backend.lastError()
                 }
@@ -319,10 +355,10 @@
             /// Configures `SO_BROADCAST` to allow UDP broadcast datagrams.
             public func setBroadcast(_ enable: Bool) throws(IO.Error) {
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var val: Int32 = enable ? 1 : 0
-                let level = Self.solSocket(for: backend.platform)
-                let optname: Int32 = backend.platform == .darwin ? 0x0020 : 6
-                let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+                let ret = backend.setsockopt(
+                    rawFd, abi.solSocket, abi.soBroadcast, &val, UInt32(MemoryLayout<Int32>.size))
                 if ret != 0 {
                     throw backend.lastError()
                 }
@@ -331,10 +367,11 @@
             /// Configures IPv4 `IP_TTL` (time-to-live hop limit).
             public func setTTL(_ ttl: UInt8) throws(IO.Error) {
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var val = Int32(ttl)
                 let level: Int32 = 0  // IPPROTO_IP
-                let optname: Int32 = backend.platform == .darwin ? 4 : 2
-                let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+                let ret = backend.setsockopt(
+                    rawFd, level, abi.ipTTL, &val, UInt32(MemoryLayout<Int32>.size))
                 if ret != 0 {
                     throw backend.lastError()
                 }
@@ -348,11 +385,12 @@
             /// to `send(from:nosignal:)` for per-call `MSG_NOSIGNAL` instead.
             public func setNoSigpipe() throws(IO.Error) {
                 let backend = IO.Backend.current
-                guard backend.platform == .darwin else { return }
+                let abi = backend.resolvedSocketABI
+                guard abi.supportsNoSigPipe else { return }
                 let one: Int32 = 1
                 let ret = withUnsafeBytes(of: one) { ptr in
                     backend.setsockopt(
-                        rawFd, 0xFFFF, 0x1022, ptr.baseAddress, UInt32(MemoryLayout<Int32>.size))  // SOL_SOCKET, SO_NOSIGPIPE
+                        rawFd, abi.solSocket, 0x1022, ptr.baseAddress, UInt32(MemoryLayout<Int32>.size))  // SO_NOSIGPIPE
                 }
                 if ret != 0 {
                     throw backend.lastError()
@@ -376,10 +414,10 @@
             public func setSendBufferSize(_ bytes: Int32) throws(IO.Error) {
                 guard bytes > 0 else { throw IO.Error.invalidArgument }
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var val = bytes
-                let level = Self.solSocket(for: backend.platform)
-                let optname: Int32 = backend.platform == .darwin ? 0x1001 : 7  // SO_SNDBUF
-                let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+                let ret = backend.setsockopt(
+                    rawFd, abi.solSocket, abi.soSendBuf, &val, UInt32(MemoryLayout<Int32>.size))
                 if ret != 0 {
                     throw backend.lastError()
                 }
@@ -389,10 +427,10 @@
             public func setReceiveBufferSize(_ bytes: Int32) throws(IO.Error) {
                 guard bytes > 0 else { throw IO.Error.invalidArgument }
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var val = bytes
-                let level = Self.solSocket(for: backend.platform)
-                let optname: Int32 = backend.platform == .darwin ? 0x1002 : 8  // SO_RCVBUF
-                let ret = backend.setsockopt(rawFd, level, optname, &val, UInt32(MemoryLayout<Int32>.size))
+                let ret = backend.setsockopt(
+                    rawFd, abi.solSocket, abi.soRecvBuf, &val, UInt32(MemoryLayout<Int32>.size))
                 if ret != 0 {
                     throw backend.lastError()
                 }

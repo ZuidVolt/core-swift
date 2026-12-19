@@ -101,7 +101,7 @@
             public func send(from buffer: ByteSpan, nosignal: Bool) throws(IO.Error) -> IO.AsyncResult<Int> {
                 guard !buffer.isEmpty else { return .ready(0) }
                 let backend = IO.Backend.current
-                let useSendMsg = nosignal && backend.platform == .linux
+                let useSendMsg = nosignal && backend.resolvedSocketABI == .linux
                 while true {
                     var out: IO.AsyncResult<Int>?
                     var sendErr: IO.Error?

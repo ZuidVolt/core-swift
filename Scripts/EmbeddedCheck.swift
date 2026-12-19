@@ -1005,30 +1005,44 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
     }
     let macSDK = sdkPath()
 
+    // Two configurations per target: the bare Embedded surface and the Net
+    // surface (the Net trait implies AsyncIO). Net pulls in the `#if Net`
+    // files plus the socket/errno ABI paths, which must compile for bare
+    // metal, not only on the host. Suffixes keep the cache paths distinct.
+    let swiftVariants: [(suffix: String, defines: [String])] = [
+        ("", []),
+        ("+Net", ["Net", "AsyncIO"]),
+    ]
+    let swiftUnits = activeSwiftTargets.flatMap { target in
+        swiftVariants.map { (target: target, variant: $0) }
+    }
+
     let swiftResults = await withTaskGroup(of: BuildUnitResult.self) { group in
-        for target in activeSwiftTargets {
+        for unit in swiftUnits {
+            let target = unit.target
+            let variant = unit.variant
             let swiftTargetDir = "\(swiftCacheDir)/\(target.rawValue)"
             try? fileManager.createDirectory(atPath: swiftTargetDir, withIntermediateDirectories: true)
-            let objPath = "\(swiftTargetDir)/Core.o"
-            let modulePath = "\(swiftTargetDir)/Core.swiftmodule"
+            let objPath = "\(swiftTargetDir)/Core\(variant.suffix).o"
+            let modulePath = "\(swiftTargetDir)/Core\(variant.suffix).swiftmodule"
 
             let rebuildNeeded =
-                needsRebuild(
-                    output: objPath,
-                    inputs: swiftSources,
-                    dependencyMTime: newestHeaderMTime
-                )
-                || needsRebuild(
-                    output: modulePath,
-                    inputs: swiftSources,
-                    dependencyMTime: newestHeaderMTime
-                )
+                    needsRebuild(
+                        output: objPath,
+                        inputs: swiftSources,
+                        dependencyMTime: newestHeaderMTime
+                    )
+                    || needsRebuild(
+                        output: modulePath,
+                        inputs: swiftSources,
+                        dependencyMTime: newestHeaderMTime
+                    )
 
             group.addTask {
                 if !rebuildNeeded {
                     return BuildUnitResult(
                         target: target,
-                        unitName: "Core",
+                        unitName: "Core\(variant.suffix)",
                         outputPath: objPath,
                         exitCode: 0,
                         output: "",
@@ -1059,7 +1073,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                     args += ["-Xcc", "-std=c++20"]
                 }
                 args += ["-wmo", "-Osize"]
-                for define in target.swiftDefines { args += ["-D", define] }
+                for define in target.swiftDefines + variant.defines { args += ["-D", define] }
                 if target.needsSDK, let sdk = macSDK {
                     args += ["-sdk", sdk]
                 }
@@ -1106,7 +1120,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
 
                 return BuildUnitResult(
                     target: target,
-                    unitName: "Core",
+                    unitName: "Core\(variant.suffix)",
                     outputPath: objPath,
                     exitCode: res.exitCode,
                     output: res.output,
@@ -1121,7 +1135,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
         return results
     }
 
-    for res in swiftResults.sorted(by: { $0.target.rawValue < $1.target.rawValue }) {
+    for res in swiftResults.sorted(by: { ($0.target.rawValue, $0.unitName) < ($1.target.rawValue, $1.unitName) }) {
         if res.exitCode != 0 {
             if res.target.isBestEffort {
                 print("  ⚠ Core Swift [\(res.target.rawValue)] best-effort probe failed (non-blocking)")
@@ -1153,9 +1167,9 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
 
         if res.wasRebuilt {
             print(
-                "  ✓ Core Swift [\(res.target.rawValue)] compiled (\(res.fileCount) files → \(res.outputPath))")
+                "  ✓ Core Swift [\(res.target.rawValue)] \(res.unitName) compiled (\(res.fileCount) files → \(res.outputPath))")
         } else {
-            print("  ✓ Core Swift [\(res.target.rawValue)] up to date (\(res.outputPath))")
+            print("  ✓ Core Swift [\(res.target.rawValue)] \(res.unitName) up to date (\(res.outputPath))")
         }
     }
 

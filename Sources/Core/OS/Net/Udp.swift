@@ -46,7 +46,18 @@
             /// Connects this UDP socket to a default remote peer `address`.
             /// Once connected, `trySend(_:)` and `tryRecv(into:)` send/receive exclusively with that peer.
             public func connect(to address: Net.Address) throws(IO.Error) {
-                _ = try socket.tryConnect(to: address)
+                switch try socket.tryConnect(to: address) {
+                case .ready:
+                    return
+                case .wouldBlock:
+                    // A datagram connect has no handshake to wait for:
+                    // SO_ERROR is the completion signal. If the stack still
+                    // reports progress, say so instead of silently claiming
+                    // a connection that does not exist yet.
+                    if try !socket.checkConnectResult() {
+                        throw IO.Error.wouldBlock
+                    }
+                }
             }
 
             /// Non-blocking connectionless datagram send (`sendto(2)`) from a `ByteSpan`.
@@ -91,13 +102,11 @@
                 var recvErr: IO.Error?
                 var peer: Net.Address?
 
-                withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 128) { storage in
-                    storage.initialize(repeating: 0)
-                    let mutAddr = UnsafeMutableRawPointer(storage.baseAddress!)
+                Net.Address.withSockAddrScratch { rawAddr, capacity in
                     buffer.withUnsafeMutableBufferPointer { dst in
                         while true {
-                            addrLen = 128
-                            let rc = backend.recvFrom(fd, dst.baseAddress, dst.count, 0, mutAddr, &addrLen)
+                            addrLen = UInt32(capacity)
+                            let rc = backend.recvFrom(fd, dst.baseAddress, dst.count, 0, rawAddr, &addrLen)
                             if rc >= 0 {
                                 received = rc
                                 return
@@ -109,7 +118,7 @@
                         }
                     }
                     if recvErr == nil {
-                        peer = Net.Address.fromSockAddr(UnsafeRawPointer(mutAddr), length: addrLen)
+                        peer = Net.Address.fromSockAddr(UnsafeRawPointer(rawAddr), length: addrLen)
                     }
                 }
 

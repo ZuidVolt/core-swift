@@ -296,7 +296,27 @@ extension IO {
             public var processPeekExitedHook: ProcessPeekExitedHook
         #endif
         public var platform: Platform
+        /// Overrides the C-library/socket ABI derived from `platform`.
+        ///
+        /// `nil` (the default) keeps the historical mapping where `platform`
+        /// alone selects `sockaddr` layout, errno numbering, address-family
+        /// numbers, and socket-option numbers. Set this when the C library and
+        /// network stack do not match the operating system name - ESP32
+        /// firmware runs picolibc + lwIP, whose `sockaddr` layout is BSD but
+        /// whose errno numbers are neither Darwin's nor Linux's.
+        ///
+        /// One optional byte is the whole cost: the alternative of adding a
+        /// case to `Platform` would be a source-breaking change to every
+        /// exhaustive switch over it and would still conflate OS identity with
+        /// libc ABI.
+        public var socketABI: IO.SocketABI?
         public var context: UnsafeMutableRawPointer?
+
+        /// The effective socket ABI: `socketABI` when set, otherwise derived
+        /// from `platform` (historical behavior).
+        public var resolvedSocketABI: IO.SocketABI {
+            socketABI ?? platform.socketABI
+        }
         /// Retains the hook owner (e.g. a `VirtualIO` or `MockBackend`), keeping
         /// the `context` pointer valid for as long as any copy of this backend
         /// — including copies held by reactor worker threads — is alive.
@@ -1169,7 +1189,7 @@ extension IO {
 
         public func lastError() -> IO.Error {
             let code = getErrno()
-            return IO.Error.fromErrno(code, platform: platform)
+            return IO.Error.fromErrno(code, abi: resolvedSocketABI)
         }
 
         /// Whether this backend's descriptors are real host fds that the
