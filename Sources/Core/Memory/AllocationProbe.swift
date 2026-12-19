@@ -12,6 +12,14 @@
 /// `liveBytes` assumes matched allocation/free pairs through the same probe;
 /// freeing memory the probe did not allocate drives it negative rather than
 /// lying.
+///
+/// `freeAll` is a bulk release: after forwarding to the backing allocator it
+/// zeroes `liveBytes` (every allocation the probe tracked is gone), while
+/// `peakBytes` keeps the high-water mark. It is not counted as a `free`
+/// because it has no single size; `allocations`, `frees`, `bytesAllocated`
+/// and `bytesFreed` keep their per-request totals. `Arena.reset()` invoked
+/// directly on the arena bypasses allocator handles entirely, so only resets
+/// that arrive as `Allocator.freeAll()` are visible to the probe.
 public struct AllocationStatistics: BitwiseCopyable, Sendable {
     public var allocations: Int = 0
     public var resizes: Int = 0
@@ -31,7 +39,24 @@ public struct AllocationStatistics: BitwiseCopyable, Sendable {
 /// must not move or escape the call. Use it to measure real byte traffic and to
 /// enforce the allocate-up-front domain (`seal`).
 public struct AllocationProbe: ~Copyable {
-    public var statistics = AllocationStatistics()
+    @usableFromInline
+    internal var _statistics = AllocationStatistics()
+
+    /// The running counters.
+    ///
+    /// The getter is an opaque (non-inlinable) call on purpose: the allocator
+    /// updates the counters through a raw context pointer, and in optimized
+    /// builds a direct stored-property load can be forwarded across those
+    /// allocator calls, returning stale counts (measured: release reported one
+    /// allocation after two). The accessor is `mutating` as well as
+    /// non-inlinable: a read-only borrow may be hoisted or sunk across the
+    /// allocator's writes (measured: per-operation deltas inflated 25x), while
+    /// an `inout self` call must be assumed to write the probe.
+    @inline(never)
+    public var statistics: AllocationStatistics {
+        mutating get { _statistics }
+    }
+
     public private(set) var isSealed = false
     public private(set) var trapsWhenSealed = false
     var base: Allocator
@@ -91,28 +116,28 @@ internal func probingAllocatorProc(
     switch mode {
     case AllocatorMode.alloc.rawValue:
         if probe.pointee.isSealed {
-            probe.pointee.statistics.deniedAfterSeal += 1
+            probe.pointee._statistics.deniedAfterSeal += 1
             if probe.pointee.trapsWhenSealed { panic("AllocationProbe: allocation after seal") }
             return nil
         }
         guard let pointer = base.allocate(bytes: size, alignment: alignment) else { return nil }
-        probe.pointee.statistics.allocations += 1
-        probe.pointee.statistics.bytesAllocated += size
-        probe.pointee.statistics.liveBytes += size
-        probe.pointee.statistics.peakBytes = max(
-            probe.pointee.statistics.peakBytes, probe.pointee.statistics.liveBytes)
+        probe.pointee._statistics.allocations += 1
+        probe.pointee._statistics.bytesAllocated += size
+        probe.pointee._statistics.liveBytes += size
+        probe.pointee._statistics.peakBytes = max(
+            probe.pointee._statistics.peakBytes, probe.pointee._statistics.liveBytes)
         return pointer
     case AllocatorMode.free.rawValue:
         guard let oldPtr else { return nil }
         base.deallocate(pointer: oldPtr, bytes: oldSize, alignment: alignment)
-        probe.pointee.statistics.frees += 1
-        probe.pointee.statistics.bytesFreed += oldSize
-        probe.pointee.statistics.liveBytes -= oldSize
+        probe.pointee._statistics.frees += 1
+        probe.pointee._statistics.bytesFreed += oldSize
+        probe.pointee._statistics.liveBytes -= oldSize
         return nil
     case AllocatorMode.resize.rawValue:
         guard let oldPtr else { return nil }
         if probe.pointee.isSealed {
-            probe.pointee.statistics.deniedAfterSeal += 1
+            probe.pointee._statistics.deniedAfterSeal += 1
             if probe.pointee.trapsWhenSealed { panic("AllocationProbe: resize after seal") }
             return nil
         }
@@ -120,15 +145,18 @@ internal func probingAllocatorProc(
             let pointer = base.resize(
                 pointer: oldPtr, oldBytes: oldSize, newBytes: size, alignment: alignment)
         else { return nil }
-        probe.pointee.statistics.resizes += 1
-        probe.pointee.statistics.bytesAllocated += size
-        probe.pointee.statistics.bytesFreed += oldSize
-        probe.pointee.statistics.liveBytes += size - oldSize
-        probe.pointee.statistics.peakBytes = max(
-            probe.pointee.statistics.peakBytes, probe.pointee.statistics.liveBytes)
+        probe.pointee._statistics.resizes += 1
+        probe.pointee._statistics.bytesAllocated += size
+        probe.pointee._statistics.bytesFreed += oldSize
+        probe.pointee._statistics.liveBytes += size - oldSize
+        probe.pointee._statistics.peakBytes = max(
+            probe.pointee._statistics.peakBytes, probe.pointee._statistics.liveBytes)
         return pointer
     case AllocatorMode.freeAll.rawValue:
         base.freeAll()
+        // Bulk release: every allocation tracked so far is gone. Keep the
+        // peak (high-water mark) but drop the live count to zero.
+        probe.pointee._statistics.liveBytes = 0
         return nil
     default:
         return nil

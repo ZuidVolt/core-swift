@@ -5,8 +5,24 @@ import CoreCxx
     public import Foundation
 #endif
 
+/// The single immortal byte addressed by an empty `ByteBuffer`'s storage
+/// pointer. It is never read or written; see the storage invariant on
+/// `ByteBuffer`.
+@usableFromInline
+nonisolated(unsafe) var byteBufferEmptyStorage: UInt8 = 0
+
 /// A dynamic, growable byte buffer backed by an explicit or default procedural `Allocator`.
 /// Layout: Move-only (`~Copyable`), deterministic lifecycle, zero ARC.
+///
+/// ### Storage invariant
+/// `_capacity == 0` exactly when this buffer owns no storage. In that state
+/// `storage` points at `byteBufferEmptyStorage`, a single immortal byte that
+/// is never read, written, advanced or freed: every path that accesses
+/// `storage` memory first establishes `_capacity > 0` (or `_count > 0`, which
+/// implies it). Forming an empty `Span`/`MutableSpan` over the sentinel is
+/// allowed and touches no memory. The first append or reserve installs a real
+/// allocation of at least 16 bytes, and releasing capacity returns to the
+/// empty state.
 public struct ByteBuffer: ~Copyable {
     @usableFromInline
     internal var storage: UnsafeMutablePointer<UInt8>
@@ -21,16 +37,24 @@ public struct ByteBuffer: ~Copyable {
     internal var allocator: Allocator
 
     /// Initializes an empty ByteBuffer with the requested initial capacity using the active default allocator.
+    ///
+    /// A capacity of 0 (or less) allocates nothing: storage is acquired on the
+    /// first append or reserve. Positive capacities round up to the 16-byte minimum.
     @inlinable
     public init(capacity: Int = 32, allocator: Allocator = .default) {
-        let cap = max(16, capacity)
-        guard let raw = allocator.allocate(bytes: cap, alignment: 16) else {
-            panic("ByteBuffer allocation failed")
-        }
-        self.storage = raw.bindMemory(to: UInt8.self, capacity: cap)
         self._count = 0
-        self._capacity = cap
         self.allocator = allocator
+        if capacity > 0 {
+            let cap = max(16, capacity)
+            guard let raw = allocator.allocate(bytes: cap, alignment: 16) else {
+                panic("ByteBuffer allocation failed")
+            }
+            self.storage = raw.bindMemory(to: UInt8.self, capacity: cap)
+            self._capacity = cap
+        } else {
+            self.storage = withUnsafeMutablePointer(to: &byteBufferEmptyStorage) { $0 }
+            self._capacity = 0
+        }
     }
 
     /// Number of active bytes currently in the buffer.
@@ -39,7 +63,7 @@ public struct ByteBuffer: ~Copyable {
         _count
     }
 
-    /// Allocated capacity of the buffer.
+    /// Allocated capacity of the buffer; 0 when no storage is owned.
     @inlinable
     public var capacity: Int {
         _capacity
@@ -55,7 +79,7 @@ public struct ByteBuffer: ~Copyable {
     @inlinable
     public mutating func reserveCapacity(_ minimumCapacity: Int) {
         guard minimumCapacity > _capacity else { return }
-        var newCap = _capacity * 2
+        var newCap = max(16, _capacity)
         while newCap < minimumCapacity {
             newCap *= 2
         }
@@ -66,7 +90,9 @@ public struct ByteBuffer: ~Copyable {
         if _count > 0 {
             newStorage.update(from: storage, count: _count)
         }
-        allocator.deallocate(pointer: UnsafeMutableRawPointer(storage), bytes: _capacity, alignment: 16)
+        if _capacity > 0 {
+            allocator.deallocate(pointer: UnsafeMutableRawPointer(storage), bytes: _capacity, alignment: 16)
+        }
         self.storage = newStorage
         self._capacity = newCap
     }
@@ -75,7 +101,7 @@ public struct ByteBuffer: ~Copyable {
     @inlinable
     public mutating func append(_ byte: UInt8) {
         if _count == _capacity {
-            reserveCapacity(_capacity * 2)
+            reserveCapacity(_count + 1)
         }
         storage[_count] = byte
         _count += 1
@@ -164,17 +190,18 @@ public struct ByteBuffer: ~Copyable {
     }
 
     /// Resets the buffer count to zero, optionally releasing allocated memory.
+    ///
+    /// When releasing, all owned storage is returned to the allocator in one
+    /// free and the buffer returns to the unallocated state (`capacity == 0`);
+    /// the next append or reserve allocates again. With `keepingCapacity: true`
+    /// the storage is retained and reused.
     @inlinable
     public mutating func removeAll(keepingCapacity: Bool = false) {
         _count = 0
-        if !keepingCapacity, _capacity > 16 {
-            allocator.deallocate(pointer: UnsafeMutableRawPointer(storage), bytes: _capacity, alignment: 16)
-            self._capacity = 16
-            guard let raw = allocator.allocate(bytes: 16, alignment: 16) else {
-                panic("ByteBuffer reset allocation failed")
-            }
-            self.storage = raw.bindMemory(to: UInt8.self, capacity: 16)
-        }
+        guard !keepingCapacity, _capacity > 0 else { return }
+        allocator.deallocate(pointer: UnsafeMutableRawPointer(storage), bytes: _capacity, alignment: 16)
+        self.storage = withUnsafeMutablePointer(to: &byteBufferEmptyStorage) { $0 }
+        self._capacity = 0
     }
 
     /// Lends a non-escapable read-only ByteSpan over the active bytes tied to self's lifetime.
@@ -192,7 +219,9 @@ public struct ByteBuffer: ~Copyable {
     }
 
     deinit {
-        allocator.deallocate(pointer: UnsafeMutableRawPointer(storage), bytes: _capacity, alignment: 16)
+        if _capacity > 0 {
+            allocator.deallocate(pointer: UnsafeMutableRawPointer(storage), bytes: _capacity, alignment: 16)
+        }
     }
 }
 
@@ -206,7 +235,7 @@ public struct ByteBuffer: ~Copyable {
 
         /// Initializes a ByteBuffer copying the contents of a Foundation Data.
         public init(data: Foundation.Data, allocator: Allocator = Allocator.system) {
-            self.init(capacity: max(16, data.count), allocator: allocator)
+            self.init(capacity: data.count, allocator: allocator)
             data.withUnsafeBytes { raw in
                 if let base = raw.baseAddress, !data.isEmpty {
                     let buf = base.bindMemory(to: UInt8.self, capacity: data.count)

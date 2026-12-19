@@ -223,16 +223,45 @@ struct EmptyStateTests {
                 var buf = ByteBuffer(capacity: 0, allocator: allocator)
                 let count0 = buf.count
                 let isEmpty0 = buf.isEmpty
+                let capacity0 = buf.capacity
                 #expect(count0 == 0)
                 #expect(isEmpty0)
+                #expect(capacity0 >= 0)
                 do {
                     let span0 = buf.asSpan()
                     #expect(span0.count == 0)
+                    let span0IsEmpty = span0.isEmpty
+                    #expect(span0IsEmpty)
+                    // Empty-span operations must not dereference the storage
+                    // pointer, whatever the empty representation is.
+                    let span0BufferCount = span0.withUnsafeBufferPointer { $0.count }
+                    #expect(span0BufferCount == 0)
+                    let missing0 = span0.tryReadUInt8(at: 0)
+                    let index0 = span0.firstIndex(of: 0x42)
+                    let crc0 = span0.crc32()
+                    #expect(missing0 == nil)
+                    #expect(index0 == nil)
+                    #expect(crc0 == 0)
                 }
                 do {
-                    let mutableSpan0 = buf.asMutableSpan()
-                    #expect(mutableSpan0.count == 0)
+                    var mutableSpan0 = buf.asMutableSpan()
+                    let mutableCount0 = mutableSpan0.count
+                    #expect(mutableCount0 == 0)
+                    let mutableBufferCount0 = mutableSpan0.withUnsafeMutableBufferPointer { $0.count }
+                    #expect(mutableBufferCount0 == 0)
                 }
+
+                // Appending an empty span and reserving zero are no-ops in the
+                // empty state: no storage access and no growth.
+                buf.append(bytes: ByteSpan())
+                buf.reserveCapacity(0)
+                let countAfterNoOps = buf.count
+                #expect(countAfterNoOps == 0)
+
+                // Reserving from the empty state must acquire real storage.
+                buf.reserveCapacity(1)
+                let capacityAfterReserve = buf.capacity
+                #expect(capacityAfterReserve >= 1)
 
                 buf.removeAll(keepingCapacity: true)
                 let countAfterKeep = buf.count
@@ -266,6 +295,11 @@ struct EmptyStateTests {
                 let capacity17 = buf.capacity
                 #expect(count17 == 17)
                 #expect(capacity17 >= count17)
+
+                // Anti-vacuity: the probe must actually see the storage these
+                // appends acquired, or the leak checks below are hollow.
+                let liveAfterAppends = probe.statistics.liveBytes
+                #expect(liveAfterAppends > 0)
 
                 // Reuse after keeping capacity.
                 buf.removeAll(keepingCapacity: true)
@@ -303,9 +337,90 @@ struct EmptyStateTests {
                 dropped.append(0xAA)
                 let droppedCount = dropped.count
                 #expect(droppedCount == 1)
+                let liveBeforeDrop = probe.statistics.liveBytes
+                #expect(liveBeforeDrop > 0)
             }
             #expect(probe.statistics.liveBytes == 0)
             #expect(probe.statistics.allocations == probe.statistics.frees)
+
+            // Dropping a buffer that kept capacity but holds no bytes must
+            // still free its storage: deinit cannot key off _count.
+            do {
+                var kept = ByteBuffer(capacity: 0, allocator: allocator)
+                kept.append(0x55)
+                kept.removeAll(keepingCapacity: true)
+                let keptCount = kept.count
+                let keptCapacity = kept.capacity
+                #expect(keptCount == 0)
+                #expect(keptCapacity >= 1)
+                let liveWithKeptCapacity = probe.statistics.liveBytes
+                #expect(liveWithKeptCapacity > 0)
+            }
+            #expect(probe.statistics.liveBytes == 0)
+            #expect(probe.statistics.allocations == probe.statistics.frees)
+
+            // Dropping a never-written buffer that did allocate must free too.
+            do {
+                let allocated = ByteBuffer(capacity: 1, allocator: allocator)
+                let allocatedCapacity = allocated.capacity
+                #expect(allocatedCapacity >= 1)
+            }
+            #expect(probe.statistics.liveBytes == 0)
+            #expect(probe.statistics.allocations == probe.statistics.frees)
+        }
+    }
+
+    @Test("ByteBuffer at capacity 0 works with the default allocator")
+    func byteBufferZeroCapacityDefaultAllocator() {
+        var buf = ByteBuffer(capacity: 0)
+        buf.append(0x7F)
+        let count1 = buf.count
+        let byte0 = buf.asSpan()[0]
+        #expect(count1 == 1)
+        #expect(byte0 == 0x7F)
+
+        buf.removeAll(keepingCapacity: false)
+        let countReleased = buf.count
+        #expect(countReleased == 0)
+
+        buf.append(0x80)
+        let byteAfterRelease = buf.asSpan()[0]
+        #expect(byteAfterRelease == 0x80)
+    }
+
+    @Test("ByteBuffer capacity 0 allocates nothing until the first append")
+    func byteBufferZeroCapacityIsLazy() {
+        Allocator.probing(over: .system) { allocator, probe in
+            do {
+                var buf = ByteBuffer(capacity: 0, allocator: allocator)
+                let stats0 = probe.statistics
+                #expect(stats0.allocations == 0)
+                #expect(stats0.liveBytes == 0)
+
+                // Reading the empty span must not allocate either.
+                let spanCount = buf.asSpan().count
+                #expect(spanCount == 0)
+                let stats1 = probe.statistics
+                #expect(stats1.allocations == 0)
+
+                // The first append acquires storage, exactly once.
+                buf.append(0x11)
+                let stats2 = probe.statistics
+                #expect(stats2.allocations == 1)
+                #expect(stats2.liveBytes > 0)
+
+                // Releasing returns to the empty state in one free: no
+                // re-allocation and no live bytes afterwards.
+                buf.removeAll(keepingCapacity: false)
+                let capacityAfterRelease = buf.capacity
+                #expect(capacityAfterRelease == 0)
+                let statsAfterRelease = probe.statistics
+                #expect(statsAfterRelease.liveBytes == 0)
+                #expect(statsAfterRelease.allocations == statsAfterRelease.frees)
+            }
+            let stats3 = probe.statistics
+            #expect(stats3.liveBytes == 0)
+            #expect(stats3.allocations == stats3.frees)
         }
     }
 }

@@ -299,13 +299,13 @@ public struct InlineGenerationalPool<let Capacity: Int, Element>: ~Copyable {
     /// Creates an empty pool with every slot pre-chained onto the free list.
     @inlinable
     public init() {
-        var s = InlineArray<Capacity, SlotEntry>(repeating: SlotEntry(generation: 1, value: nil, nextFree: UInt32.max))
-        for i in 0..<Capacity {
-            s[i].nextFree = (i + 1 < Capacity) ? UInt32(i + 1) : UInt32.max
-        }
-        self.slots = s
+        self.slots = InlineArray<Capacity, SlotEntry>(
+            repeating: SlotEntry(generation: 1, value: nil, nextFree: UInt32.max))
         self.freeHead = (Capacity > 0) ? 0 : UInt32.max
         self._count = 0
+        for i in 0..<Capacity {
+            self.slots[i].nextFree = (i + 1 < Capacity) ? UInt32(i + 1) : UInt32.max
+        }
     }
 
     /// The number of live elements.
