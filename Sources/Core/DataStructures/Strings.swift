@@ -244,43 +244,43 @@
 
 // MARK: - ASCII byte classification
 
-    extension UInt8 {
-        /// ASCII decimal digit (`0`–`9`). Bytes >= 0x80 are never digits.
-        public var isASCIIDigit: Bool { self >= UInt8(ascii: "0") && self <= UInt8(ascii: "9") }
-        /// ASCII letter (`A`–`Z`, `a`–`z`). Bytes >= 0x80 are never letters.
-        public var isASCIILetter: Bool {
-            (self >= UInt8(ascii: "A") && self <= UInt8(ascii: "Z"))
-                || (self >= UInt8(ascii: "a") && self <= UInt8(ascii: "z"))
-        }
+extension UInt8 {
+    /// ASCII decimal digit (`0`–`9`). Bytes >= 0x80 are never digits.
+    public var isASCIIDigit: Bool { self >= UInt8(ascii: "0") && self <= UInt8(ascii: "9") }
+    /// ASCII letter (`A`–`Z`, `a`–`z`). Bytes >= 0x80 are never letters.
+    public var isASCIILetter: Bool {
+        (self >= UInt8(ascii: "A") && self <= UInt8(ascii: "Z"))
+            || (self >= UInt8(ascii: "a") && self <= UInt8(ascii: "z"))
     }
+}
 
-    /// Decodes one UTF-8 scalar from `span` starting at `i`, returning `(scalar, nextIndex)`.
-    /// Invalid sequences advance by 1 byte and return that raw byte.
-    internal func decodeUTF8Scalar(_ span: StringSpan, _ i: Int) -> (UInt32, Int) {
-        let count = span.count
-        let b0 = UInt32(span[i])
-        if b0 < 0x80 { return (b0, i + 1) }
-        if b0 < 0xC2 || i + 1 >= count { return (b0, i + 1) }
-        let b1 = UInt32(span[i + 1])
-        if b0 < 0xE0 {
-            if b1 & 0xC0 != 0x80 { return (b0, i + 1) }
-            return (((b0 & 0x1F) << 6) | (b1 & 0x3F), i + 2)
-        }
-        if i + 2 >= count { return (b0, i + 1) }
-        let b2 = UInt32(span[i + 2])
-        if b0 < 0xF0 {
-            if b1 & 0xC0 != 0x80 || b2 & 0xC0 != 0x80 { return (b0, i + 1) }
-            return (((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F), i + 3)
-        }
-        if i + 3 >= count { return (b0, i + 1) }
-        let b3 = UInt32(span[i + 3])
-        if b0 < 0xF5, b1 & 0xC0 == 0x80, b2 & 0xC0 == 0x80, b3 & 0xC0 == 0x80 {
-            return (
-                ((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F), i + 4
-            )
-        }
-        return (b0, i + 1)
+/// Decodes one UTF-8 scalar from `span` starting at `i`, returning `(scalar, nextIndex)`.
+/// Invalid sequences advance by 1 byte and return that raw byte.
+internal func decodeUTF8Scalar(_ span: StringSpan, _ i: Int) -> (UInt32, Int) {
+    let count = span.count
+    let b0 = UInt32(span[i])
+    if b0 < 0x80 { return (b0, i + 1) }
+    if b0 < 0xC2 || i + 1 >= count { return (b0, i + 1) }
+    let b1 = UInt32(span[i + 1])
+    if b0 < 0xE0 {
+        if b1 & 0xC0 != 0x80 { return (b0, i + 1) }
+        return (((b0 & 0x1F) << 6) | (b1 & 0x3F), i + 2)
     }
+    if i + 2 >= count { return (b0, i + 1) }
+    let b2 = UInt32(span[i + 2])
+    if b0 < 0xF0 {
+        if b1 & 0xC0 != 0x80 || b2 & 0xC0 != 0x80 { return (b0, i + 1) }
+        return (((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F), i + 3)
+    }
+    if i + 3 >= count { return (b0, i + 1) }
+    let b3 = UInt32(span[i + 3])
+    if b0 < 0xF5, b1 & 0xC0 == 0x80, b2 & 0xC0 == 0x80, b3 & 0xC0 == 0x80 {
+        return (
+            ((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F), i + 4
+        )
+    }
+    return (b0, i + 1)
+}
 
 /// Hex digit value (`0`–`15`), or `nil` for non-hex bytes. Single lookup
 /// shared by JSON `\u` escapes, URL percent-decoding, and anywhere else hex

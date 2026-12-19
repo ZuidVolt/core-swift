@@ -243,9 +243,10 @@
 
             /// Splits the stream into independent, move-only read and write halves via descriptor duplication.
             public consuming func split() throws(IO.Error) -> Split {
-                let dupFd = IO.Backend.current.duplicate(socket.rawFd)
+                let backend = IO.Backend.current
+                let dupFd = backend.duplicate(socket.rawFd)
                 if dupFd < 0 {
-                    throw IO.Backend.current.lastError()
+                    throw backend.lastError()
                 }
                 return Split(read: ReadHalf(socket: socket), write: WriteHalf(socket: Net.Socket(raw: dupFd)))
             }

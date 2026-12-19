@@ -102,9 +102,10 @@
             public consuming func close() throws(IO.Error) {
                 let fd = release()
                 guard fd >= 0 else { return }
-                let ret = IO.Backend.current.close(fd)
+                let backend = IO.Backend.current
+                let ret = backend.close(fd)
                 if ret != 0 {
-                    throw IO.Backend.current.lastError()
+                    throw backend.lastError()
                 }
             }
 

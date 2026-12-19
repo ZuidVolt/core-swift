@@ -252,4 +252,38 @@ struct HashMapTests {
         #expect(count == 0)
         #expect(isEmpty)
     }
+
+    /// Key whose probe placement is fully controlled: H2 tag 1, initial group 0
+    /// for a 32-slot table. Equality is by `id`, so distinct keys collide.
+    private struct ProbeKey: Hashable {
+        let id: Int
+        var hashValue: Int { 1 }
+        func hash(into hasher: inout Hasher) { hasher.combine(id) }
+        static func == (lhs: ProbeKey, rhs: ProbeKey) -> Bool { lhs.id == rhs.id }
+    }
+
+    @Test("tombstone recycling never clobbers a live entry or duplicates a key")
+    func testTombstoneRecyclingSafety() {
+        var map = HashMap<ProbeKey, Int>(initialCapacity: 32)
+        for i in 0..<16 { map[ProbeKey(id: i)] = i }  // fills group 0
+        map[ProbeKey(id: 16)] = 16  // spills into group 1
+        #expect(map.count == 17)
+
+        #expect(map.removeValue(forKey: ProbeKey(id: 5)) == 5)
+        // id 16 lives in group 1. Counting the tombstone as empty would stop the
+        // probe in group 0 and insert a duplicate of id 16 there.
+        map[ProbeKey(id: 16)] = 160
+        #expect(map.count == 16)
+        #expect(map[ProbeKey(id: 16)] == 160)
+
+        #expect(map.removeValue(forKey: ProbeKey(id: 7)) == 7)
+        // Group 0 is now full (14 live + 2 tombstones); the insert must recycle
+        // the first tombstone, not the occupied slot after it.
+        map[ProbeKey(id: 100)] = 100
+        #expect(map.count == 16)
+        for i in 0..<16 where i != 5 && i != 7 {
+            #expect(map[ProbeKey(id: i)] == i, "live entry \(i) was clobbered")
+        }
+        #expect(map[ProbeKey(id: 100)] == 100)
+    }
 }

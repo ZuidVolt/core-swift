@@ -67,8 +67,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     /// Initializes an empty HashMap with at least the given minimum capacity.
     @inlinable
     public init(minimumCapacity: Int = 16) {
-        let cap = max(16, nextPowerOfTwo((minimumCapacity * 16 + 13) / 14))
-        self.init(allocator: .default, initialCapacity: cap)
+        self.init(allocator: .default, initialCapacity: swissCapacity(forMinimumCapacity: minimumCapacity))
     }
 
     /// Initializes an empty HashMap using a specified procedural Allocator.
@@ -144,76 +143,36 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     /// Reserves enough space to store the specified number of key-value pairs .
     @inlinable
     public mutating func reserveCapacity(_ minimumCapacity: Int) {
-        let required = (minimumCapacity * 16 + 13) / 14
+        let required = swissRequiredCapacity(minimumCapacity)
         if required > _capacity {
             rehash(to: required)
         }
     }
 
-    /// Fast read-only lookup: ignores tombstones and returns as soon as the key or an empty slot is reached.
+    /// Fast read-only lookup: skips tombstones and stops at the key or an empty slot.
     @inlinable
     internal func findReadSlot(forKey key: Key) -> Int {
-        let hash = UInt64(bitPattern: Int64(key.hashValue))
-        var seq = core_probe_init(usize(_capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-
-        while true {
-            let groupStart = Int(seq.group_idx) &* 16
-            let res = core_probe_group_fast(&seq, _ctrl, hasTombstones)
-
-            var matchMask = res.match_mask
-            while matchMask != 0 {
-                let bit = Int(matchMask.trailingZeroBitCount)
-                let slot = groupStart &+ bit
-                if _keys[slot] == key {
-                    return slot
-                }
-                matchMask &= (matchMask &- 1)
-            }
-
-            if res.empty_mask != 0 || seq.step >= seq.num_groups {
-                return -1
-            }
+        swissFindReadSlot(
+            capacity: _capacity,
+            hash: UInt64(bitPattern: Int64(key.hashValue)),
+            ctrl: _ctrl,
+            hasTombstones: _tombstones > 0
+        ) { slot in
+            _keys[slot] == key
         }
     }
 
     /// Finds the slot index for a given key, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forKey key: Key, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(usize(_capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-        var firstTombstone: Int = -1
-
-        while true {
-            let groupStart = Int(seq.group_idx) &* 16
-            let res = core_probe_group_fast(&seq, _ctrl, hasTombstones)
-
-            var matchMask = res.match_mask
-            while matchMask != 0 {
-                let bit = Int(matchMask.trailingZeroBitCount)
-                let slot = groupStart &+ bit
-                if _keys[slot] == key {
-                    return (slot, -1)
-                }
-                matchMask &= (matchMask &- 1)
-            }
-
-            if res.empty_mask != 0 {
-                let emptySlot = groupStart &+ Int(res.empty_mask.trailingZeroBitCount)
-                let ins = (firstTombstone >= 0) ? firstTombstone : emptySlot
-                return (-1, ins)
-            }
-
-            if hasTombstones, firstTombstone < 0, res.deleted_mask != 0 {
-                firstTombstone = groupStart &+ Int(res.deleted_mask.trailingZeroBitCount)
-            }
-
-            if seq.step >= seq.num_groups {
-                break
-            }
+        swissFindInsertSlot(
+            capacity: _capacity,
+            hash: hash,
+            ctrl: _ctrl,
+            hasTombstones: _tombstones > 0
+        ) { slot in
+            _keys[slot] == key
         }
-
-        return (-1, firstTombstone)
     }
 
     /// Rehashes the table to a new capacity, purging tombstones.
@@ -235,21 +194,14 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
                 let k = _keys.advanced(by: i).move()
                 let v = _values.advanced(by: i).move()
                 let hash = UInt64(bitPattern: Int64(k.hashValue))
-                var seq = core_probe_init(usize(newCap), u64(hash))
-                var inserted = false
-
-                while !inserted {
-                    let groupStart = Int(seq.group_idx) &* 16
-                    let res = core_probe_group_fast(&seq, newCtrl, false)
-                    if res.empty_mask != 0 {
-                        let emptySlot = groupStart &+ Int(res.empty_mask.trailingZeroBitCount)
-                        let h2 = UInt8(hash & 0x7F)
-                        newCtrl[emptySlot] = h2
-                        newKeys.advanced(by: emptySlot).initialize(to: k)
-                        newValues.advanced(by: emptySlot).initialize(to: v)
-                        inserted = true
-                    }
-                }
+                // The new table has no tombstones and no key equal to a moved
+                // one, so the shared insert probe is the empty-slot finder.
+                let (_, slot) = swissFindInsertSlot(
+                    capacity: newCap, hash: hash, ctrl: newCtrl, hasTombstones: false
+                ) { _ in false }
+                newCtrl[slot] = UInt8(hash & 0x7F)
+                newKeys.advanced(by: slot).initialize(to: k)
+                newValues.advanced(by: slot).initialize(to: v)
             }
         }
 
@@ -417,11 +369,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     public var keys: [Key] {
         var result: [Key] = []
         result.reserveCapacity(_count)
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                result.append(_keys[i])
-            }
-        }
+        swissForEachOccupiedSlot(ctrl: _ctrl, capacity: _capacity) { result.append(_keys[$0]) }
         return result
     }
 
@@ -432,11 +380,7 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     public var values: [Value] {
         var result: [Value] = []
         result.reserveCapacity(_count)
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                result.append(_values[i])
-            }
-        }
+        swissForEachOccupiedSlot(ctrl: _ctrl, capacity: _capacity) { result.append(_values[$0]) }
         return result
     }
 
@@ -447,10 +391,8 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     public func elements() -> [(key: Key, value: Value)] {
         var result: [(key: Key, value: Value)] = []
         result.reserveCapacity(_count)
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                result.append((key: _keys[i], value: _values[i]))
-            }
+        swissForEachOccupiedSlot(ctrl: _ctrl, capacity: _capacity) {
+            result.append((key: _keys[$0], value: _values[$0]))
         }
         return result
     }
@@ -458,10 +400,6 @@ public struct HashMap<Key: Hashable, Value>: ~Copyable {
     /// Iterates over all active key-value pairs in the map .
     @inlinable
     public func forEach<E: Error>(_ body: (Key, Value) throws(E) -> Void) rethrows {
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                try body(_keys[i], _values[i])
-            }
-        }
+        try swissForEachOccupiedSlot(ctrl: _ctrl, capacity: _capacity) { try body(_keys[$0], _values[$0]) }
     }
 }

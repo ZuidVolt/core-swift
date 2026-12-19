@@ -1,5 +1,6 @@
 import PropertyBased
 import Testing
+import CoreCxx
 
 @testable import Core
 
@@ -152,9 +153,7 @@ struct ArenaAdvancedTests {
         func testHeapFallbackRelease(bytes: Int) throws {
             var arena = Arena(virtualReservation: bytes, resolvedReservation: nil)
             let capacity = arena.capacity
-            let backing = arena.backing
             #expect(capacity == max(bytes, 1))
-            #expect(backing == .heap)
             let allocated = arena.allocateRaw(bytes: capacity, alignment: 16)
             let pointer = try #require(allocated)
             #expect(UInt(bitPattern: pointer).isMultiple(of: 16))
@@ -175,8 +174,6 @@ struct ArenaAdvancedTests {
         let pointer = UnsafeMutableRawPointer.allocate(byteCount: 256, alignment: 16)
         defer { pointer.deallocate() }
         var arena = Arena(buffer: UnsafeMutableRawBufferPointer(start: pointer, count: 256))
-        let backing = arena.backing
-        #expect(backing == .borrowed)
         let allocated = arena.allocateRaw(bytes: 256, alignment: 16)
         let allocation = try #require(allocated)
         #expect(allocation == pointer)
@@ -250,6 +247,32 @@ struct ArenaAdvancedTests {
             let finalOffset = arena.offset
             #expect(finalOffset == outerOffset)
         }
+    }
+
+    @Test("Allocator context is the bump state, not the Arena wrapper")
+    func testAllocatorContextIsBumpState() {
+        var arena = Arena(capacity: 1024)
+        var contextCapacity = 0
+        var contextOffsetAfterAlloc = 0
+        withUnsafeMutablePointer(to: &arena) { arenaPtr in
+            let allocator = arenaPtr.allocator
+            guard let context = allocator.context else {
+                Issue.record("Arena allocator context must not be nil")
+                return
+            }
+            // The proc contract: context is a CRArena*, so this cast is valid
+            // regardless of Arena's ownership representation or field order.
+            let bump = context.assumingMemoryBound(to: CRArena.self)
+            contextCapacity = Int(bump.pointee.capacity)
+            let ptr = allocator.allocate(bytes: 64, alignment: 16)
+            #expect(ptr != nil)
+            contextOffsetAfterAlloc = Int(bump.pointee.offset)
+            allocator.freeAll()
+            #expect(bump.pointee.offset == 0)
+        }
+        #expect(contextCapacity == 1024)
+        #expect(contextOffsetAfterAlloc >= 64)
+        #expect(arena.offset == 0)
     }
 }
 

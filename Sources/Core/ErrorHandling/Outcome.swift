@@ -45,20 +45,32 @@ public struct AccumulatedFaults<E: Error & Sendable>: Error, Sequence, Sendable 
 
 // MARK: - Outcome
 
-/// **Outcome**
+/// **Outcome (generic fault storage)**
 ///
-/// A fault-tolerant product type that pairs a primary result value with an array
-/// of accumulated diagnostics.
+/// The storage-generic form of the fault-tolerant product type: a primary result
+/// value paired with accumulated diagnostics held in a `FaultStore`.
 ///
-/// Unlike `Result` (a sum type that holds *either* a success or a failure),
-/// `Outcome` holds *both*. This allows pipelines to continue processing and
-/// gathering multiple errors (e.g., syntax errors, validation failures) rather
-/// than halting at the first sign of failure.
+/// `OutcomeBase` is the type that does the work. The name `Outcome` is a
+/// forwarding alias for the default storage, so everyday code keeps writing
+/// `Outcome<T, E>`:
+///
+/// ```swift
+/// public typealias Outcome<T: Sendable, E: Error & Sendable> = OutcomeBase<T, E, [E]>
+/// ```
+///
+/// Embedded or bounded-memory code can name a different store without changing
+/// pipeline logic:
+///
+/// ```swift
+/// typealias SmallOutcome<T, E> = OutcomeBase<T, E, InlineFaults<4, E>>
+/// ```
 ///
 /// ### Allocation control
-/// Fault storage is a standard `[E]` array: compiler-managed (ARC, copy-on-write,
-/// heap) and invisible to explicit allocators. That is a deliberate tier choice —
-/// `Outcome` is the **diagnostics and boundary tier**, not the hot-path tier.
+/// The default `[E]` store is compiler-managed (ARC, copy-on-write, heap) and
+/// invisible to explicit allocators: `Outcome` is the **diagnostics and
+/// boundary tier**, not the hot-path tier. `InlineFaults` moves the same
+/// pipeline onto fixed inline storage for bare-metal tiers; arena-backed
+/// accumulation stays in `List<E>` and is sealed once at the boundary.
 ///
 /// ### Use for
 /// Parsers, validators, and multi-stage pipelines where gathering *every* fault
@@ -68,31 +80,38 @@ public struct AccumulatedFaults<E: Error & Sendable>: Error, Sequence, Sendable 
 /// Per-element hot loops, interrupt handlers, or anything with a fixed memory
 /// budget. There, accumulate faults in a `List<E>` (explicit allocator, zero ARC)
 /// and seal once via `init(value:faults:)` / `record(contentsOf:)` below.
-public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
+@_documentation(visibility: internal)
+public struct OutcomeBase<T: Sendable, E: Error & Sendable, Faults: FaultStore & Sendable>:
+    Sendable
+where Faults.Element == E {
 
     /// The primary value produced by the operation. May be a partial or "poisoned" state.
     public var value: T
 
     @usableFromInline
-    internal var _faults: [E]
+    internal var _faults: Faults
 
-    /// The accumulated array of faults. Fast O(1) amortized appends.
+    /// The accumulated faults in their native storage. Fast O(1) amortized appends.
     @inlinable
     @diagnose(
         ReturnTypeImplicitCopy, as: ignored, reason: "Snapshot accessor by contract; iteration twins cover hot paths")
-    public var faults: [E] { _faults }
+    public var faults: Faults { _faults }
 
     /// Returns `true` if no faults have been accumulated.
     @inlinable
     public var isPerfect: Bool { _faults.isEmpty }
 
+    /// Number of accumulated faults.
+    @inlinable
+    public var faultCount: Int { _faults.count }
+
     /// Creates a new Outcome.
     ///
     /// - Parameters:
     ///   - value: The primary result value.
-    ///   - faults: An optional initial array of faults. Defaults to empty.
+    ///   - faults: The initial faults in their native storage. Defaults to empty.
     @inlinable
-    public init(value: T, faults: [E] = []) {
+    public init(value: T, faults: Faults = Faults()) {
         self.value = value
         self._faults = faults
     }
@@ -103,8 +122,8 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     ///
     /// Lifts a raw value into an Outcome with no errors.
     @inlinable
-    public static func pure(_ value: T) -> Outcome<T, E> {
-        return Self(value: value, faults: [])
+    public static func pure(_ value: T) -> Self {
+        return Self(value: value, faults: Faults())
     }
 
     // MARK: - Accumulation Mechanics
@@ -129,7 +148,10 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// Appends multiple faults in-place.
     @inlinable
     public mutating func record(_ faults: [E]) {
-        self._faults.append(contentsOf: faults)
+        self._faults.reserveCapacity(self._faults.count + faults.count)
+        for fault in faults {
+            self._faults.append(fault)
+        }
     }
 
     /// **Appending (Functional Accumulation)**
@@ -142,7 +164,7 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// let next = outcome.appending(.missingSemicolon)
     /// ```
     @inlinable
-    public consuming func appending(_ fault: E) -> Outcome<T, E> {
+    public consuming func appending(_ fault: E) -> Self {
         var copy = self
         copy.record(fault)
         return copy
@@ -154,26 +176,48 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     ///
     /// Transforms the success value while carrying all accumulated faults forward.
     @inlinable
-    public func map<U: Sendable>(_ transform: (T) -> U) -> Outcome<U, E> {
-        return Outcome<U, E>(value: transform(value), faults: faults)
+    public func map<U: Sendable>(_ transform: (T) -> U) -> OutcomeBase<U, E, Faults> {
+        return OutcomeBase<U, E, Faults>(value: transform(value), faults: _faults)
     }
 
     /// **Map Faults**
     ///
-    /// Transforms the type of the accumulated faults.
+    /// Transforms the type of the accumulated faults. The result uses the
+    /// default `[F]` storage because a store of one element type cannot be
+    /// retyped into a store of another.
     @inlinable
     public func mapFaults<F: Error & Sendable>(_ transform: (E) -> F) -> Outcome<T, F> {
-        return Outcome<T, F>(value: value, faults: faults.map(transform))
+        var mapped: [F] = []
+        mapped.reserveCapacity(_faults.count)
+        _faults.forEachElement { mapped.append(transform($0)) }
+        return Outcome<T, F>(value: value, faults: mapped)
+    }
+
+    /// **Map Faults (storage-preserving)**
+    ///
+    /// Retypes the faults into an explicitly chosen store, keeping the embedded
+    /// or bounded-memory tier when the mapped fault type still fits it.
+    @inlinable
+    public func mapFaults<F: Error & Sendable, S: FaultStore & Sendable>(
+        _ transform: (E) -> F,
+        into sink: S.Type
+    ) -> OutcomeBase<T, F, S> where S.Element == F {
+        var mapped = S()
+        mapped.reserveCapacity(_faults.count)
+        _faults.forEachElement { mapped.append(transform($0)) }
+        return OutcomeBase<T, F, S>(value: value, faults: mapped)
     }
 
     /// **FlatMap**
     ///
-    /// Transforms the value into a new Outcome, concatenating the fault arrays
-    /// from both operations.
+    /// Transforms the value into a new Outcome, concatenating the fault
+    /// collections from both operations.
     @inlinable
-    public func flatMap<U: Sendable>(_ transform: (T) -> Outcome<U, E>) -> Outcome<U, E> {
+    public func flatMap<U: Sendable>(_ transform: (T) -> OutcomeBase<U, E, Faults>) -> OutcomeBase<U, E, Faults> {
         let next = transform(value)
-        return Outcome<U, E>(value: next.value, faults: self.faults + next.faults)
+        var merged = _faults
+        merged.appendFaults(contentsOf: next._faults)
+        return OutcomeBase<U, E, Faults>(value: next.value, faults: merged)
     }
 
     /// **Try Map (The Boundary Seam)**
@@ -189,28 +233,30 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     @inlinable
     public func tryMap<U: Sendable, F: Error>(
         _ transform: (T) throws(F) -> U
-    ) throws(F) -> Outcome<U, E> {
-        return Outcome<U, E>(value: try transform(value), faults: self.faults)
+    ) throws(F) -> OutcomeBase<U, E, Faults> {
+        return OutcomeBase<U, E, Faults>(value: try transform(value), faults: _faults)
     }
 
     /// **Recover**
     ///
     /// Branches the pipeline on the error path. If faults exist, passes the full
-    /// array to `transform` to produce a replacement Outcome.
+    /// fault collection to `transform` to produce a replacement Outcome.
     @inlinable
-    public func recover(_ transform: ([E]) -> Outcome<T, E>) -> Outcome<T, E> {
-        return faults.isEmpty ? self : transform(faults)
+    public func recover(_ transform: (Faults) -> Self) -> Self {
+        return _faults.isEmpty ? self : transform(_faults)
     }
 
     /// **Zip**
     ///
     /// Combines two independent Outcomes — tupling their values and concatenating
-    /// their fault arrays unconditionally.
+    /// their fault collections unconditionally.
     @inlinable
-    public func zip<U: Sendable>(_ other: Outcome<U, E>) -> Outcome<(T, U), E> {
-        return Outcome<(T, U), E>(
+    public func zip<U: Sendable>(_ other: OutcomeBase<U, E, Faults>) -> OutcomeBase<(T, U), E, Faults> {
+        var merged = _faults
+        merged.appendFaults(contentsOf: other._faults)
+        return OutcomeBase<(T, U), E, Faults>(
             value: (value, other.value),
-            faults: self.faults + other.faults
+            faults: merged
         )
     }
 
@@ -223,7 +269,7 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// that went wrong.
     @inlinable
     public func toResult() -> Result<T, E> {
-        if let first = faults.first { return .failure(first) }
+        if let first = _faults.first { return .failure(first) }
         return .success(value)
     }
 
@@ -234,7 +280,7 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// `orThrowAll()` when every diagnostic matters.
     @inlinable
     public func orThrow() throws(E) -> T {
-        if let first = faults.first { throw first }
+        if let first = _faults.first { throw first }
         return value
     }
 
@@ -252,7 +298,8 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// compiler-managed allocations. Seal once per operation, not per element.
     @inlinable
     public func toAccumulatedResult() -> Result<T, AccumulatedFaults<E>> {
-        return faults.isEmpty ? .success(value) : .failure(AccumulatedFaults(faults))
+        let snapshot = _faults.elements
+        return snapshot.isEmpty ? .success(value) : .failure(AccumulatedFaults(snapshot))
     }
 
     /// **Or Throw All**
@@ -268,7 +315,8 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// `throws(E)` per-error propagation or `Bool`/`Optional` fast-path returns there.
     @inlinable
     public func orThrowAll() throws(AccumulatedFaults<E>) -> T {
-        if !faults.isEmpty { throw AccumulatedFaults(faults) }
+        let snapshot = _faults.elements
+        if !snapshot.isEmpty { throw AccumulatedFaults(snapshot) }
         return value
     }
 
@@ -276,8 +324,8 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     ///
     /// Destructures the Outcome into a raw tuple.
     @inlinable
-    public func toTuple() -> (T, [E]) {
-        return (value, faults)
+    public func toTuple() -> (T, Faults) {
+        return (value, _faults)
     }
 
     /// **Unpack**
@@ -285,27 +333,39 @@ public struct Outcome<T: Sendable, E: Error & Sendable>: Sendable {
     /// Destructures the Outcome into a procedural closure block.
     /// The bridge to exit a functional pipeline into block-based logic.
     @inlinable
-    public func unpack<ResultType, E2: Error>(_ transform: (T, [E]) throws(E2) -> ResultType) rethrows -> ResultType {
-        return try transform(value, faults)
+    public func unpack<ResultType, E2: Error>(
+        _ transform: (T, Faults) throws(E2) -> ResultType
+    ) rethrows -> ResultType {
+        return try transform(value, _faults)
     }
 
     // MARK: - Side Effects
 
     /// **Tap Error**
     ///
-    /// Executes a side-effect with the full accumulated fault array if any
+    /// Executes a side-effect with the full accumulated faults if any
     /// faults exist, then returns `self` unchanged.
     @inlinable
     @discardableResult
-    public func tapError(_ action: ([E]) -> Void) -> Self {
-        if !faults.isEmpty { action(faults) }
+    public func tapError(_ action: (Faults) -> Void) -> Self {
+        if !_faults.isEmpty { action(_faults) }
         return self
     }
 }
 
+// MARK: - Forwarding Aliases
+
+/// The default Outcome: faults in a compiler-managed `[E]` array.
+public typealias Outcome<T: Sendable, E: Error & Sendable> = OutcomeBase<T, E, [E]>
+
+/// An Outcome whose faults live in fixed inline storage: zero heap, bounded by
+/// `Capacity`, copyable value semantics.
+public typealias InlineOutcome<T: Sendable, E: Error & Sendable, let Capacity: Int> =
+    OutcomeBase<T, E, InlineFaults<Capacity, E>>
+
 // MARK: - Explicit-Allocator Bridges (Copy-In Seals)
 
-extension Outcome where E: BitwiseCopyable {
+extension OutcomeBase where E: BitwiseCopyable {
     /// **Seal from an explicit-allocator fault buffer.**
     ///
     /// Copies faults accumulated in a `List<E>` (arena-, pool-, or
@@ -317,16 +377,16 @@ extension Outcome where E: BitwiseCopyable {
     /// ### Use for
     /// Sealing a batch of hot-loop faults into a returnable diagnostic value.
     /// ### Do not use for
-    /// Per-element sealing inside the loop itself — that reintroduces one Array
-    /// copy per element. Accumulate first, seal once.
+    /// Per-element sealing inside the loop itself — that reintroduces one copy
+    /// per element. Accumulate first, seal once.
     @inlinable
     public init(value: T, faults: borrowing List<E>) {
         self.value = value
-        var storage: [E] = []
+        var storage = Faults()
         storage.reserveCapacity(faults.count)
         faults.withSpan { span in
-            span.withUnsafeBufferPointer { buf in
-                storage.append(contentsOf: buf)
+            span.withUnsafeBufferPointer { buffer in
+                storage.appendBuffer(buffer)
             }
         }
         self._faults = storage
@@ -344,11 +404,11 @@ extension Outcome where E: BitwiseCopyable {
     @inlinable
     public init(value: T, faults: Span<E>) {
         self.value = value
-        var storage: [E] = []
+        var storage = Faults()
         storage.reserveCapacity(faults.count)
         if !faults.isEmpty {
-            faults.withUnsafeBufferPointer { buf in
-                storage.append(contentsOf: buf)
+            faults.withUnsafeBufferPointer { buffer in
+                storage.appendBuffer(buffer)
             }
         }
         self._faults = storage
@@ -366,8 +426,8 @@ extension Outcome where E: BitwiseCopyable {
     public mutating func record(contentsOf faults: borrowing List<E>) {
         self._faults.reserveCapacity(self._faults.count + faults.count)
         faults.withSpan { span in
-            span.withUnsafeBufferPointer { buf in
-                self._faults.append(contentsOf: buf)
+            span.withUnsafeBufferPointer { buffer in
+                self._faults.appendBuffer(buffer)
             }
         }
     }
@@ -384,8 +444,8 @@ extension Outcome where E: BitwiseCopyable {
     public mutating func record(contentsOf faults: Span<E>) {
         self._faults.reserveCapacity(self._faults.count + faults.count)
         if !faults.isEmpty {
-            faults.withUnsafeBufferPointer { buf in
-                self._faults.append(contentsOf: buf)
+            faults.withUnsafeBufferPointer { buffer in
+                self._faults.appendBuffer(buffer)
             }
         }
     }
@@ -398,7 +458,7 @@ extension Array {
     /// **Collect Outcome**
     ///
     /// Collapses an array of `Outcome`s into a single `Outcome` carrying all
-    /// partial values and the full concatenated fault array.
+    /// partial values and the full concatenated fault collection.
     ///
     /// All values are preserved regardless of whether any source `Outcome` has
     /// faults — consistent with product-type semantics.
@@ -408,11 +468,36 @@ extension Array {
     /// let combined = outcomes.collectOutcome() // Outcome<[T], MyError>
     /// ```
     @inlinable
-    public func collectOutcome<T: Sendable, E: Error & Sendable>() -> Outcome<[T], E>
-    where Element == Outcome<T, E> {
-        return Outcome<[T], E>(
-            value: self.map(\.value),
-            faults: self.flatMap(\.faults)
-        )
+    public func collectOutcome<T: Sendable, E: Error & Sendable, Faults: FaultStore & Sendable>()
+        -> OutcomeBase<[T], E, Faults>
+    where Element == OutcomeBase<T, E, Faults>, Faults.Element == E {
+        collectOutcome(into: Faults.self)
+    }
+
+    /// **Collect Outcome (explicit aggregate store)**
+    ///
+    /// Same collapse as `collectOutcome()`, but the aggregate faults land in a
+    /// caller-chosen store. Use this when the elements use bounded storage:
+    /// the plain form reuses the element store, whose compile-time capacity may
+    /// be smaller than the total number of faults across all elements.
+    @inlinable
+    public func collectOutcome<
+        T: Sendable, E: Error & Sendable,
+        Faults: FaultStore & Sendable, Aggregate: FaultStore & Sendable
+    >(into aggregate: Aggregate.Type) -> OutcomeBase<[T], E, Aggregate>
+    where Element == OutcomeBase<T, E, Faults>, Faults.Element == E, Aggregate.Element == E {
+        var values: [T] = []
+        values.reserveCapacity(count)
+        var totalFaults = 0
+        for outcome in self {
+            totalFaults += outcome.faultCount
+        }
+        var faults = Aggregate()
+        faults.reserveCapacity(totalFaults)
+        for outcome in self {
+            values.append(outcome.value)
+            outcome._faults.forEachElement { faults.append($0) }
+        }
+        return OutcomeBase<[T], E, Aggregate>(value: values, faults: faults)
     }
 }

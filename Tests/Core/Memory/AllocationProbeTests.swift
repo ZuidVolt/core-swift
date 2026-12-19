@@ -82,6 +82,7 @@ struct AllocationProbeTests {
             let grown = allocator.resize(pointer: pointer!, oldBytes: 16, newBytes: 128)
             #expect(grown != nil)
             var stats = probe.statistics
+            #expect(stats.resizes == 1)
             #expect(stats.liveBytes == 128)
             #expect(stats.peakBytes == 128)
             allocator.deallocate(pointer: grown!, bytes: 128)

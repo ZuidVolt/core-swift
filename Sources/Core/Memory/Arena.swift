@@ -3,86 +3,124 @@ public import CoreCxx
 
 /// A fast bump-pointer arena allocator.
 /// Non-copyable to ensure exclusive ownership over its memory pool.
+///
+/// The owning initializers (`init(capacity:)`, `init(virtualReservation:)`) are
+/// only compiled where the target can actually provide storage: a hosted OS with
+/// virtual memory or a heap. On freestanding / Embedded targets an `Arena` can
+/// only borrow caller memory (`init(buffer:)`), so requesting an owned arena is
+/// a compile-time error instead of a runtime trap. Use `BufferArena` with static
+/// storage on bare metal.
+///
+/// ### Allocator handles
+/// `withAllocator` vends a procedural `Allocator` whose context points at the
+/// bump state, not at the `Arena` wrapper. The handle is valid only while the
+/// arena is alive and has not moved; using it after the arena relocates is a
+/// dangling-pointer bug the optimizer can expose at `-O`. For handles that
+/// outlive a scoped closure, pin the arena first:
+/// `withUnsafeMutablePointer(to: &arena) { $0.allocator }`.
 public struct Arena: ~Copyable {
-    @usableFromInline
-    internal enum Backing: BitwiseCopyable {
-        case virtualMemory
-        case heap
-        case borrowed
-    }
-
     @usableFromInline
     internal var cxxArena: CRArena
 
-    @usableFromInline
-    internal let memory: UnsafeMutableRawBufferPointer
-
-    @usableFromInline
-    internal let backing: Backing
-
-    /// Initializes an Arena backed by OS virtual memory pages (mmap / VirtualAlloc).
-    @inlinable
-    public init(virtualReservation bytes: Int) {
-        let size = max(bytes, 1)
-        self.init(virtualReservation: size, resolvedReservation: core_virtual_reserve(usize(size)))
-    }
-
-    @inlinable
-    internal init(virtualReservation bytes: Int, resolvedReservation: UnsafeMutableRawPointer?) {
-        let size = max(bytes, 1)
-        let pointer: UnsafeMutableRawPointer
-        if let resolvedReservation {
-            pointer = resolvedReservation
-            self.backing = .virtualMemory
-        } else {
+    #if CORE_HAS_VIRTUAL_MEM || CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
+        private enum Backing: BitwiseCopyable {
+            case virtualMemory
             #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
-                pointer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
-                self.backing = .heap
-            #else
-                panic(
-                    "Arena virtual reservation failed and heap fallback is disabled; use Arena(buffer:) for static backing"
-                )
+                case heap
             #endif
+            case borrowed
         }
-        self.memory = UnsafeMutableRawBufferPointer(start: pointer, count: size)
-        self.cxxArena = CRArena(
-            buffer: pointer.assumingMemoryBound(to: UInt8.self),
-            capacity: usize(size),
-            offset: 0
+
+        private let backing: Backing
+
+        /// Initializes an Arena backed by OS virtual memory pages (mmap / VirtualAlloc).
+        public init(virtualReservation bytes: Int) {
+            let size = max(bytes, 1)
+            self.init(virtualReservation: size, resolvedReservation: core_virtual_reserve(usize(size)))
+        }
+
+        internal init(virtualReservation bytes: Int, resolvedReservation: UnsafeMutableRawPointer?) {
+            let size = max(bytes, 1)
+            let pointer: UnsafeMutableRawPointer
+            if let resolvedReservation {
+                pointer = resolvedReservation
+                self.backing = .virtualMemory
+            } else {
+                #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
+                    pointer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+                    self.backing = .heap
+                #else
+                    panic(
+                        "Arena virtual reservation failed and heap fallback is disabled; use Arena(buffer:) for static backing"
+                    )
+                #endif
+            }
+            self.cxxArena = CRArena(
+                buffer: pointer.assumingMemoryBound(to: UInt8.self),
+                capacity: usize(size),
+                offset: 0
+            )
+        }
+
+        /// Convenience initializer using virtual memory reservation.
+        public init(capacity: Int) {
+            self.init(virtualReservation: capacity)
+        }
+
+        deinit {
+            switch backing {
+            case .virtualMemory:
+                if let base = cxxArena.buffer {
+                    core_virtual_free(UnsafeMutableRawPointer(base), cxxArena.capacity)
+                }
+            #if CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
+                case .heap:
+                    if let base = cxxArena.buffer {
+                        UnsafeMutableRawPointer(base).deallocate()
+                    }
+            #endif
+            case .borrowed:
+                break
+            }
+        }
+    #else
+        /// Unavailable on freestanding targets: there is no heap or virtual memory to own.
+        @available(
+            *,
+            unavailable,
+            message:
+                "Arena(capacity:) needs virtual memory or a heap; on freestanding targets use Arena(buffer:) or BufferArena"
         )
-    }
+        @inlinable
+        public init(capacity: Int) {
+            panic("unreachable: Arena(capacity:) is unavailable on freestanding targets")
+        }
+
+        /// Unavailable on freestanding targets: there is no virtual memory to reserve.
+        @available(
+            *,
+            unavailable,
+            message:
+                "Arena(virtualReservation:) needs virtual memory; on freestanding targets use Arena(buffer:) or BufferArena"
+        )
+        @inlinable
+        public init(virtualReservation bytes: Int) {
+            panic("unreachable: Arena(virtualReservation:) is unavailable on freestanding targets")
+        }
+    #endif
 
     /// Initializes an Arena over a caller-supplied static, stack, or preallocated memory buffer.
     /// Safe for bare-metal Embedded Swift: zero system calls, zero dynamic deallocation.
-    @inlinable
     public init(buffer: UnsafeMutableRawBufferPointer) {
         precondition(buffer.baseAddress != nil, "Arena buffer baseAddress cannot be nil")
-        self.memory = buffer
         self.cxxArena = CRArena(
             buffer: buffer.baseAddress!.assumingMemoryBound(to: UInt8.self),
             capacity: usize(buffer.count),
             offset: 0
         )
-        self.backing = .borrowed
-    }
-
-    /// Convenience initializer using virtual memory reservation.
-    @inlinable
-    public init(capacity: Int) {
-        self.init(virtualReservation: capacity)
-    }
-
-    deinit {
-        switch backing {
-        case .virtualMemory:
-            if let base = memory.baseAddress {
-                core_virtual_free(base, usize(memory.count))
-            }
-        case .heap:
-            memory.baseAddress?.deallocate()
-        case .borrowed:
-            break
-        }
+        #if CORE_HAS_VIRTUAL_MEM || CORE_HAS_HOST_OS || (!CORE_FREESTANDING && !hasFeature(Embedded) && !Embedded && (canImport(Darwin) || (os(Linux) && (canImport(Glibc) || canImport(Musl)))))
+            self.backing = .borrowed
+        #endif
     }
 
     /// Current allocated byte offset from the start of the buffer.

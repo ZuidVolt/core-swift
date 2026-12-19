@@ -13,14 +13,19 @@ public import CoreCxx
 /// (~2x). Prefer narrow key/value types (`Int32`) when stack budget matters;
 /// reach for `HashMap` when occupancy is low or capacity is large.
 public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable {
+    /// One shared discriminator per slot instead of one per key and one per value.
+    @usableFromInline
+    internal enum Slot {
+        case empty
+        case tombstone
+        case occupied(Key, Value)
+    }
+
     @usableFromInline
     internal var _ctrl: InlineArray<Capacity, UInt8>
 
     @usableFromInline
-    internal var _keys: InlineArray<Capacity, Key?>
-
-    @usableFromInline
-    internal var _values: InlineArray<Capacity, Value?>
+    internal var _slots: InlineArray<Capacity, Slot>
 
     @usableFromInline
     internal var _count: Int
@@ -37,8 +42,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
             "FixedHashMap Capacity must be a power of two >= 16"
         )
         self._ctrl = InlineArray(repeating: 0x80)
-        self._keys = InlineArray(repeating: nil)
-        self._values = InlineArray(repeating: nil)
+        self._slots = InlineArray(repeating: .empty)
         self._count = 0
         self._tombstones = 0
     }
@@ -91,32 +95,18 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
         )
     }
 
-    /// Fast read-only lookup: ignores tombstones and returns as soon as the key or an empty slot is reached.
+    /// Fast read-only lookup: skips tombstones and stops at the key or an empty slot.
     @inlinable
     internal func findReadSlot(forKey key: Key) -> Int {
         let hash = UInt64(bitPattern: Int64(key.hashValue))
-        var seq = core_probe_init(usize(Capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-
-        return withUnsafePointer(to: _ctrl) { ctrlPtr in
-            let rawCtrl = UnsafeRawPointer(ctrlPtr).assumingMemoryBound(to: UInt8.self)
-            while true {
-                let groupStart = Int(seq.group_idx) &* 16
-                let res = core_probe_group_fast(&seq, rawCtrl, hasTombstones)
-
-                var matchMask = res.match_mask
-                while matchMask != 0 {
-                    let bit = Int(matchMask.trailingZeroBitCount)
-                    let slot = groupStart &+ bit
-                    if let k = _keys[slot], k == key {
-                        return slot
-                    }
-                    matchMask &= (matchMask &- 1)
+        return withInlineControl(_ctrl) { rawCtrl in
+            return swissFindReadSlot(
+                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
+            ) { slot in
+                if case .occupied(let k, _) = _slots[slot] {
+                    return k == key
                 }
-
-                if res.empty_mask != 0 || seq.step >= seq.num_groups {
-                    return -1
-                }
+                return false
             }
         }
     }
@@ -124,49 +114,22 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     /// Finds the slot index for a given key, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forKey key: Key, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(usize(Capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-        var firstTombstone: Int = -1
-
-        return withUnsafePointer(to: _ctrl) { ctrlPtr in
-            let rawCtrl = UnsafeRawPointer(ctrlPtr).assumingMemoryBound(to: UInt8.self)
-            while true {
-                let groupStart = Int(seq.group_idx) &* 16
-                let res = core_probe_group_fast(&seq, rawCtrl, hasTombstones)
-
-                var matchMask = res.match_mask
-                while matchMask != 0 {
-                    let bit = Int(matchMask.trailingZeroBitCount)
-                    let slot = groupStart &+ bit
-                    if let k = _keys[slot], k == key {
-                        return (slot, -1)
-                    }
-                    matchMask &= (matchMask &- 1)
+        return withInlineControl(_ctrl) { rawCtrl in
+            return swissFindInsertSlot(
+                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
+            ) { slot in
+                if case .occupied(let k, _) = _slots[slot] {
+                    return k == key
                 }
-
-                if res.empty_mask != 0 {
-                    let emptySlot = groupStart &+ Int(res.empty_mask.trailingZeroBitCount)
-                    let ins = (firstTombstone >= 0) ? firstTombstone : emptySlot
-                    return (-1, ins)
-                }
-
-                if hasTombstones, firstTombstone < 0, res.deleted_mask != 0 {
-                    firstTombstone = groupStart &+ Int(res.deleted_mask.trailingZeroBitCount)
-                }
-
-                if seq.step >= seq.num_groups {
-                    break
-                }
+                return false
             }
-            return (-1, firstTombstone)
         }
     }
 
     /// Finds the slot index for a given key, and optionally the slot for insertion.
     @inlinable
     internal func findSlot(forKey key: Key) -> (slot: Int, insertSlot: Int) {
-        let hash = UInt64(bitPattern: Int64(key.hashValue))
-        return findInsertSlot(forKey: key, hash: hash)
+        findInsertSlot(forKey: key, hash: UInt64(bitPattern: Int64(key.hashValue)))
     }
 
     /// Accesses the value associated with the given key.
@@ -174,8 +137,8 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     public subscript(key: Key) -> Value? {
         get {
             let slot = findReadSlot(forKey: key)
-            guard slot >= 0 else { return nil }
-            return _values[slot]
+            guard slot >= 0, case .occupied(_, let value) = _slots[slot] else { return nil }
+            return value
         }
         set {
             if let newValue {
@@ -195,10 +158,10 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
         _modify {
             let hash = UInt64(bitPattern: Int64(key.hashValue))
             let (slot, insertSlot) = findInsertSlot(forKey: key, hash: hash)
-            if slot >= 0 {
-                var val = _values[slot]!
+            if slot >= 0, case .occupied(_, let existing) = _slots[slot] {
+                var val = existing
                 yield &val
-                _values[slot] = val
+                _slots[slot] = .occupied(key, val)
             } else {
                 guard insertSlot >= 0 else {
                     panic("FixedHashMap capacity exceeded (all slots occupied)")
@@ -215,8 +178,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
 
                 let h2 = UInt8(hash & 0x7F)
                 _ctrl[insertSlot] = h2
-                _keys[insertSlot] = key
-                _values[insertSlot] = val
+                _slots[insertSlot] = .occupied(key, val)
             }
         }
     }
@@ -237,9 +199,8 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     public mutating func insert(key: Key, value: Value) -> (inserted: Bool, oldValue: Value?) {
         let hash = UInt64(bitPattern: Int64(key.hashValue))
         let (slot, insertSlot) = findInsertSlot(forKey: key, hash: hash)
-        if slot >= 0 {
-            let old = _values[slot]
-            _values[slot] = value
+        if slot >= 0, case .occupied(let existingKey, let old) = _slots[slot] {
+            _slots[slot] = .occupied(existingKey, value)
             return (false, old)
         }
 
@@ -256,8 +217,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
 
         let h2 = UInt8(hash & 0x7F)
         _ctrl[insertSlot] = h2
-        _keys[insertSlot] = key
-        _values[insertSlot] = value
+        _slots[insertSlot] = .occupied(key, value)
 
         return (true, nil)
     }
@@ -269,10 +229,9 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
         let (slot, _) = findSlot(forKey: key)
         guard slot >= 0 else { return nil }
 
-        let old = _values[slot]
+        guard case .occupied(_, let old) = _slots[slot] else { return nil }
         _ctrl[slot] = 0xFF
-        _keys[slot] = nil
-        _values[slot] = nil
+        _slots[slot] = .tombstone
         _count -= 1
         _tombstones += 1
         return old
@@ -289,8 +248,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     public mutating func removeAll(keepingCapacity: Bool = false) {
         _ = keepingCapacity
         self._ctrl = InlineArray(repeating: 0x80)
-        self._keys = InlineArray(repeating: nil)
-        self._values = InlineArray(repeating: nil)
+        self._slots = InlineArray(repeating: .empty)
         self._count = 0
         self._tombstones = 0
     }
@@ -303,7 +261,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
         var result: [Key] = []
         result.reserveCapacity(_count)
         for i in 0..<Capacity {
-            if _ctrl[i] < 0x80, let k = _keys[i] {
+            if _ctrl[i] < 0x80, case .occupied(let k, _) = _slots[i] {
                 result.append(k)
             }
         }
@@ -318,7 +276,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
         var result: [Value] = []
         result.reserveCapacity(_count)
         for i in 0..<Capacity {
-            if _ctrl[i] < 0x80, let v = _values[i] {
+            if _ctrl[i] < 0x80, case .occupied(_, let v) = _slots[i] {
                 result.append(v)
             }
         }
@@ -333,7 +291,7 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
         var result: [(key: Key, value: Value)] = []
         result.reserveCapacity(_count)
         for i in 0..<Capacity {
-            if _ctrl[i] < 0x80, let k = _keys[i], let v = _values[i] {
+            if _ctrl[i] < 0x80, case .occupied(let k, let v) = _slots[i] {
                 result.append((key: k, value: v))
             }
         }
@@ -344,10 +302,8 @@ public struct InlineHashMap<let Capacity: Int, Key: Hashable, Value>: ~Copyable 
     @inlinable
     public func forEach<E: Error>(_ body: (Key, Value) throws(E) -> Void) rethrows {
         for i in 0..<Capacity {
-            if _ctrl[i] < 0x80 {
-                if let k = _keys[i], let v = _values[i] {
-                    try body(k, v)
-                }
+            if _ctrl[i] < 0x80, case .occupied(let k, let v) = _slots[i] {
+                try body(k, v)
             }
         }
     }

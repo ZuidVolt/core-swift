@@ -78,32 +78,18 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
         )
     }
 
-    /// Fast read-only lookup: ignores tombstones and returns as soon as the element or an empty slot is reached.
+    /// Fast read-only lookup: skips tombstones and stops at the element or an empty slot.
     @inlinable
     internal func findReadSlot(forElement element: Element) -> Int {
         let hash = UInt64(bitPattern: Int64(element.hashValue))
-        var seq = core_probe_init(usize(Capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-
-        return withUnsafePointer(to: _ctrl) { ctrlPtr in
-            let rawCtrl = UnsafeRawPointer(ctrlPtr).assumingMemoryBound(to: UInt8.self)
-            while true {
-                let groupStart = Int(seq.group_idx) &* 16
-                let res = core_probe_group_fast(&seq, rawCtrl, hasTombstones)
-
-                var matchMask = res.match_mask
-                while matchMask != 0 {
-                    let bit = Int(matchMask.trailingZeroBitCount)
-                    let slot = groupStart &+ bit
-                    if let el = _elements[slot], el == element {
-                        return slot
-                    }
-                    matchMask &= (matchMask &- 1)
+        return withInlineControl(_ctrl) { rawCtrl in
+            return swissFindReadSlot(
+                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
+            ) { slot in
+                if let el = _elements[slot] {
+                    return el == element
                 }
-
-                if res.empty_mask != 0 || seq.step >= seq.num_groups {
-                    return -1
-                }
+                return false
             }
         }
     }
@@ -111,49 +97,22 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     /// Finds the slot index for a given element, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forElement element: Element, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(usize(Capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-        var firstTombstone: Int = -1
-
-        return withUnsafePointer(to: _ctrl) { ctrlPtr in
-            let rawCtrl = UnsafeRawPointer(ctrlPtr).assumingMemoryBound(to: UInt8.self)
-            while true {
-                let groupStart = Int(seq.group_idx) &* 16
-                let res = core_probe_group_fast(&seq, rawCtrl, hasTombstones)
-
-                var matchMask = res.match_mask
-                while matchMask != 0 {
-                    let bit = Int(matchMask.trailingZeroBitCount)
-                    let slot = groupStart &+ bit
-                    if let el = _elements[slot], el == element {
-                        return (slot, -1)
-                    }
-                    matchMask &= (matchMask &- 1)
+        return withInlineControl(_ctrl) { rawCtrl in
+            return swissFindInsertSlot(
+                capacity: Capacity, hash: hash, ctrl: rawCtrl, hasTombstones: _tombstones > 0
+            ) { slot in
+                if let el = _elements[slot] {
+                    return el == element
                 }
-
-                if res.empty_mask != 0 {
-                    let emptySlot = groupStart &+ Int(res.empty_mask.trailingZeroBitCount)
-                    let ins = (firstTombstone >= 0) ? firstTombstone : emptySlot
-                    return (-1, ins)
-                }
-
-                if hasTombstones, firstTombstone < 0, res.deleted_mask != 0 {
-                    firstTombstone = groupStart &+ Int(res.deleted_mask.trailingZeroBitCount)
-                }
-
-                if seq.step >= seq.num_groups {
-                    break
-                }
+                return false
             }
-            return (-1, firstTombstone)
         }
     }
 
     /// Finds the slot index for a given element, and optionally the slot for insertion.
     @inlinable
     internal func findSlot(forElement element: Element) -> (slot: Int, insertSlot: Int) {
-        let hash = UInt64(bitPattern: Int64(element.hashValue))
-        return findInsertSlot(forElement: element, hash: hash)
+        findInsertSlot(forElement: element, hash: UInt64(bitPattern: Int64(element.hashValue)))
     }
 
     /// Returns `true` if the set contains the specified element (matches standard Set).
@@ -281,35 +240,22 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     /// Adds the elements of the given set to this set.
     @inlinable
     public mutating func formUnion(_ other: borrowing InlineHashSet<Capacity, Element>) {
-        for i in 0..<Capacity {
-            if other._ctrl[i] < 0x80, let el = other._elements[i] {
-                _ = insert(el)
-            }
-        }
+        other.forEach { insert($0) }
     }
 
     /// Removes the elements of the given set from this set.
     @inlinable
     public mutating func subtract(_ other: borrowing InlineHashSet<Capacity, Element>) {
-        for i in 0..<Capacity {
-            if other._ctrl[i] < 0x80, let el = other._elements[i] {
-                _ = remove(el)
-            }
-        }
+        other.forEach { remove($0) }
     }
 
     /// Returns a boolean value indicating whether this set is a subset of the given set.
     @inlinable
     public func isSubset(of other: borrowing InlineHashSet<Capacity, Element>) -> Bool {
         guard _count <= other._count else { return false }
-        for i in 0..<Capacity {
-            if _ctrl[i] < 0x80, let el = _elements[i] {
-                if !other.contains(el) {
-                    return false
-                }
-            }
-        }
-        return true
+        var isSubset = true
+        forEach { if !other.contains($0) { isSubset = false } }
+        return isSubset
     }
 
     /// Returns a boolean value indicating whether this set is a superset of the given set.
@@ -321,13 +267,8 @@ public struct InlineHashSet<let Capacity: Int, Element: Hashable>: ~Copyable {
     /// Returns a boolean value indicating whether this set has no members in common with the given set.
     @inlinable
     public func isDisjoint(with other: borrowing InlineHashSet<Capacity, Element>) -> Bool {
-        for i in 0..<Capacity {
-            if _ctrl[i] < 0x80, let el = _elements[i] {
-                if other.contains(el) {
-                    return false
-                }
-            }
-        }
-        return true
+        var disjoint = true
+        forEach { if other.contains($0) { disjoint = false } }
+        return disjoint
     }
 }

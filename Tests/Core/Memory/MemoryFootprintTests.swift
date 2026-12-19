@@ -38,12 +38,14 @@ struct MemoryFootprintTests {
         #endif
     }
 
-    @Test("Arena stack footprint is bounded to C++ struct + memory pointer (stride == 48 bytes)")
+    @Test("Arena stack footprint is bounded to C++ struct + backing tag (stride == 32 bytes)")
     func testArenaLayout() {
         #if arch(arm64) || arch(x86_64)
-            // CRArena (24 bytes) + memory: UnsafeMutableRawBufferPointer (16 bytes) + isVirtual (1 byte) = 41 bytes -> stride 48.
-            #expect(MemoryLayout<Arena>.size <= 48)
-            #expect(MemoryLayout<Arena>.stride == 48)
+            // CRArena (24 bytes) + Backing tag (1 byte) = 25 bytes -> stride 32.
+            // The owned buffer is described entirely by CRArena (buffer/capacity),
+            // so no separate UnsafeMutableRawBufferPointer is stored.
+            #expect(MemoryLayout<Arena>.size <= 32)
+            #expect(MemoryLayout<Arena>.stride == 32)
             #expect(MemoryLayout<Arena>.alignment == 8)
         #endif
     }

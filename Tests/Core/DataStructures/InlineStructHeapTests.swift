@@ -84,20 +84,16 @@ struct InlineStructHeapTests {
     // MARK: InlineHashMap — MemoryLayout proofs
     // =========================================================================
 
-    @Test("InlineHashMap<16, Int32, Int32> size matches field formula: N + 2*N*stride(Int32?) + 16")
+    @Test("InlineHashMap<16, Int32, Int32> size matches field formula: N + N*stride(Slot) + 16")
     func testInlineHashMapLayoutInt32() {
         #if arch(arm64) || arch(x86_64)
-            // Optional<Int32>.stride == 8 (4 bytes value + 4 bytes tag, enum-aligned to 8)
-            // N=16:  16 + 2*16*8 + 16 = 16 + 256 + 16 = 288
-            // N=32:  32 + 2*32*8 + 16 = 32 + 512 + 16 = 560
-            // N=64:  64 + 2*64*8 + 16 = 64 + 1024 + 16 = 1104
-            let opt32stride = MemoryLayout<Int32?>.stride  // 8
-            let n16 = 16 + 2 * 16 * opt32stride + 16
-            let n32 = 32 + 2 * 32 * opt32stride + 16
-            let n64 = 64 + 2 * 64 * opt32stride + 16
-            #expect(MemoryLayout<InlineHashMap<16, Int32, Int32>>.size == n16)
-            #expect(MemoryLayout<InlineHashMap<32, Int32, Int32>>.size == n32)
-            #expect(MemoryLayout<InlineHashMap<64, Int32, Int32>>.size == n64)
+            // Slot = enum { empty, tombstone, occupied(Int32, Int32) }: 8-byte payload + 4-byte tag => 12.
+            // N=16:  16 + 16*12 + 16 = 224
+            // N=32:  32 + 32*12 + 16 = 432
+            // N=64:  64 + 64*12 + 16 = 848
+            #expect(MemoryLayout<InlineHashMap<16, Int32, Int32>>.size == 224)
+            #expect(MemoryLayout<InlineHashMap<32, Int32, Int32>>.size == 432)
+            #expect(MemoryLayout<InlineHashMap<64, Int32, Int32>>.size == 848)
             #expect(
                 MemoryLayout<InlineHashMap<16, Int32, Int32>>.stride
                     == MemoryLayout<InlineHashMap<16, Int32, Int32>>.size
@@ -105,15 +101,14 @@ struct InlineStructHeapTests {
         #endif
     }
 
-    @Test("InlineHashMap<16, Int, Int> size matches field formula: N + 2*N*stride(Int?) + 16")
+    @Test("InlineHashMap<16, Int, Int> size matches field formula: N + N*stride(Slot) + 16")
     func testInlineHashMapLayoutInt() {
         #if arch(arm64) || arch(x86_64)
-            // Optional<Int>.stride == 16 (8 bytes value + 8 bytes tag on 64-bit)
-            let optIntStride = MemoryLayout<Int?>.stride  // 16
-            let n16 = 16 + 2 * 16 * optIntStride + 16
-            let n32 = 32 + 2 * 32 * optIntStride + 16
-            #expect(MemoryLayout<InlineHashMap<16, Int, Int>>.size == n16)
-            #expect(MemoryLayout<InlineHashMap<32, Int, Int>>.size == n32)
+            // Slot = enum { empty, tombstone, occupied(Int, Int) }: 16-byte payload + 8-byte tag => 24.
+            // N=16:  16 + 16*24 + 16 = 416
+            // N=32:  32 + 32*24 + 16 = 816
+            #expect(MemoryLayout<InlineHashMap<16, Int, Int>>.size == 416)
+            #expect(MemoryLayout<InlineHashMap<32, Int, Int>>.size == 816)
         #endif
     }
 
@@ -277,8 +272,8 @@ struct InlineStructHeapTests {
         #expect(map.count == 10)
 
         // The struct size is a compile-time constant — it literally cannot change.
-        // Verify it matches our formula: N + 2*N*stride(Int32?) + 16
-        let expectedSize = 16 + 2 * 16 * MemoryLayout<Int32?>.stride + 16
+        // Verify it matches our formula: N + N*stride(Slot) + 16 = 16 + 16*12 + 16
+        let expectedSize = 224
         #expect(MemoryLayout<InlineHashMap<16, Int32, Int32>>.size == expectedSize)
 
         // Insert unique keys — all updates, not new insertions beyond count

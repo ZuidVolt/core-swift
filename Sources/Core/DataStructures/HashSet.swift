@@ -43,8 +43,7 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     /// Initializes an empty HashSet with at least the given minimum capacity (matches standard Set).
     @inlinable
     public init(minimumCapacity: Int = 16) {
-        let cap = max(16, nextPowerOfTwo((minimumCapacity * 16 + 13) / 14))
-        self.init(allocator: .default, initialCapacity: cap)
+        self.init(allocator: .default, initialCapacity: swissCapacity(forMinimumCapacity: minimumCapacity))
     }
 
     /// Initializes an empty HashSet using a specified procedural Allocator.
@@ -115,76 +114,36 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     /// Reserves enough space to store the specified number of elements (matches standard Set).
     @inlinable
     public mutating func reserveCapacity(_ minimumCapacity: Int) {
-        let required = (minimumCapacity * 16 + 13) / 14
+        let required = swissRequiredCapacity(minimumCapacity)
         if required > _capacity {
             rehash(to: required)
         }
     }
 
-    /// Fast read-only lookup: ignores tombstones and returns as soon as the element or an empty slot is reached.
+    /// Fast read-only lookup: skips tombstones and stops at the element or an empty slot.
     @inlinable
     internal func findReadSlot(forElement element: Element) -> Int {
-        let hash = UInt64(bitPattern: Int64(element.hashValue))
-        var seq = core_probe_init(usize(_capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-
-        while true {
-            let groupStart = Int(seq.group_idx) &* 16
-            let res = core_probe_group_fast(&seq, _ctrl, hasTombstones)
-
-            var matchMask = res.match_mask
-            while matchMask != 0 {
-                let bit = Int(matchMask.trailingZeroBitCount)
-                let slot = groupStart &+ bit
-                if _elements[slot] == element {
-                    return slot
-                }
-                matchMask &= (matchMask &- 1)
-            }
-
-            if res.empty_mask != 0 || seq.step >= seq.num_groups {
-                return -1
-            }
+        swissFindReadSlot(
+            capacity: _capacity,
+            hash: UInt64(bitPattern: Int64(element.hashValue)),
+            ctrl: _ctrl,
+            hasTombstones: _tombstones > 0
+        ) { slot in
+            _elements[slot] == element
         }
     }
 
     /// Finds the slot index for a given element, and optionally the slot for insertion.
     @inlinable
     internal func findInsertSlot(forElement element: Element, hash: UInt64) -> (slot: Int, insertSlot: Int) {
-        var seq = core_probe_init(usize(_capacity), u64(hash))
-        let hasTombstones = _tombstones > 0
-        var firstTombstone: Int = -1
-
-        while true {
-            let groupStart = Int(seq.group_idx) &* 16
-            let res = core_probe_group_fast(&seq, _ctrl, hasTombstones)
-
-            var matchMask = res.match_mask
-            while matchMask != 0 {
-                let bit = Int(matchMask.trailingZeroBitCount)
-                let slot = groupStart &+ bit
-                if _elements[slot] == element {
-                    return (slot, -1)
-                }
-                matchMask &= (matchMask &- 1)
-            }
-
-            if res.empty_mask != 0 {
-                let emptySlot = groupStart &+ Int(res.empty_mask.trailingZeroBitCount)
-                let ins = (firstTombstone >= 0) ? firstTombstone : emptySlot
-                return (-1, ins)
-            }
-
-            if hasTombstones, firstTombstone < 0, res.deleted_mask != 0 {
-                firstTombstone = groupStart &+ Int(res.deleted_mask.trailingZeroBitCount)
-            }
-
-            if seq.step >= seq.num_groups {
-                break
-            }
+        swissFindInsertSlot(
+            capacity: _capacity,
+            hash: hash,
+            ctrl: _ctrl,
+            hasTombstones: _tombstones > 0
+        ) { slot in
+            _elements[slot] == element
         }
-
-        return (-1, firstTombstone)
     }
 
     /// Rehashes the set to a new capacity, purging tombstones.
@@ -204,20 +163,11 @@ public struct HashSet<Element: Hashable>: ~Copyable {
             if _ctrl[i] < 0x80 {
                 let el = _elements.advanced(by: i).move()
                 let hash = UInt64(bitPattern: Int64(el.hashValue))
-                var seq = core_probe_init(usize(newCap), u64(hash))
-                var inserted = false
-
-                while !inserted {
-                    let groupStart = Int(seq.group_idx) &* 16
-                    let res = core_probe_group_fast(&seq, newCtrl, false)
-                    if res.empty_mask != 0 {
-                        let emptySlot = groupStart &+ Int(res.empty_mask.trailingZeroBitCount)
-                        let h2 = UInt8(hash & 0x7F)
-                        newCtrl[emptySlot] = h2
-                        newElems.advanced(by: emptySlot).initialize(to: el)
-                        inserted = true
-                    }
-                }
+                let (_, slot) = swissFindInsertSlot(
+                    capacity: newCap, hash: hash, ctrl: newCtrl, hasTombstones: false
+                ) { _ in false }
+                newCtrl[slot] = UInt8(hash & 0x7F)
+                newElems.advanced(by: slot).initialize(to: el)
             }
         }
 
@@ -354,22 +304,14 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     public var elements: [Element] {
         var result: [Element] = []
         result.reserveCapacity(_count)
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                result.append(_elements[i])
-            }
-        }
+        swissForEachOccupiedSlot(ctrl: _ctrl, capacity: _capacity) { result.append(_elements[$0]) }
         return result
     }
 
     /// Iterates over all active elements in the set (matches standard Set).
     @inlinable
     public func forEach<E: Error>(_ body: (Element) throws(E) -> Void) rethrows {
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                try body(_elements[i])
-            }
-        }
+        try swissForEachOccupiedSlot(ctrl: _ctrl, capacity: _capacity) { try body(_elements[$0]) }
     }
 
     // =========================================================================
@@ -380,66 +322,36 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     @inlinable
     public func union(_ other: borrowing HashSet<Element>) -> HashSet<Element> {
         var result = HashSet<Element>(allocator: allocator, initialCapacity: max(_capacity, other._capacity))
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                _ = result.insert(_elements[i])
-            }
-        }
-        for i in 0..<other._capacity {
-            if other._ctrl[i] < 0x80 {
-                _ = result.insert(other._elements[i])
-            }
-        }
+        forEach { result.insert($0) }
+        other.forEach { result.insert($0) }
         return result
     }
 
     /// Adds the elements of the given set to this set.
     @inlinable
     public mutating func formUnion(_ other: borrowing HashSet<Element>) {
-        for i in 0..<other._capacity {
-            if other._ctrl[i] < 0x80 {
-                _ = insert(other._elements[i])
-            }
-        }
+        other.forEach { insert($0) }
     }
 
     /// Returns a new set with the elements of this set that are not in the given set.
     @inlinable
     public func subtracting(_ other: borrowing HashSet<Element>) -> HashSet<Element> {
         var result = HashSet<Element>(allocator: allocator, initialCapacity: _capacity)
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                let el = _elements[i]
-                if !other.contains(el) {
-                    _ = result.insert(el)
-                }
-            }
-        }
+        forEach { if !other.contains($0) { result.insert($0) } }
         return result
     }
 
     /// Removes the elements of the given set from this set.
     @inlinable
     public mutating func subtract(_ other: borrowing HashSet<Element>) {
-        for i in 0..<other._capacity {
-            if other._ctrl[i] < 0x80 {
-                _ = remove(other._elements[i])
-            }
-        }
+        other.forEach { remove($0) }
     }
 
     /// Returns a new set with the elements that are common to both this set and the given set.
     @inlinable
     public func intersection(_ other: borrowing HashSet<Element>) -> HashSet<Element> {
         var result = HashSet<Element>(allocator: allocator, initialCapacity: min(_capacity, other._capacity))
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                let el = _elements[i]
-                if other.contains(el) {
-                    _ = result.insert(el)
-                }
-            }
-        }
+        forEach { if other.contains($0) { result.insert($0) } }
         return result
     }
 
@@ -447,14 +359,9 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     @inlinable
     public func isSubset(of other: borrowing HashSet<Element>) -> Bool {
         guard _count <= other._count else { return false }
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                if !other.contains(_elements[i]) {
-                    return false
-                }
-            }
-        }
-        return true
+        var isSubset = true
+        forEach { if !other.contains($0) { isSubset = false } }
+        return isSubset
     }
 
     /// Returns a boolean value indicating whether this set is a superset of the given set.
@@ -466,13 +373,8 @@ public struct HashSet<Element: Hashable>: ~Copyable {
     /// Returns a boolean value indicating whether this set has no members in common with the given set.
     @inlinable
     public func isDisjoint(with other: borrowing HashSet<Element>) -> Bool {
-        for i in 0..<_capacity {
-            if _ctrl[i] < 0x80 {
-                if other.contains(_elements[i]) {
-                    return false
-                }
-            }
-        }
-        return true
+        var disjoint = true
+        forEach { if other.contains($0) { disjoint = false } }
+        return disjoint
     }
 }

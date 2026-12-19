@@ -1,4 +1,10 @@
 // Sources/Core/Assertions/Panic.swift
+//
+// Reading order: hooks and handler, public panic entry points, PanicMessage
+// and its conformances, zero-heap reporters, then the hosted-only machinery
+// grouped at the end behind its gates.
+
+// MARK: - Hook and handler
 
 /// A C-convention panic hook: zero ARC, zero context allocation, callable from
 /// embedded firmware and interrupt-adjacent code.
@@ -39,22 +45,9 @@ public struct PanicHandler: Copyable {
     }
 }
 
-#if CORE_HAS_HOST_OS || !Embedded
-    @usableFromInline
-    internal func defaultPanicHook(
-        message: UnsafePointer<CChar>?,
-        file: UnsafePointer<CChar>?,
-        line: UInt32,
-        context: UnsafeMutableRawPointer?
-    ) {
-        if let message {
-            fatalError(String(cString: message))
-        } else {
-            fatalError("Core panic (no message)")
-        }
-    }
-#endif
-
+/// The hook installed on embedded targets before firmware configures one: there
+/// is no host default, so touching the handler early is a fatal configuration
+/// error rather than a silent trap.
 @usableFromInline
 internal func uninitializedPanicHook(
     message: UnsafePointer<CChar>?,
@@ -101,52 +94,75 @@ public enum Panic {
         defer { Self.handler = previous }
         return try body()
     }
-
-    #if !Embedded
-        /// Async variant for scoped hooks spanning `await` boundaries (async tests,
-        /// structured-concurrency pipelines).
-        @inlinable
-        public static func withHook<R, E: Error>(
-            _ newHandler: PanicHandler,
-            _ body: () async throws(E) -> R
-        ) async rethrows -> R {
-            let previous = Self.handler
-            Self.handler = newHandler
-            defer { Self.handler = previous }
-            return try await body()
-        }
-    #endif
 }
 
-#if !Embedded
-    /// Outlined cold-path hook invocation shared by assertions and `panic()`.
-    /// Performs the message/file C-string dance and calls the installed hook.
-    /// Returns normally when the hook returns — resuming is the caller's decision.
-    @usableFromInline
-    @inline(never)
-    internal func invokePanicHook(_ message: String, file: StaticString, line: UInt) {
-        let handler = Panic.handler
-        message.withCString { messagePtr in
-            if file.hasPointerRepresentation {
-                file.utf8Start.withMemoryRebound(to: CChar.self, capacity: 1) { filePtr in
-                    handler.hook(messagePtr, filePtr, UInt32(line), handler.context)
-                }
-            } else {
-                handler.hook(messagePtr, nil, UInt32(line), handler.context)
+// MARK: - Public panic entry points (always available)
+
+/// Static-string `panic`: identical hook behavior to `panic(_: String)` with
+/// zero heap allocation on the failure path. The hook receives the message
+/// unchanged (no prefix, matching `panic`); if the hook returns, the process
+/// traps on a short small-string literal, never a formatted `String`.
+@inlinable
+public func panic(_ message: StaticString, file: StaticString = #file, line: UInt = #line) -> Never {
+    reportViolationStatic("", message, file: file, line: line)
+    fatalError("Core panic")
+}
+
+/// Dynamic-message `panic`: same hook behavior and no prefix as the other
+/// overloads, but the message is any `PanicMessage` assembled on the stack.
+///
+/// This is the allocator-corruption case: after an OOM or a corrupted
+/// allocator, forming a `String` can trap before the hook ever runs, while an
+/// `InlineString` carrying the requested size, alignment or failing mode costs
+/// no heap. If the hook returns, the process traps.
+@inlinable
+public func panic(
+    _ message: some PanicMessage,
+    file: StaticString = #file,
+    line: UInt = #line
+) -> Never {
+    reportViolationMessage("", message, file: file, line: line)
+    fatalError("Core panic")
+}
+
+// MARK: - PanicMessage
+
+/// A failure message that can assemble itself into a caller-provided scratch
+/// buffer without heap allocation.
+///
+/// Conformances cover the message types the assertion family can carry:
+/// `StaticString` and `InlineString` everywhere, `String` only on hosted
+/// platforms. `InlineString` is the dynamic case: it renders runtime values
+/// (counts, indices, errnos) on the stack, which is the only way to get a
+/// non-literal diagnostic in a stack-only (`none`) or manual-allocation build.
+public protocol PanicMessage {
+    /// Appends this message's UTF-8 bytes into `buffer`, stopping before the
+    /// final (NUL-reserved) slot. Advances `count` past every byte written.
+    func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int)
+}
+
+extension StaticString: PanicMessage {
+    @inlinable
+    public func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int) {
+        appendStaticBytes(self, into: buffer, count: &count)
+    }
+}
+
+extension InlineString: PanicMessage {
+    @inlinable
+    public func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int) {
+        withSpan { span in
+            var i = 0
+            while count < buffer.count - 1, i < span.count {
+                buffer[count] = CChar(bitPattern: span[i])
+                count += 1
+                i += 1
             }
         }
     }
+}
 
-    /// Outlined cold-path violation reporter for the assertion family: invokes the
-    /// hook and **returns**, so a recording hook (tests) resumes execution instead
-    /// of killing the process. `@inline(never)` keeps failure logic out of the hot
-    /// instruction cache and preserves a debuggable frame.
-    @usableFromInline
-    @inline(never)
-    internal func reportViolation(_ message: String, file: StaticString, line: UInt) {
-        invokePanicHook(message, file: file, line: line)
-    }
-#endif
+// MARK: - Zero-heap reporters (always available)
 
 /// Copies one `StaticString`'s UTF-8 bytes into a scratch buffer, stopping
 /// before the buffer's final (NUL-reserved) slot. Zero heap, always.
@@ -201,57 +217,6 @@ internal func reportViolationStatic(
     }
 }
 
-/// A failure message that can assemble itself into a caller-provided scratch
-/// buffer without heap allocation.
-///
-/// Conformances cover the message types the assertion family can carry:
-/// `StaticString` and `InlineString` everywhere, `String` only on hosted
-/// platforms. `InlineString` is the dynamic case: it renders runtime values
-/// (counts, indices, errnos) on the stack, which is the only way to get a
-/// non-literal diagnostic in a stack-only (`none`) or manual-allocation build.
-public protocol PanicMessage {
-    /// Appends this message's UTF-8 bytes into `buffer`, stopping before the
-    /// final (NUL-reserved) slot. Advances `count` past every byte written.
-    func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int)
-}
-
-extension StaticString: PanicMessage {
-    @inlinable
-    public func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int) {
-        appendStaticBytes(self, into: buffer, count: &count)
-    }
-}
-
-extension InlineString: PanicMessage {
-    @inlinable
-    public func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int) {
-        withStringSpan { span in
-            var i = 0
-            while count < buffer.count - 1, i < span.count {
-                buffer[count] = CChar(bitPattern: span[i])
-                count += 1
-                i += 1
-            }
-        }
-    }
-}
-
-#if !Embedded
-    extension String: PanicMessage {
-        @inlinable
-        public func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int) {
-            withCString { src in
-                var i = 0
-                while count < buffer.count - 1, src[i] != 0 {
-                    buffer[count] = src[i]
-                    count += 1
-                    i += 1
-                }
-            }
-        }
-    }
-#endif
-
 /// Zero-heap violation reporter for arbitrary `PanicMessage` values.
 ///
 /// Same contract as `reportViolationStatic`: assembles `prefix + message` in a
@@ -286,7 +251,71 @@ internal func reportViolationMessage<M: PanicMessage>(
     }
 }
 
+// MARK: - Hosted-only machinery
+//
+// Everything below needs a host OS or at least a full (non-Embedded) stdlib.
+// Two predicates are in play: the default hook needs a host OS, while String
+// messages and the async hook only need the full stdlib.
+
+#if CORE_HAS_HOST_OS || !Embedded
+    @usableFromInline
+    internal func defaultPanicHook(
+        message: UnsafePointer<CChar>?,
+        file: UnsafePointer<CChar>?,
+        line: UInt32,
+        context: UnsafeMutableRawPointer?
+    ) {
+        if let message {
+            fatalError(String(cString: message))
+        } else {
+            fatalError("Core panic (no message)")
+        }
+    }
+#endif
+
 #if !Embedded
+    extension Panic {
+        /// Async variant for scoped hooks spanning `await` boundaries (async tests,
+        /// structured-concurrency pipelines).
+        @inlinable
+        public static func withHook<R, E: Error>(
+            _ newHandler: PanicHandler,
+            _ body: () async throws(E) -> R
+        ) async rethrows -> R {
+            let previous = Self.handler
+            Self.handler = newHandler
+            defer { Self.handler = previous }
+            return try await body()
+        }
+    }
+
+    /// Outlined cold-path hook invocation shared by assertions and `panic()`.
+    /// Performs the message/file C-string dance and calls the installed hook.
+    /// Returns normally when the hook returns — resuming is the caller's decision.
+    @usableFromInline
+    @inline(never)
+    internal func invokePanicHook(_ message: String, file: StaticString, line: UInt) {
+        let handler = Panic.handler
+        message.withCString { messagePtr in
+            if file.hasPointerRepresentation {
+                file.utf8Start.withMemoryRebound(to: CChar.self, capacity: 1) { filePtr in
+                    handler.hook(messagePtr, filePtr, UInt32(line), handler.context)
+                }
+            } else {
+                handler.hook(messagePtr, nil, UInt32(line), handler.context)
+            }
+        }
+    }
+
+    /// Outlined cold-path violation reporter for the assertion family: invokes the
+    /// hook and **returns**, so a recording hook (tests) resumes execution instead
+    /// of killing the process. `@inline(never)` keeps failure logic out of the hot
+    /// instruction cache and preserves a debuggable frame.
+    @usableFromInline
+    @inline(never)
+    internal func reportViolation(_ message: String, file: StaticString, line: UInt) {
+        invokePanicHook(message, file: file, line: line)
+    }
 
     @usableFromInline
     @inline(never)
@@ -314,31 +343,18 @@ internal func reportViolationMessage<M: PanicMessage>(
     public func panic(_ message: String, file: StaticString = #file, line: UInt = #line) -> Never {
         panicColdTrap(message, file: file, line: line)
     }
+
+    extension String: PanicMessage {
+        @inlinable
+        public func appendBytes(into buffer: UnsafeMutableBufferPointer<CChar>, count: inout Int) {
+            withCString { src in
+                var i = 0
+                while count < buffer.count - 1, src[i] != 0 {
+                    buffer[count] = src[i]
+                    count += 1
+                    i += 1
+                }
+            }
+        }
+    }
 #endif
-
-/// Static-string `panic`: identical hook behavior to `panic(_: String)` with
-/// zero heap allocation on the failure path. The hook receives the message
-/// unchanged (no prefix, matching `panic`); if the hook returns, the process
-/// traps on a short small-string literal, never a formatted `String`.
-@inlinable
-public func panic(_ message: StaticString, file: StaticString = #file, line: UInt = #line) -> Never {
-    reportViolationStatic("", message, file: file, line: line)
-    fatalError("Core panic")
-}
-
-/// Dynamic-message `panic`: same hook behavior and no prefix as the other
-/// overloads, but the message is any `PanicMessage` assembled on the stack.
-///
-/// This is the allocator-corruption case: after an OOM or a corrupted
-/// allocator, forming a `String` can trap before the hook ever runs, while an
-/// `InlineString` carrying the requested size, alignment or failing mode costs
-/// no heap. If the hook returns, the process traps.
-@inlinable
-public func panic(
-    _ message: some PanicMessage,
-    file: StaticString = #file,
-    line: UInt = #line
-) -> Never {
-    reportViolationMessage("", message, file: file, line: line)
-    fatalError("Core panic")
-}

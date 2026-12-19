@@ -2,11 +2,19 @@
 
 /// Running counters for an instrumented allocator.
 ///
+/// Accounting contract: `allocations` counts `alloc` requests that returned
+/// storage, `resizes` counts successful `resize` requests (which may move
+/// storage), `frees` counts `free` requests, and `deniedAfterSeal` counts
+/// requests refused after `AllocationProbe.seal`. `bytesAllocated`/`bytesFreed`
+/// sum requested sizes (resize contributes its new and old sizes), and
+/// `liveBytes`/`peakBytes` track the net.
+///
 /// `liveBytes` assumes matched allocation/free pairs through the same probe;
 /// freeing memory the probe did not allocate drives it negative rather than
-/// lying. `deniedAfterSeal` counts requests refused after `AllocationProbe.seal`.
+/// lying.
 public struct AllocationStatistics: BitwiseCopyable, Sendable {
     public var allocations: Int = 0
+    public var resizes: Int = 0
     public var frees: Int = 0
     public var bytesAllocated: Int = 0
     public var bytesFreed: Int = 0
@@ -112,6 +120,7 @@ internal func probingAllocatorProc(
             let pointer = base.resize(
                 pointer: oldPtr, oldBytes: oldSize, newBytes: size, alignment: alignment)
         else { return nil }
+        probe.pointee.statistics.resizes += 1
         probe.pointee.statistics.bytesAllocated += size
         probe.pointee.statistics.bytesFreed += oldSize
         probe.pointee.statistics.liveBytes += size - oldSize

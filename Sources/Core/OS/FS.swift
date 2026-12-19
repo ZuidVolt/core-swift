@@ -230,16 +230,11 @@
             /// DT_UNKNOWN filesystems correct by construction).
             @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public static func listDirectory(at path: PathSpan) throws(IO.Error) -> [String] {
-                let box = _ListDirBox()
-                let rc: Int32 = withExtendedLifetime(box) {
-                    path.withCString { cPath in
-                        File.backend.listdir(cPath, Unmanaged.passUnretained(box).toOpaque(), _collectListDirEntry)
-                    }
+                var names: [String] = []
+                try forEachDirectoryEntry(at: path) { span in
+                    names.append(span.toString())
                 }
-                if rc != 0 {
-                    throw File.backend.lastError()
-                }
-                return box.names
+                return names
             }
         #endif
 
@@ -475,15 +470,21 @@
             /// (see the `PathSpan` spelling for shape and backend behavior).
             @diagnose(ReturnTypeImplicitCopy, as: ignored, reason: "Cold-path scripting API returning owned bytes")
             public static func listDirectory(at path: String) throws(IO.Error) -> [String] {
-                let box = _ListDirBox()
-                var rc: Int32 = -1
-                withExtendedLifetime(box) {
-                    path.withCString { cPath in
-                        rc = File.backend.listdir(cPath, Unmanaged.passUnretained(box).toOpaque(), _collectListDirEntry)
+                var names: [String] = []
+                var failure: IO.Error?
+                // withPathSpan is a rethrows bridge, so typed throws cannot
+                // propagate through it; capture and rethrow IO.Error here.
+                path.withPathSpan { span in
+                    do {
+                        names = try listDirectory(at: span)
+                    } catch let error as IO.Error {
+                        failure = error
+                    } catch {
+                        failure = .other(0)
                     }
                 }
-                guard rc == 0 else { throw File.backend.lastError() }
-                return box.names
+                if let failure { throw failure }
+                return names
             }
 
             /// Canonical absolute path for `path` (see the `PathSpan` spelling).
@@ -522,19 +523,4 @@
         let span = StringSpan(Span(_unsafeElements: UnsafeBufferPointer(start: bytes, count: length)))
         state.pointee.body(span)
     }
-
-    #if CORE_HAS_HOST_OS || !Embedded
-        /// Visitor-box for the `listDir` C callback: the hook boundary cannot vend
-        /// Swift values, so names cross it as C strings into caller-owned storage.
-        private final class _ListDirBox {
-            var names: [String] = []
-        }
-
-        /// C-convention entry visitor. Non-capturing by construction; the caller's
-        /// box crosses as an opaque context pointer.
-        private func _collectListDirEntry(_ ctx: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?) {
-            guard let ctx, let name else { return }
-            Unmanaged<_ListDirBox>.fromOpaque(ctx).takeUnretainedValue().names.append(String(cString: name))
-        }
-    #endif
 #endif

@@ -68,12 +68,13 @@
             internal static func readFromFd(rawFd: Int32, _ ptr: UnsafeMutableRawPointer?, _ count: Int) throws(IO
                 .Error)
                 -> Int {
+                let backend = IO.Backend.current
                 while true {
-                    let bytesRead = IO.Backend.current.read(rawFd, ptr, count)
+                    let bytesRead = backend.read(rawFd, ptr, count)
                     if bytesRead >= 0 {
                         return bytesRead
                     }
-                    let err = IO.Error.fromErrno()
+                    let err = backend.lastError()
                     if err == .interrupted { continue }
                     throw err
                 }

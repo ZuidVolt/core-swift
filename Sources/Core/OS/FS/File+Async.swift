@@ -29,14 +29,15 @@
                 @inlinable
                 public func writeAsync(from buffer: ByteSpan) async throws(IO.Error) -> Int {
                     guard !buffer.isEmpty else { return 0 }
+                    let backend = Self.backend
                     while true {
                         let n = buffer.withUnsafeBufferPointer { ptr in
-                            Self.backend.write(rawFd, ptr.baseAddress, ptr.count)
+                            backend.write(rawFd, ptr.baseAddress, ptr.count)
                         }
                         if n >= 0 {
                             return n
                         }
-                        let err = IO.Error.fromErrno()
+                        let err = backend.lastError()
                         if err == .interrupted {
                             continue
                         }
@@ -111,14 +112,15 @@
                 public func readBefore(into buffer: inout MutableByteSpan, deadline: Instant) async throws(IO.Error)
                     -> Int {
                     guard !buffer.isEmpty else { return 0 }
+                    let backend = Self.backend
                     while true {
                         let n = buffer.withUnsafeMutableBufferPointer { ptr in
-                            Self.backend.read(rawFd, ptr.baseAddress, ptr.count)
+                            backend.read(rawFd, ptr.baseAddress, ptr.count)
                         }
                         if n >= 0 {
                             return n
                         }
-                        let err = IO.Error.fromErrno()
+                        let err = backend.lastError()
                         if err == .interrupted {
                             continue
                         }
@@ -143,16 +145,17 @@
                 /// absolute monotonic deadline. Same contract as the span overload.
                 public func readBefore(into array: inout [UInt8], deadline: Instant) async throws(IO.Error) -> Int {
                     guard !array.isEmpty else { return 0 }
+                    let backend = Self.backend
                     while true {
                         var attemptCount: Int = -1
                         var attemptErr: IO.Error?
                         array.withUnsafeMutableBytes { rawBuf in
                             guard let base = rawBuf.baseAddress else { return }
-                            let n = Self.backend.read(rawFd, base, rawBuf.count)
+                            let n = backend.read(rawFd, base, rawBuf.count)
                             if n >= 0 {
                                 attemptCount = n
                             } else {
-                                let err = IO.Error.fromErrno()
+                                let err = backend.lastError()
                                 attemptErr = err
                             }
                         }

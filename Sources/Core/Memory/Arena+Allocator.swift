@@ -1,6 +1,12 @@
 // Sources/Core/Memory/Arena+Allocator.swift
 import CoreCxx
 
+/// Procedural allocator trampoline for an `Arena`.
+///
+/// The context is the arena's `CRArena` bump state, not the `Arena` wrapper:
+/// every arena flavour (borrowed, heap, virtual) shares that C layout, so this
+/// proc keeps working if `Arena`'s ownership representation changes. All modes
+/// touch only the bump state (alloc/resize move the offset, freeAll resets it).
 @usableFromInline
 internal func arenaAllocatorProc(
     context: UnsafeMutableRawPointer?,
@@ -11,19 +17,27 @@ internal func arenaAllocatorProc(
     oldSize: Int
 ) -> UnsafeMutableRawPointer? {
     guard let ctx = context else { return nil }
-    let arena = ctx.assumingMemoryBound(to: Arena.self)
+    let bump = ctx.assumingMemoryBound(to: CRArena.self)
 
     switch mode {
     case AllocatorMode.alloc.rawValue:
-        return arena.pointee.allocateRaw(bytes: size, alignment: alignment)
+        precondition(
+            alignment > 0 && (alignment & (alignment - 1)) == 0,
+            "Arena alignment must be a non-zero power of two"
+        )
+        return core_arena_alloc(bump, usize(size), usize(alignment))
     case AllocatorMode.free.rawValue:
         // Bump arenas do not support individual frees
         return nil
     case AllocatorMode.freeAll.rawValue:
-        arena.pointee.reset()
+        core_arena_reset(bump)
         return nil
     case AllocatorMode.resize.rawValue:
-        guard let newPtr = arena.pointee.allocateRaw(bytes: size, alignment: alignment) else {
+        precondition(
+            alignment > 0 && (alignment & (alignment - 1)) == 0,
+            "Arena alignment must be a non-zero power of two"
+        )
+        guard let newPtr = core_arena_alloc(bump, usize(size), usize(alignment)) else {
             return nil
         }
         if let old = oldPtr, oldSize > 0 {
@@ -40,7 +54,7 @@ extension Arena {
     /// Executes a closure with a unified procedural Allocator handle pointing to this Arena.
     ///
     /// ### Lifetime contract (read before storing the handle)
-    /// The vended `Allocator` borrows this arena by raw address. Two rules apply:
+    /// The vended `Allocator` borrows this arena's bump state by raw address. Two rules apply:
     /// - The arena must **outlive** every use of the handle.
     /// - The arena must **not move** (assignment, capture-by-move, return,
     ///   or any other relocation of this `~Copyable` value) while handles exist.
@@ -52,7 +66,7 @@ extension Arena {
     /// overloads (`init(in arenaPtr:)`), whose address is caller-stable.
     @inlinable
     public mutating func withAllocator<R, E: Error>(_ body: (Allocator) throws(E) -> R) rethrows -> R {
-        try withUnsafeMutablePointer(to: &self) { ptr in
+        try withUnsafeMutablePointer(to: &self.cxxArena) { ptr in
             let alloc = Allocator(
                 proc: arenaAllocatorProc,
                 context: UnsafeMutableRawPointer(ptr)
@@ -68,9 +82,9 @@ extension UnsafeMutablePointer where Pointee == Arena {
     /// outlive the handle and must not be moved while handles exist.
     @inlinable
     public var allocator: Allocator {
-        Allocator(
-            proc: arenaAllocatorProc,
-            context: UnsafeMutableRawPointer(self)
-        )
+        let context = withUnsafeMutablePointer(to: &self.pointee.cxxArena) {
+            UnsafeMutableRawPointer($0)
+        }
+        return Allocator(proc: arenaAllocatorProc, context: context)
     }
 }
