@@ -151,6 +151,7 @@ struct Options {
     var useCache = true
     var policyPath: String?
     var policyExplicit = false
+    var topCount = 0
 }
 
 /// Named trait configurations for the audit matrix. Mirrors the package
@@ -203,6 +204,7 @@ func printHelp() {
           --filter <substr>   Only report files whose path contains <substr> (repeatable)
           --sil               SIL allocation inventory instead of the -no-allocations gate
           --policy <file>     Enforce per-file allocation policies from <file> (implies --sil)
+          --top <n>           Rank the n functions with the most allocating sites (SIL mode)
           --allow <file>      Allowlist JSON (default: Scripts/alloc-allow.json when present)
           --baseline <file>   Baseline JSON (default: Scripts/alloc-baseline.json when present)
           --diff              Compare against the baseline; exit 4 on new/increased sites
@@ -227,7 +229,7 @@ func parseArguments(_ argv: [String]) -> Options {
         let arg = argv[index]
         switch arg {
         case "--target", "--path", "--module", "--trait", "--filter", "--allow", "--baseline", "--config",
-            "--policy":
+            "--policy", "--top":
             index += 1
             guard index < argv.count else { failUsage("\(arg) requires a value") }
             let value = argv[index]
@@ -250,6 +252,9 @@ func parseArguments(_ argv: [String]) -> Options {
             case "--policy":
                 options.policyPath = value
                 options.policyExplicit = true
+            case "--top":
+                guard let count = Int(value), count >= 0 else { failUsage("--top needs a non-negative integer") }
+                options.topCount = count
             default: options.filters.append(value)
             }
         case "--sil":
@@ -280,6 +285,14 @@ func parseArguments(_ argv: [String]) -> Options {
 }
 
 // MARK: - JSON report
+
+struct TopFunction: Codable {
+    var function: String
+    var file: String
+    var sites: Int
+    var allocations: Int
+    var kinds: [String]
+}
 
 struct ReportSite: Codable {
     var kind: String
@@ -321,6 +334,7 @@ struct AuditReport: Codable {
     var notes: [String]
     var baseline: BaselineSummary? = nil
     var allowed: [ReportSite]? = nil
+    var topFunctions: [TopFunction]? = nil
 }
 
 func emitJSON(_ report: AuditReport) {
@@ -1609,6 +1623,29 @@ func runSIL() -> Never {
         )
     }
 
+    // Concentration ranking: which functions own the most allocating sites
+    // (weighted by multiplicity). Answers "where to look next" rather than
+    // "which line".
+    var topFunctions: [TopFunction] = []
+    if options.topCount > 0 {
+        var aggregates: [String: TopFunction] = [:]
+        for site in inventory.sites where isAllocatingKind(site.kind) {
+            let key = "\(site.file)|\(site.functionName)"
+            var entry = aggregates[key] ?? TopFunction(
+                function: site.functionName, file: normalizedPath(site.file), sites: 0,
+                allocations: 0, kinds: [])
+            entry.sites += 1
+            entry.allocations += site.count
+            if !entry.kinds.contains(site.kind.rawValue) { entry.kinds.append(site.kind.rawValue) }
+            aggregates[key] = entry
+        }
+        topFunctions = Array(
+            aggregates.values.sorted {
+                $0.allocations != $1.allocations
+                    ? $0.allocations > $1.allocations : $0.sites > $1.sites
+            }.prefix(options.topCount))
+    }
+
     // Coverage: how much of the source tree actually produced SIL under this
     // configuration. A trait typo that compiles everything out must be loud.
     let sourceFiles = Set(allSourceFiles.map { normalizedPath($0) })
@@ -1714,7 +1751,8 @@ func runSIL() -> Never {
                         },
                         removed: $0.removed)
                 },
-                allowed: allowedSites.isEmpty ? nil : allowedSites
+                allowed: allowedSites.isEmpty ? nil : allowedSites,
+                topFunctions: topFunctions.isEmpty ? nil : topFunctions
             )
         )
     } else {
@@ -1743,6 +1781,15 @@ func runSIL() -> Never {
             print(
                 "  \(normalizedPath(site.file)):\(site.line):\(site.column)  \(site.kind.rawValue)  \(implicit)\(multiplicity)  \(site.functionName)"
             )
+        }
+        if !topFunctions.isEmpty {
+            print("  top \(topFunctions.count) allocating function(s):")
+            for entry in topFunctions {
+                let kinds = entry.kinds.sorted().joined(separator: ", ")
+                print(
+                    "    \(String(format: "%4d", entry.allocations))  \(entry.file)  \(entry.function)  [\(kinds)]"
+                )
+            }
         }
         for note in notes { print("  note: \(note)") }
         if !policyCounts.isEmpty {
