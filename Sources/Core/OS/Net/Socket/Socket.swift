@@ -43,6 +43,17 @@
         /// Provides zero-allocation, non-blocking network I/O operations operating over
         /// `ByteSpan` and `MutableByteSpan`. Automatically closes the underlying socket
         /// descriptor in `deinit` upon scope exit unless ownership is explicitly relinquished.
+        ///
+        /// ## Backend scope
+        ///
+        /// `deinit` and `close()` dispatch through `IO.Backend.current` at the
+        /// moment they run, not through the backend that created the descriptor.
+        /// Keep a socket inside the `IO.Backend.with` scope that created it
+        /// (`VirtualIO`, `MockBackend`, firmware hook tables): one that escapes may
+        /// be closed through the wrong hook, closing an unrelated descriptor that
+        /// reused the number. A backend-identity token would cost at least one
+        /// byte in a handle that is deliberately exactly 4 bytes, so the scope
+        /// rule is the contract instead.
         @frozen
         public struct Socket: ~Copyable {
             public internal(set) var rawFd: Int32
@@ -146,43 +157,48 @@
                 return Self(raw: fd)
             }
 
-            /// Creates an atomic pair of connected sockets.
-            public static func makePair(
-                domain: Domain = .unix,
-                type: Kind = .stream,
-                protocolNumber: Int32 = 0,
-                nonBlocking: Bool = true
-            ) throws(IO.Error) -> Pair {
-                let backend = IO.Backend.current
-                Net.Address.checkSockAddrABI(backend)
-                let abi = backend.resolvedSocketABI
-                let domVal = domain.rawValue(for: abi)
-                var fdsOut: (Int32, Int32) = (-1, -1)
-                let err: IO.Error? = withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2) { fds in
-                    let ret = backend.socketpair(
-                        domVal,
-                        type.rawValue,
-                        protocolNumber,
-                        nonBlocking ? 1 : 0,
-                        1,  // CLOEXEC
-                        fds.baseAddress
-                    )
-                    if ret != 0 {
-                        return backend.lastError()
+            #if !Embedded
+                /// Creates an atomic pair of connected sockets.
+                ///
+                /// Requires a backend that implements `socketpair`; the
+                /// embedded default traps, so this is unavailable there.
+                public static func makePair(
+                    domain: Domain = .unix,
+                    type: Kind = .stream,
+                    protocolNumber: Int32 = 0,
+                    nonBlocking: Bool = true
+                ) throws(IO.Error) -> Pair {
+                    let backend = IO.Backend.current
+                    Net.Address.checkSockAddrABI(backend)
+                    let abi = backend.resolvedSocketABI
+                    let domVal = domain.rawValue(for: abi)
+                    var fdsOut: (Int32, Int32) = (-1, -1)
+                    let err: IO.Error? = withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2) { fds in
+                        let ret = backend.socketpair(
+                            domVal,
+                            type.rawValue,
+                            protocolNumber,
+                            nonBlocking ? 1 : 0,
+                            1,  // CLOEXEC
+                            fds.baseAddress
+                        )
+                        if ret != 0 {
+                            return backend.lastError()
+                        }
+                        fdsOut = (fds[0], fds[1])
+                        return nil
                     }
-                    fdsOut = (fds[0], fds[1])
-                    return nil
+                    if let err { throw err }
+                    return Pair(first: Self(raw: fdsOut.0), second: Self(raw: fdsOut.1))
                 }
-                if let err { throw err }
-                return Pair(first: Self(raw: fdsOut.0), second: Self(raw: fdsOut.1))
-            }
+            #endif
 
             // MARK: - Connection & Listening
 
             /// Assigns a local address to this socket.
             public func bind(to address: borrowing Address) throws(IO.Error) {
                 let backend = IO.Backend.current
-                let ret = address.withSockAddr { ptr, len in
+                let ret = address.withSockAddr(abi: backend.resolvedSocketABI) { ptr, len in
                     backend.bind(rawFd, ptr, len)
                 }
                 if ret != 0 {
@@ -224,7 +240,10 @@
                     let rawPtr = UnsafeMutableRawPointer(buf.baseAddress!)
                     let clientFd = backend.accept(rawFd, rawPtr, &len, nonBlocking ? 1 : 0, 1)
                     if clientFd >= 0 {
-                        guard let addr = Address.fromSockAddr(UnsafeRawPointer(rawPtr), length: len) else {
+                        guard
+                            let addr = Address.fromSockAddr(
+                                UnsafeRawPointer(rawPtr), length: len, abi: backend.resolvedSocketABI)
+                        else {
                             _ = backend.close(clientFd)
                             outErr = IO.Error.invalidArgument
                             return
@@ -248,7 +267,7 @@
             /// Attempts to establish a connection to a remote socket address.
             public func tryConnect(to address: borrowing Address) throws(IO.Error) -> IO.AsyncResult<Void> {
                 let backend = IO.Backend.current
-                let ret = address.withSockAddr { ptr, len in
+                let ret = address.withSockAddr(abi: backend.resolvedSocketABI) { ptr, len in
                     backend.connect(rawFd, ptr, len)
                 }
                 if ret == 0 {
@@ -508,24 +527,27 @@
                 try shutdown(mode)
             }
 
+            /// Runs one `getsockname`/`getpeername` against `backend`, resolving
+            /// its ABI once for both the error mapping and the sockaddr parse.
             @inline(always)
             @inlinable
             internal func getSockAddress(
-                using syscall: (Int32, UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt32>?) -> Int32
+                _ backend: borrowing IO.Backend,
+                using hook: GetSockNameHook
             ) throws(IO.Error) -> Address {
-                let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 var result: Address?
                 var outErr: IO.Error?
                 withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 16) { buf in
                     buf.initialize(repeating: 0)
                     var len: UInt32 = 128
                     let rawPtr = UnsafeMutableRawPointer(buf.baseAddress!)
-                    let ret = syscall(rawFd, rawPtr, &len)
+                    let ret = hook(backend.context, rawFd, rawPtr, &len)
                     if ret != 0 {
-                        outErr = backend.lastError()
+                        outErr = IO.Error.fromErrno(backend.getErrno(), abi: abi)
                         return
                     }
-                    guard let addr = Address.fromSockAddr(UnsafeRawPointer(rawPtr), length: len) else {
+                    guard let addr = Address.fromSockAddr(UnsafeRawPointer(rawPtr), length: len, abi: abi) else {
                         outErr = IO.Error.invalidArgument
                         return
                     }
@@ -538,12 +560,14 @@
 
             /// Retrieves the locally-bound socket address.
             public func localAddress() throws(IO.Error) -> Address {
-                try getSockAddress(using: IO.Backend.current.getsockname)
+                let backend = IO.Backend.current
+                return try getSockAddress(backend, using: backend.getSockNameHook)
             }
 
             /// Retrieves the peer socket address of a connected socket.
             public func peerAddress() throws(IO.Error) -> Address {
-                try getSockAddress(using: IO.Backend.current.getpeername)
+                let backend = IO.Backend.current
+                return try getSockAddress(backend, using: backend.getPeerNameHook)
             }
 
             /// Sets the non-blocking status flag on this socket descriptor.

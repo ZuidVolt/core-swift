@@ -404,8 +404,19 @@
             /// Formats this address into a stack-allocated POSIX `sockaddr` buffer.
             @inlinable
             public func withSockAddr<R, E: Error>(_ body: (UnsafeRawPointer, UInt32) throws(E) -> R) rethrows -> R {
-                let abi = IO.Backend.current.resolvedSocketABI
-                return try Self.withSockAddrScratch { rawBase, _ in
+                try withSockAddr(abi: IO.Backend.current.resolvedSocketABI, body)
+            }
+
+            /// Formats this address using an already-resolved ABI.
+            ///
+            /// Callers that hold a backend for the whole operation pass its
+            /// ABI here instead of re-reading `IO.Backend.current`.
+            @inlinable
+            internal func withSockAddr<R, E: Error>(
+                abi: IO.SocketABI,
+                _ body: (UnsafeRawPointer, UInt32) throws(E) -> R
+            ) rethrows -> R {
+                try Self.withSockAddrScratch { rawBase, _ in
                     let base = rawBase.assumingMemoryBound(to: UInt8.self)
                     let addrLen: UInt32
 
@@ -445,9 +456,18 @@
 
             /// Safely parses an address from a raw kernel `sockaddr` buffer.
             public static func fromSockAddr(_ ptr: UnsafeRawPointer, length: UInt32) -> Self? {
+                fromSockAddr(ptr, length: length, abi: IO.Backend.current.resolvedSocketABI)
+            }
+
+            /// Safely parses an address from a raw kernel `sockaddr` buffer
+            /// using an already-resolved ABI.
+            ///
+            /// Callers that hold a backend for the whole operation pass its
+            /// ABI here instead of re-reading `IO.Backend.current`.
+            @inlinable
+            internal static func fromSockAddr(_ ptr: UnsafeRawPointer, length: UInt32, abi: IO.SocketABI) -> Self? {
                 guard length >= 2 else { return nil }
                 let raw = ptr
-                let abi = IO.Backend.current.resolvedSocketABI
                 let family: UInt16
                 switch abi.sockAddrLayout {
                 case .bsd:
@@ -500,7 +520,7 @@
             /// kernel/library cannot parse. Virtual and mock backends simulate
             /// other platforms, so only real host backends are checked against
             /// the C library actually linked into this process.
-            internal static func checkSockAddrABI(_ backend: IO.Backend) {
+            internal static func checkSockAddrABI(_ backend: borrowing IO.Backend) {
                 let abi = backend.resolvedSocketABI
                 assert(
                     abi.unixSockAddrLimit <= 128,

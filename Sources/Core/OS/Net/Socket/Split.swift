@@ -9,12 +9,15 @@
 
             public var rawFd: Int32 { socket.rawFd }
 
+            /// Takes ownership of `socket`; the descriptor is closed when this
+            /// half is destroyed.
+            ///
+            /// There is deliberately no raw-fd initializer: two halves (or a
+            /// half and a socket) over the same descriptor would both close it.
+            /// Build halves from owned sockets only - `split()` duplicates the
+            /// descriptor first so each half owns a distinct one.
             public init(socket: consuming Net.Socket) {
                 self.socket = socket
-            }
-
-            public init(rawFd: Int32) {
-                self.socket = Net.Socket(raw: rawFd)
             }
 
             /// Non-blocking read into a mutable byte span.
@@ -68,12 +71,13 @@
 
             public var rawFd: Int32 { socket.rawFd }
 
+            /// Takes ownership of `socket`; the descriptor is closed when this
+            /// half is destroyed.
+            ///
+            /// See `ReadHalf.init(socket:)` for why raw descriptors are not
+            /// accepted directly.
             public init(socket: consuming Net.Socket) {
                 self.socket = socket
-            }
-
-            public init(rawFd: Int32) {
-                self.socket = Net.Socket(raw: rawFd)
             }
 
             /// Non-blocking write from a byte span.

@@ -299,8 +299,7 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// unsigned values through `UInt64`.
     @inlinable
     public mutating func tryAppendFormatted<I: BinaryInteger>(_ value: I, radix: Int = 10, uppercase: Bool = false)
-        -> Bool
-    {
+        -> Bool {
         withTransaction { str in
             var ok = true
             if I.isSigned {
@@ -327,8 +326,7 @@ public struct InlineString<let Capacity: Int>: Copyable, Sendable {
     /// The value is formatted as `UInt64`; rollback is transactional like `tryAppendFormatted`.
     @inlinable
     public mutating func tryAppendHex<I: BinaryInteger>(_ value: I, prefix: Bool = false, uppercase: Bool = false)
-        -> Bool
-    {
+        -> Bool {
         withTransaction { str in
             var ok = true
             formatHex(UInt64(value), prefix: prefix, uppercase: uppercase) { byte in

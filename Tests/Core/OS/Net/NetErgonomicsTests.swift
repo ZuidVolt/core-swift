@@ -373,6 +373,42 @@ struct NetErgonomicsTests {
             #expect(clientGot == "world unix")
         }
 
+        @Test("Split halves own distinct descriptors and stay independently usable")
+        func splitHalvesAreIndependentlyOwned() async throws {
+            let listener = try Net.listen(on: Net.loopbackIPv4(port: 0))
+            let port = try listener.localAddress().port!
+
+            let clientTask = Task { () -> [UInt8] in
+                do {
+                    let client = try await Net.connect(to: Net.loopbackIPv4(port: port))
+                    let payload: [UInt8] = [1, 2, 3]
+                    _ = try await client.write(from: payload)
+                    var reply = [UInt8](repeating: 0, count: 2)
+                    let n = try await client.read(into: &reply)
+                    return Array(reply.prefix(n))
+                } catch {
+                    return []
+                }
+            }
+
+            let server = try await listener.accept()
+            let split = try server.split()
+
+            // split() duplicates first: sharing one descriptor would mean
+            // whichever half is destroyed first closes the other's.
+            #expect(split.read.rawFd != split.write.rawFd)
+
+            var request = [UInt8](repeating: 0, count: 3)
+            let n = try await split.read.read(into: &request)
+            #expect(n == 3)
+            #expect(request == [1, 2, 3])
+
+            _ = try await split.write.write(from: [7, 8])
+
+            let reply = await clientTask.value
+            #expect(reply == [7, 8])
+        }
+
         @Test("IPv6 address parsing: loopback, wildcard, Tailscale compressed, and bracketed endpoints")
         func ipv6AddressParsing() {
             // Loopback and wildcard

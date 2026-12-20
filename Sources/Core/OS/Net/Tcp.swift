@@ -253,15 +253,20 @@
             public typealias WriteHalf = Net.WriteHalf
             public typealias Split = Net.Split
 
-            /// Splits the stream into independent, move-only read and write halves via descriptor duplication.
-            public consuming func split() throws(IO.Error) -> Split {
-                let backend = IO.Backend.current
-                let dupFd = backend.duplicate(socket.rawFd)
-                if dupFd < 0 {
-                    throw backend.lastError()
+            #if !Embedded
+                /// Splits the stream into independent, move-only read and write halves via descriptor duplication.
+                ///
+                /// Requires a backend that implements `dup`; the embedded default
+                /// traps, so this is unavailable there.
+                public consuming func split() throws(IO.Error) -> Split {
+                    let backend = IO.Backend.current
+                    let dupFd = backend.duplicate(socket.rawFd)
+                    if dupFd < 0 {
+                        throw backend.lastError()
+                    }
+                    return Split(read: ReadHalf(socket: socket), write: WriteHalf(socket: Net.Socket(raw: dupFd)))
                 }
-                return Split(read: ReadHalf(socket: socket), write: WriteHalf(socket: Net.Socket(raw: dupFd)))
-            }
+            #endif
         }
     }
 

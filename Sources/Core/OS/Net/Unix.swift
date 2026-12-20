@@ -138,11 +138,16 @@
                 try socket.close()
             }
 
-            /// Creates a connected pair of Unix domain stream sockets.
-            public static func makePair(nonBlocking: Bool = true) throws(IO.Error) -> Pair {
-                let pair = try Socket.makePair(domain: .unix, type: .stream, nonBlocking: nonBlocking)
-                return Pair(first: Self(socket: pair.first), second: Self(socket: pair.second))
-            }
+            #if !Embedded
+                /// Creates a connected pair of Unix domain stream sockets.
+                ///
+                /// Requires a backend that implements `socketpair`; the embedded
+                /// default traps, so this is unavailable there.
+                public static func makePair(nonBlocking: Bool = true) throws(IO.Error) -> Pair {
+                    let pair = try Socket.makePair(domain: .unix, type: .stream, nonBlocking: nonBlocking)
+                    return Pair(first: Self(socket: pair.first), second: Self(socket: pair.second))
+                }
+            #endif
 
             /// Non-blocking read into a `MutableByteSpan`.
             public func tryRead(into buffer: inout MutableByteSpan) throws(IO.Error) -> IO.AsyncResult<Int> {
@@ -230,15 +235,20 @@
             public typealias WriteHalf = Net.WriteHalf
             public typealias Split = Net.Split
 
-            /// Splits the stream into independent, move-only read and write halves via descriptor duplication.
-            public consuming func split() throws(IO.Error) -> Split {
-                let backend = IO.Backend.current
-                let dupFd = backend.duplicate(socket.rawFd)
-                if dupFd < 0 {
-                    throw backend.lastError()
+            #if !Embedded
+                /// Splits the stream into independent, move-only read and write halves via descriptor duplication.
+                ///
+                /// Requires a backend that implements `dup`; the embedded default
+                /// traps, so this is unavailable there.
+                public consuming func split() throws(IO.Error) -> Split {
+                    let backend = IO.Backend.current
+                    let dupFd = backend.duplicate(socket.rawFd)
+                    if dupFd < 0 {
+                        throw backend.lastError()
+                    }
+                    return Split(read: ReadHalf(socket: socket), write: WriteHalf(socket: Net.Socket(raw: dupFd)))
                 }
-                return Split(read: ReadHalf(socket: socket), write: WriteHalf(socket: Net.Socket(raw: dupFd)))
-            }
+            #endif
         }
     }
 

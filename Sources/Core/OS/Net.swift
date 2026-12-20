@@ -34,15 +34,17 @@
 
         // MARK: - Socket Pair
 
-        /// Creates a connected pair of sockets within the given domain and socket kind.
-        @inlinable
-        public static func socketPair(
-            domain: Domain = .unix,
-            type: Kind = .stream,
-            nonBlocking: Bool = true
-        ) throws(IO.Error) -> Socket.Pair {
-            try Socket.makePair(domain: domain, type: type, nonBlocking: nonBlocking)
-        }
+        #if !Embedded
+            /// Creates a connected pair of sockets within the given domain and socket kind.
+            @inlinable
+            public static func socketPair(
+                domain: Domain = .unix,
+                type: Kind = .stream,
+                nonBlocking: Bool = true
+            ) throws(IO.Error) -> Socket.Pair {
+                try Socket.makePair(domain: domain, type: type, nonBlocking: nonBlocking)
+            }
+        #endif
 
         // MARK: - High-Level Transport Listen & Connect
 

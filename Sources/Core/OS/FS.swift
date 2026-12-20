@@ -272,8 +272,7 @@
         /// missing parent fails with `notFound` instead of being created —
         /// compose `makeDirs` semantics at the call site if you need them).
         public static func makeDirectory(at path: PathSpan, permissions: Permissions = .defaultDirectory)
-            throws(IO.Error)
-        {
+            throws(IO.Error) {
             let res = path.withCString { cPath in
                 File.backend.mkdir(cPath, permissions.rawValue)
             }
@@ -530,8 +529,7 @@
 
             /// Creates the directory at `path` (see the `PathSpan` spelling).
             public static func makeDirectory(at path: String, permissions: Permissions = .defaultDirectory)
-                throws(IO.Error)
-            {
+                throws(IO.Error) {
                 let res = path.withCString { cPath in
                     File.backend.mkdir(cPath, permissions.rawValue)
                 }

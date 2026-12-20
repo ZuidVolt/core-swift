@@ -63,19 +63,20 @@
             /// Non-blocking connectionless datagram send (`sendto(2)`) from a `ByteSpan`.
             public func trySendTo(_ buffer: ByteSpan, to address: Net.Address) throws(IO.Error) -> IO.AsyncResult<Int> {
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 let fd = socket.rawFd
                 var sent = 0
                 var sendErr: IO.Error?
 
                 buffer.withUnsafeBufferPointer { src in
-                    address.withSockAddr { addrPtr, addrLen in
+                    address.withSockAddr(abi: abi) { addrPtr, addrLen in
                         while true {
                             let rc = backend.sendTo(fd, src.baseAddress, src.count, 0, addrPtr, addrLen)
                             if rc >= 0 {
                                 sent = rc
                                 return
                             }
-                            let err = backend.lastError()
+                            let err = IO.Error.fromErrno(backend.getErrno(), abi: abi)
                             if err == .interrupted { continue }
                             sendErr = err
                             return
@@ -96,6 +97,7 @@
                 into buffer: inout MutableByteSpan
             ) throws(IO.Error) -> IO.AsyncResult<(bytesRead: Int, from: Net.Address)> {
                 let backend = IO.Backend.current
+                let abi = backend.resolvedSocketABI
                 let fd = socket.rawFd
                 var addrLen: UInt32 = 128
                 var received = 0
@@ -111,14 +113,14 @@
                                 received = rc
                                 return
                             }
-                            let err = backend.lastError()
+                            let err = IO.Error.fromErrno(backend.getErrno(), abi: abi)
                             if err == .interrupted { continue }
                             recvErr = err
                             return
                         }
                     }
                     if recvErr == nil {
-                        peer = Net.Address.fromSockAddr(UnsafeRawPointer(rawAddr), length: addrLen)
+                        peer = Net.Address.fromSockAddr(UnsafeRawPointer(rawAddr), length: addrLen, abi: abi)
                     }
                 }
 
