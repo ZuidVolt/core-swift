@@ -32,3 +32,4 @@ Firmware/esp32c6/build-net/
 Firmware/esp32c6/dependencies.lock
 .zig-cache/
 zig-out/
+lsp-check/

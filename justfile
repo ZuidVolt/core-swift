@@ -170,3 +170,15 @@ clean:
 reset:
     rm -rf .build Package.resolved Proofs/.build Proofs/Package.resolved
     swift package resolve
+
+# Dogfood: generate an LSP-only manifest into lsp-check/ (symlinked sources)
+# and verify SwiftPM accepts it. Never touches the real Package.swift, which
+# stays handcrafted and authoritative for CoreSwift itself.
+lsp-check:
+    mkdir -p lsp-check
+    ln -sfn ../Sources lsp-check/Sources
+    ln -sfn ../Tests lsp-check/Tests
+    ln -sfn ../Benchmarks lsp-check/Benchmarks
+    zig build gen-package
+    swift package describe --package-path lsp-check > /dev/null
+    @echo "lsp-check: generated manifest OK"
