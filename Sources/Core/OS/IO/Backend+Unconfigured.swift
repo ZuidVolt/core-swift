@@ -421,4 +421,43 @@
     ) -> CInt {
         panic("IO.Backend unconfigured")
     }
+    @usableFromInline
+    internal func unconfiguredChmod(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UInt32
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredFchmod(
+        _: UnsafeMutableRawPointer?,
+        _: CInt,
+        _: UInt32
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredHardLink(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafePointer<CChar>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredUtimens(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: Int64
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredChdir(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
 #endif

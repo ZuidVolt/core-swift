@@ -832,6 +832,13 @@
                 try asBorrowed().sync()
             }
 
+            /// Updates POSIX permissions on this open file descriptor (`fchmod(2)`).
+            public func setPermissions(_ permissions: Permissions) throws(IO.Error) {
+                if Self.backend.fchmod(rawFd, permissions.rawValue) != 0 {
+                    throw Self.backend.lastError()
+                }
+            }
+
             /// Applies an advisory file lock, returning a move-only RAII guard.
             @_lifetime(borrow self)
             public func lock(operation: Lock.Operation) throws(IO.Error) -> Lock {

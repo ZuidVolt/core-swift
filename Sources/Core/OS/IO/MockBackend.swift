@@ -169,6 +169,11 @@
                     symlink: mbSymlink,
                     readlink: mbReadlink,
                     cloneFile: mbCloneFile,
+                    chmod: mbChmod,
+                    fchmod: mbFchmod,
+                    hardLink: mbHardLink,
+                    utimens: mbUtimens,
+                    chdir: mbChdir,
                     context: ctx
                 )
                 backend.owner = self
@@ -970,6 +975,65 @@
                 panic("MockBackend: invoked unsupported I/O hook 'cloneFile' in strict mode")
             }
             return mb.base.cloneFile(src, dst)
+        }
+
+        private func mbChmod(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            mode: UInt32
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'chmod' in strict mode")
+            }
+            return mb.base.chmod(path, mode)
+        }
+
+        private func mbFchmod(
+            ctx: UnsafeMutableRawPointer?,
+            fd: Int32,
+            mode: UInt32
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'fchmod' in strict mode")
+            }
+            return mb.base.fchmod(fd, mode)
+        }
+
+        private func mbHardLink(
+            ctx: UnsafeMutableRawPointer?,
+            target: UnsafePointer<CChar>?,
+            linkPath: UnsafePointer<CChar>?
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'hardLink' in strict mode")
+            }
+            return mb.base.hardLink(target, linkPath)
+        }
+
+        private func mbUtimens(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            mtimeNanos: Int64
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'utimens' in strict mode")
+            }
+            return mb.base.utimens(path, mtimeNanos)
+        }
+
+        private func mbChdir(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'chdir' in strict mode")
+            }
+            return mb.base.chdir(path)
         }
 
     #endif

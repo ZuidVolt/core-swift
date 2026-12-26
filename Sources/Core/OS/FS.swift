@@ -293,6 +293,55 @@
             }
         }
 
+        /// Updates POSIX permissions on the filesystem entry at `path` (`chmod(2)`).
+        public static func setPermissions(at path: PathSpan, _ permissions: Permissions) throws(IO.Error) {
+            let res = path.withCString { cPath in
+                File.backend.chmod(cPath, permissions.rawValue)
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+        }
+
+        /// Sets the last modification timestamp (`mtime`) of `path` (`utimensat(2)`).
+        public static func setModificationTime(at path: PathSpan, _ time: UnixMoment) throws(IO.Error) {
+            let res = path.withCString { cPath in
+                File.backend.utimens(cPath, time.epochNanos)
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+        }
+
+        /// Creates a hard link at `linkPath` referencing the same inode as `target` (`link(2)`).
+        public static func hardLink(at linkPath: PathSpan, to target: PathSpan) throws(IO.Error) {
+            let res = target.withCString { cTarget in
+                linkPath.withCString { cLink in
+                    File.backend.hardLink(cTarget, cLink)
+                }
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+        }
+
+        /// Changes the process's current working directory to `path` (`chdir(2)`).
+        public static func changeDirectory(to path: PathSpan) throws(IO.Error) {
+            let res = path.withCString { cPath in
+                File.backend.chdir(cPath)
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+        }
+
+        /// Opens the directory at `path` read-only and calls `fsync` to flush
+        /// directory-entry mutations (renames, symlink swaps, unlinks) to storage.
+        public static func syncDirectory(at path: PathSpan) throws(IO.Error) {
+            let dir = try File.open(path: path, flags: .readOnly)
+            try dir.sync()
+        }
+
         /// Capacity and block-size snapshot for the filesystem volume
         /// containing a path.
         public struct VolumeInfo: Sendable, BitwiseCopyable, Equatable, Hashable {
@@ -752,6 +801,221 @@
                 try f.writeAll(from: contents)
                 try f.sync()
                 try rename(from: tmp, to: path)
+            }
+
+            /// Updates POSIX permissions on `path` (`chmod(2)`).
+            public static func setPermissions(at path: String, _ permissions: Permissions) throws(IO.Error) {
+                let res = path.withCString { cPath in
+                    File.backend.chmod(cPath, permissions.rawValue)
+                }
+                if res != 0 {
+                    throw File.backend.lastError()
+                }
+            }
+
+            /// Sets the last modification timestamp (`mtime`) of `path` (`utimensat(2)`).
+            public static func setModificationTime(at path: String, _ time: UnixMoment) throws(IO.Error) {
+                let res = path.withCString { cPath in
+                    File.backend.utimens(cPath, time.epochNanos)
+                }
+                if res != 0 {
+                    throw File.backend.lastError()
+                }
+            }
+
+            /// Creates a hard link at `linkPath` referencing the same inode as `target` (`link(2)`).
+            public static func hardLink(at linkPath: String, to target: String) throws(IO.Error) {
+                let res = target.withCString { cTarget in
+                    linkPath.withCString { cLink in
+                        File.backend.hardLink(cTarget, cLink)
+                    }
+                }
+                if res != 0 {
+                    throw File.backend.lastError()
+                }
+            }
+
+            /// Changes the process's current working directory to `path` (`chdir(2)`).
+            public static func changeDirectory(to path: String) throws(IO.Error) {
+                let res = path.withCString { cPath in
+                    File.backend.chdir(cPath)
+                }
+                if res != 0 {
+                    throw File.backend.lastError()
+                }
+            }
+
+            /// Flushes directory-entry mutations for `path` to storage (`open` + `fsync`).
+            public static func syncDirectory(at path: String) throws(IO.Error) {
+                let dir = try File.open(path: path, flags: .readOnly)
+                try dir.sync()
+            }
+
+            /// Recursively creates `path` and any missing parent directories (`mkdir -p`).
+            /// Succeeds idempotently if `path` already exists as a directory; fails with
+            /// `.notADirectory` if an existing component is not a directory.
+            public static func makeDirectories(at path: String, permissions: Permissions = .defaultDirectory)
+                throws(IO.Error) {
+                var normalized = path
+                while normalized.count > 1, normalized.hasSuffix("/") { normalized.removeLast() }
+                guard !normalized.isEmpty else { throw .invalidArgument }
+                if normalized == "/" { return }
+
+                let isAbsolute = normalized.hasPrefix("/")
+                var current = isAbsolute ? "" : ""
+                let parts = normalized.split(separator: "/", omittingEmptySubsequences: true)
+                for part in parts {
+                    if current.isEmpty {
+                        current = isAbsolute ? "/\(part)" : String(part)
+                    } else {
+                        current += "/\(part)"
+                    }
+                    do {
+                        try makeDirectory(at: current, permissions: permissions)
+                    } catch {
+                        if error == .alreadyExists {
+                            if let meta = try? metadata(at: current), meta.isDirectory {
+                                continue
+                            }
+                            throw .notADirectory
+                        }
+                        throw error
+                    }
+                }
+            }
+
+            /// Recursively removes `path` and all of its descendants (`rm -rf`).
+            ///
+            /// Uses `symlinkMetadata` (`lstat`) so symbolic links are unlinked directly
+            /// and NEVER traversed into external target directories. No-op if `path` does
+            /// not exist.
+            public static func removeTree(at path: String) throws(IO.Error) {
+                let meta: Metadata
+                do {
+                    meta = try symlinkMetadata(at: path)
+                } catch {
+                    if error == .notFound { return }
+                    throw error
+                }
+                if meta.isDirectory, !meta.isSymlink {
+                    let children = try listDirectory(at: path)
+                    let base = path.hasSuffix("/") ? path : path + "/"
+                    for child in children {
+                        try removeTree(at: base + child)
+                    }
+                    try removeDirectory(at: path)
+                } else {
+                    try remove(at: path)
+                }
+            }
+
+            /// Move-only handle for an exclusively created temporary file (`O_CREAT | O_EXCL`).
+            public struct TemporaryFile: ~Copyable {
+                public let path: String
+                public var file: FS.File
+
+                public init(path: String, file: consuming FS.File) {
+                    self.path = path
+                    self.file = file
+                }
+            }
+
+            /// Returns the system temporary directory (`TMPDIR` if set, else `"/tmp"`),
+            /// without a trailing slash.
+            public static func tempDirectory() -> String {
+                #if Process
+                    if let env = getenvValue("TMPDIR"), !env.isEmpty {
+                        var dir = env
+                        while dir.count > 1, dir.hasSuffix("/") { dir.removeLast() }
+                        return dir
+                    }
+                #endif
+                return "/tmp"
+            }
+
+            private static func randomHexSuffix() -> String {
+                var bytes = InlineArray<8, UInt8>(repeating: 0)
+                withUnsafeMutableBytes(of: &bytes) { raw in
+                    let buf = raw.bindMemory(to: UInt8.self)
+                    var span = MutableByteSpan(MutableSpan(_unsafeElements: buf))
+                    try? Entropy.fill(&span)
+                }
+                var out = InlineArray<16, UInt8>(repeating: 0)
+                withUnsafeBytes(of: bytes) { srcRaw in
+                    withUnsafeMutableBytes(of: &out) { dstRaw in
+                        let src = ByteSpan(Span(_unsafeElements: srcRaw.bindMemory(to: UInt8.self)))
+                        var dst = MutableByteSpan(MutableSpan(_unsafeElements: dstRaw.bindMemory(to: UInt8.self)))
+                        _ = Hex.encode(src, into: &dst)
+                    }
+                }
+                return withUnsafeBytes(of: out) { raw in
+                    String(decoding: raw, as: UTF8.self)
+                }
+            }
+
+            /// Creates a uniquely named temporary directory (`0o700` by default) inside
+            /// `directory` (defaults to `FS.tempDirectory()`). Hermetic in `VirtualIO`.
+            public static func makeTemporaryDirectory(
+                prefix: String = "core-tmp-",
+                in directory: String? = nil,
+                permissions: Permissions = Permissions(rawValue: 0o700)
+            ) throws(IO.Error) -> String {
+                var parent = directory ?? tempDirectory()
+                while parent.count > 1, parent.hasSuffix("/") { parent.removeLast() }
+                for _ in 0..<32 {
+                    let candidate = "\(parent)/\(prefix)\(randomHexSuffix())"
+                    do {
+                        try makeDirectory(at: candidate, permissions: permissions)
+                        return candidate
+                    } catch {
+                        if error == .alreadyExists { continue }
+                        throw error
+                    }
+                }
+                throw .alreadyExists
+            }
+
+            /// Creates a uniquely named temporary directory, executes `body(dirPath)`,
+            /// and removes the entire directory tree on scope exit.
+            @diagnose(
+                UntypedThrows, as: ignored,
+                reason: "Temp dir creation throws IO.Error in addition to body errors; cannot unify into one typed throws"
+            )
+            public static func withTemporaryDirectory<R>(
+                prefix: String = "core-tmp-",
+                in directory: String? = nil,
+                permissions: Permissions = Permissions(rawValue: 0o700),
+                _ body: (String) throws -> R
+            ) throws -> R {
+                let dir = try makeTemporaryDirectory(prefix: prefix, in: directory, permissions: permissions)
+                defer { try? removeTree(at: dir) }
+                return try body(dir)
+            }
+
+            /// Exclusively creates a uniquely named temporary file (`O_CREAT | O_EXCL`,
+            /// `0o600` by default) inside `directory` (defaults to `FS.tempDirectory()`).
+            public static func makeTemporaryFile(
+                prefix: String = "core-tmp-",
+                in directory: String? = nil,
+                permissions: Permissions = Permissions(rawValue: 0o600)
+            ) throws(IO.Error) -> TemporaryFile {
+                var parent = directory ?? tempDirectory()
+                while parent.count > 1, parent.hasSuffix("/") { parent.removeLast() }
+                for _ in 0..<32 {
+                    let candidate = "\(parent)/\(prefix)\(randomHexSuffix())"
+                    do {
+                        let file = try File.open(
+                            path: candidate,
+                            flags: [.readWrite, .create, .exclusive],
+                            permissions: permissions
+                        )
+                        return TemporaryFile(path: candidate, file: file)
+                    } catch {
+                        if error == .alreadyExists { continue }
+                        throw error
+                    }
+                }
+                throw .alreadyExists
             }
         #endif
     }

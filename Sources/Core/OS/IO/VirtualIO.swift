@@ -407,9 +407,8 @@
                 // is no longer decoded as one; only O_DIRECTORY per table counts.
                 let isDirectory = (flags & bits.directory) != 0
 
-                if isDirectory {
+                if isDirectory || (directories.contains(path) && isReadOnly) {
                     let file = files[path] ?? VirtualFile(permissions: FS.Permissions(rawValue: mode))
-                    files[path] = file
                     let fd = nextFd
                     nextFd += 1
                     descriptors[fd] = .file(
@@ -426,6 +425,11 @@
                             isDirectory: true
                         ))
                     return fd
+                }
+
+                if directories.contains(path) {
+                    lastErrno = 21  // EISDIR
+                    return -1
                 }
 
                 if path == "/dev/null" {
@@ -1020,7 +1024,9 @@
                     }
                     size?.pointee = UInt64(entry.file.data.count)
                     var stMode: UInt32 = entry.file.permissions.rawValue
-                    if entry.file.isPipe {
+                    if entry.isDirectory || (entry.path.map { directories.contains($0) } ?? false) {
+                        stMode |= 0o040000  // S_IFDIR
+                    } else if entry.file.isPipe {
                         stMode |= 0o010000  // S_IFIFO
                     } else {
                         stMode |= 0o100000  // S_IFREG
@@ -1342,6 +1348,101 @@
                     )
                     cloneCount += 1
                     return 0
+                }
+            }
+
+            public func chmod(path: String, mode: UInt32) -> Int32 {
+                stateLock.withLock { _ in
+                    guard let resolved = resolveSymlinksLocked(path) else { return -1 }
+                    if let file = files[resolved] {
+                        file.permissions = FS.Permissions(rawValue: mode & 0o7777)
+                        return 0
+                    }
+                    if directories.contains(resolved) {
+                        files[resolved] = VirtualFile(permissions: FS.Permissions(rawValue: mode & 0o7777))
+                        return 0
+                    }
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+            }
+
+            public func fchmod(fd: Int32, mode: UInt32) -> Int32 {
+                stateLock.withLock { _ in
+                    guard case .file(let entry)? = descriptors[fd] else {
+                        lastErrno = 9  // EBADF
+                        return -1
+                    }
+                    entry.file.permissions = FS.Permissions(rawValue: mode & 0o7777)
+                    return 0
+                }
+            }
+
+            public func hardLink(target: String, linkPath: String) -> Int32 {
+                stateLock.withLock { _ in
+                    if files[linkPath] != nil || directories.contains(linkPath) || symlinks[linkPath] != nil {
+                        lastErrno = 17  // EEXIST
+                        return -1
+                    }
+                    if directories.contains(target) {
+                        lastErrno = 1  // EPERM (hard-linking directories disallowed)
+                        return -1
+                    }
+                    guard let srcFile = files[target] else {
+                        lastErrno = 2  // ENOENT
+                        return -1
+                    }
+                    // Reference sharing mirrors true POSIX inode hard links.
+                    files[linkPath] = srcFile
+                    return 0
+                }
+            }
+
+            public func utimens(path: String, mtimeNanos: Int64) -> Int32 {
+                stateLock.withLock { _ in
+                    guard let resolved = resolveSymlinksLocked(path) else { return -1 }
+                    if let file = files[resolved] {
+                        file.mtimeNanos = mtimeNanos
+                        return 0
+                    }
+                    if directories.contains(resolved) {
+                        let f = files[resolved] ?? VirtualFile(permissions: .defaultDirectory)
+                        f.mtimeNanos = mtimeNanos
+                        files[resolved] = f
+                        return 0
+                    }
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+            }
+
+            public func chdir(path: String) -> Int32 {
+                stateLock.withLock { _ in
+                    var p = path
+                    if !p.hasPrefix("/") {
+                        let base = currentDirectory == "/" ? "" : currentDirectory
+                        p = "\(base)/\(p)"
+                    }
+                    while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+                    guard let resolved = resolveSymlinksLocked(p) else { return -1 }
+                    var normalized = resolved
+                    while normalized.count > 1, normalized.hasSuffix("/") { normalized.removeLast() }
+                    if normalized == "/" || directories.contains(normalized) {
+                        currentDirectory = normalized
+                        return 0
+                    }
+                    let prefix = normalized + "/"
+                    if files.keys.contains(where: { $0.hasPrefix(prefix) })
+                        || directories.contains(where: { $0.hasPrefix(prefix) }) {
+                        currentDirectory = normalized
+                        return 0
+                    }
+                    if files[normalized] != nil {
+                        lastErrno = 20  // ENOTDIR
+                        return -1
+                    }
+                    lastErrno = 2  // ENOENT
+                    return -1
                 }
             }
 

@@ -1033,4 +1033,122 @@ import CoreCxx
         return core_host_clone_file(src, dst)
     }
 
+    @usableFromInline
+    internal func hostChmod(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        mode: UInt32
+    ) -> Int32 {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.chmod(path, mode_t(mode))
+        #elseif canImport(Glibc)
+            return Glibc.chmod(path, mode_t(mode))
+        #elseif canImport(Musl)
+            return Musl.chmod(path, mode_t(mode))
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostFchmod(
+        _ context: UnsafeMutableRawPointer?,
+        fd: Int32,
+        mode: UInt32
+    ) -> Int32 {
+        #if canImport(Darwin)
+            return Darwin.fchmod(fd, mode_t(mode))
+        #elseif canImport(Glibc)
+            return Glibc.fchmod(fd, mode_t(mode))
+        #elseif canImport(Musl)
+            return Musl.fchmod(fd, mode_t(mode))
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostHardLink(
+        _ context: UnsafeMutableRawPointer?,
+        target: UnsafePointer<CChar>?,
+        linkPath: UnsafePointer<CChar>?
+    ) -> Int32 {
+        guard let target, let linkPath else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.link(target, linkPath)
+        #elseif canImport(Glibc)
+            return Glibc.link(target, linkPath)
+        #elseif canImport(Musl)
+            return Musl.link(target, linkPath)
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostUtimens(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        mtimeNanos: Int64
+    ) -> Int32 {
+        guard let path else { return -1 }
+        var sec = mtimeNanos / 1_000_000_000
+        var nsec = mtimeNanos % 1_000_000_000
+        if nsec < 0 {
+            nsec += 1_000_000_000
+            sec -= 1
+        }
+        #if canImport(Darwin)
+            var times = (
+                Darwin.timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
+                Darwin.timespec(tv_sec: Int(sec), tv_nsec: Int(nsec))
+            )
+            return withUnsafePointer(to: &times) { ptr in
+                ptr.withMemoryRebound(to: Darwin.timespec.self, capacity: 2) { ts in
+                    Darwin.utimensat(AT_FDCWD, path, ts, 0)
+                }
+            }
+        #elseif canImport(Glibc)
+            var times = (
+                Glibc.timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
+                Glibc.timespec(tv_sec: Int(sec), tv_nsec: Int(nsec))
+            )
+            return withUnsafePointer(to: &times) { ptr in
+                ptr.withMemoryRebound(to: Glibc.timespec.self, capacity: 2) { ts in
+                    Glibc.utimensat(AT_FDCWD, path, ts, 0)
+                }
+            }
+        #elseif canImport(Musl)
+            var times = (
+                Musl.timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
+                Musl.timespec(tv_sec: Int(sec), tv_nsec: Int(nsec))
+            )
+            return withUnsafePointer(to: &times) { ptr in
+                ptr.withMemoryRebound(to: Musl.timespec.self, capacity: 2) { ts in
+                    Musl.utimensat(AT_FDCWD, path, ts, 0)
+                }
+            }
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostChdir(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?
+    ) -> Int32 {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.chdir(path)
+        #elseif canImport(Glibc)
+            return Glibc.chdir(path)
+        #elseif canImport(Musl)
+            return Musl.chdir(path)
+        #else
+            return -1
+        #endif
+    }
+
 #endif

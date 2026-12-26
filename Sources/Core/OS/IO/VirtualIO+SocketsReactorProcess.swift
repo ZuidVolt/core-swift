@@ -785,6 +785,11 @@
                     symlink: vSymlink,
                     readlink: vReadlink,
                     cloneFile: vCloneFile,
+                    chmod: vChmod,
+                    fchmod: vFchmod,
+                    hardLink: vHardLink,
+                    utimens: vUtimens,
+                    chdir: vChdir,
                     platform: platform == .darwin ? .darwin : .linux,
                     context: ctx
                 )

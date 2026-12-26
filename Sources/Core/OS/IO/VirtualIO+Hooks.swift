@@ -196,6 +196,49 @@
             return vSelf(ctx).cloneFile(src: String(cString: src), dst: String(cString: dst))
         }
 
+        internal func vChmod(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            mode: UInt32
+        ) -> Int32 {
+            guard let path else { return -1 }
+            return vSelf(ctx).chmod(path: String(cString: path), mode: mode)
+        }
+
+        internal func vFchmod(
+            ctx: UnsafeMutableRawPointer?,
+            fd: Int32,
+            mode: UInt32
+        ) -> Int32 {
+            vSelf(ctx).fchmod(fd: fd, mode: mode)
+        }
+
+        internal func vHardLink(
+            ctx: UnsafeMutableRawPointer?,
+            target: UnsafePointer<CChar>?,
+            linkPath: UnsafePointer<CChar>?
+        ) -> Int32 {
+            guard let target, let linkPath else { return -1 }
+            return vSelf(ctx).hardLink(target: String(cString: target), linkPath: String(cString: linkPath))
+        }
+
+        internal func vUtimens(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            mtimeNanos: Int64
+        ) -> Int32 {
+            guard let path else { return -1 }
+            return vSelf(ctx).utimens(path: String(cString: path), mtimeNanos: mtimeNanos)
+        }
+
+        internal func vChdir(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?
+        ) -> Int32 {
+            guard let path else { return -1 }
+            return vSelf(ctx).chdir(path: String(cString: path))
+        }
+
         internal func vTruncate(ctx: UnsafeMutableRawPointer?, fd: Int32, length: Int64) -> Int32 {
             vSelf(ctx).truncate(fd: fd, length: length)
         }

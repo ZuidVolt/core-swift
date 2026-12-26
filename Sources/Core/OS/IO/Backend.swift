@@ -223,6 +223,35 @@ public typealias CloneFileHook =
         UnsafePointer<CChar>?,
         UnsafePointer<CChar>?
     ) -> Int32
+public typealias ChmodHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        UInt32
+    ) -> Int32
+public typealias FchmodHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        Int32,
+        UInt32
+    ) -> Int32
+public typealias HardLinkHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        UnsafePointer<CChar>?
+    ) -> Int32
+public typealias UtimensHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        Int64
+    ) -> Int32
+public typealias ChdirHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?
+    ) -> Int32
 
 /// Portable vector descriptor matching POSIX `struct iovec` memory layout (16 bytes on 64-bit platforms).
 @usableFromInline
@@ -282,6 +311,11 @@ extension IO {
             public var symlinkHook: SymlinkHook
             public var readlinkHook: ReadlinkHook
             public var cloneFileHook: CloneFileHook
+            public var chmodHook: ChmodHook
+            public var fchmodHook: FchmodHook
+            public var hardLinkHook: HardLinkHook
+            public var utimensHook: UtimensHook
+            public var chdirHook: ChdirHook
         #endif
 
         #if FS || AsyncIO
@@ -490,6 +524,11 @@ extension IO {
                     self.symlinkHook = hostSymlink
                     self.readlinkHook = hostReadlink
                     self.cloneFileHook = hostCloneFile
+                    self.chmodHook = hostChmod
+                    self.fchmodHook = hostFchmod
+                    self.hardLinkHook = hostHardLink
+                    self.utimensHook = hostUtimens
+                    self.chdirHook = hostChdir
                 #endif
                 #if FS || AsyncIO
                     self.pipeHook = hostPipe
@@ -559,6 +598,11 @@ extension IO {
                     self.symlinkHook = unconfiguredSymlink
                     self.readlinkHook = unconfiguredReadlink
                     self.cloneFileHook = unconfiguredCloneFile
+                    self.chmodHook = unconfiguredChmod
+                    self.fchmodHook = unconfiguredFchmod
+                    self.hardLinkHook = unconfiguredHardLink
+                    self.utimensHook = unconfiguredUtimens
+                    self.chdirHook = unconfiguredChdir
                 #endif
                 #if FS || AsyncIO
                     self.pipeHook = unconfiguredPipe
@@ -662,6 +706,11 @@ extension IO {
                 symlink: SymlinkHook? = nil,
                 readlink: ReadlinkHook? = nil,
                 cloneFile: CloneFileHook? = nil,
+                chmod: ChmodHook? = nil,
+                fchmod: FchmodHook? = nil,
+                hardLink: HardLinkHook? = nil,
+                utimens: UtimensHook? = nil,
+                chdir: ChdirHook? = nil,
                 platform: Platform = .current,
                 context: UnsafeMutableRawPointer? = nil
             ) {
@@ -725,6 +774,11 @@ extension IO {
                     self.symlinkHook = symlink ?? hostSymlink
                     self.readlinkHook = readlink ?? hostReadlink
                     self.cloneFileHook = cloneFile ?? hostCloneFile
+                    self.chmodHook = chmod ?? hostChmod
+                    self.fchmodHook = fchmod ?? hostFchmod
+                    self.hardLinkHook = hardLink ?? hostHardLink
+                    self.utimensHook = utimens ?? hostUtimens
+                    self.chdirHook = chdir ?? hostChdir
                 #else
                     self.openatHook = openat ?? unconfiguredOpenAt
                     self.unlinkHook = unlink ?? unconfiguredUnlink
@@ -768,6 +822,11 @@ extension IO {
                     self.symlinkHook = symlink ?? unconfiguredSymlink
                     self.readlinkHook = readlink ?? unconfiguredReadlink
                     self.cloneFileHook = cloneFile ?? unconfiguredCloneFile
+                    self.chmodHook = chmod ?? unconfiguredChmod
+                    self.fchmodHook = fchmod ?? unconfiguredFchmod
+                    self.hardLinkHook = hardLink ?? unconfiguredHardLink
+                    self.utimensHook = utimens ?? unconfiguredUtimens
+                    self.chdirHook = chdir ?? unconfiguredChdir
                 #endif
                 self.platform = platform
                 self.context = context
@@ -832,6 +891,11 @@ extension IO {
                 symlink: SymlinkHook? = nil,
                 readlink: ReadlinkHook? = nil,
                 cloneFile: CloneFileHook? = nil,
+                chmod: ChmodHook? = nil,
+                fchmod: FchmodHook? = nil,
+                hardLink: HardLinkHook? = nil,
+                utimens: UtimensHook? = nil,
+                chdir: ChdirHook? = nil,
                 platform: Platform? = nil,
                 context: UnsafeMutableRawPointer? = nil
             ) -> Self {
@@ -893,6 +957,11 @@ extension IO {
                 if let symlink { copy.symlinkHook = symlink }
                 if let readlink { copy.readlinkHook = readlink }
                 if let cloneFile { copy.cloneFileHook = cloneFile }
+                if let chmod { copy.chmodHook = chmod }
+                if let fchmod { copy.fchmodHook = fchmod }
+                if let hardLink { copy.hardLinkHook = hardLink }
+                if let utimens { copy.utimensHook = utimens }
+                if let chdir { copy.chdirHook = chdir }
                 if let platform { copy.platform = platform }
                 if let context { copy.context = context }
                 return copy
@@ -1090,6 +1159,26 @@ extension IO {
 
             public func cloneFile(_ src: UnsafePointer<CChar>?, _ dst: UnsafePointer<CChar>?) -> Int32 {
                 cloneFileHook(context, src, dst)
+            }
+
+            public func chmod(_ path: UnsafePointer<CChar>?, _ mode: UInt32) -> Int32 {
+                chmodHook(context, path, mode)
+            }
+
+            public func fchmod(_ fd: Int32, _ mode: UInt32) -> Int32 {
+                fchmodHook(context, fd, mode)
+            }
+
+            public func hardLink(_ target: UnsafePointer<CChar>?, _ linkPath: UnsafePointer<CChar>?) -> Int32 {
+                hardLinkHook(context, target, linkPath)
+            }
+
+            public func utimens(_ path: UnsafePointer<CChar>?, _ mtimeNanos: Int64) -> Int32 {
+                utimensHook(context, path, mtimeNanos)
+            }
+
+            public func chdir(_ path: UnsafePointer<CChar>?) -> Int32 {
+                chdirHook(context, path)
             }
         #endif
 
