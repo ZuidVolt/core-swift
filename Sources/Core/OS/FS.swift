@@ -644,7 +644,7 @@
                     try rename(from: tmpLink, to: linkPath)
                 } catch {
                     _ = tmpLink.withCString { File.backend.unlink($0) }
-                    throw err
+                    throw error
                 }
             }
 
