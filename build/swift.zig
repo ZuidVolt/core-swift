@@ -10,10 +10,12 @@ pub const SwiftModuleOptions = struct {
     defines: []const []const u8 = &.{"Embedded"},
     include_dirs: []const std.Build.LazyPath = &.{}, // swift -I <dir> (module dirs, modulemap dir)
     cxx_include_dirs: []const std.Build.LazyPath = &.{}, // -I <dir> + -Xcc -I<dir> pairs
+    bridging_header: ?std.Build.LazyPath = null, // -import-bridging-header <file>
     freestanding: bool = true, // adds -Xcc -DCORE_FREESTANDING=1
     no_allocations: bool = false,
     lto: bool = false,
     emit_module: bool = true,
+    emit_dependencies: bool = true, // wires swiftc .d depfile into Zig's cache
     swiftc: []const u8 = "swiftc",
 };
 
@@ -77,6 +79,22 @@ pub fn addSwiftModule(b: *std.Build, opts: SwiftModuleOptions) SwiftModuleResult
         run.addArg("-Xcc");
         run.addDirectoryArg2(dir, .{ .prefix = "-I" });
     }
+    if (opts.bridging_header) |hdr| {
+        run.addArg("-import-bridging-header");
+        run.addFileArg2(hdr, .{});
+    }
+    if (opts.emit_dependencies) {
+        if (opts.emit_module) {
+            run.addArg("-emit-dependencies");
+            run.addArg("-emit-module-dependencies-path");
+            _ = run.addDepFileOutputArg2(b.fmt("{s}.d", .{opts.module_name}), .{});
+        } else {
+            run.addArg("-Xfrontend");
+            run.addArg("-emit-dependencies-path");
+            run.addArg("-Xfrontend");
+            _ = run.addDepFileOutputArg2(b.fmt("{s}.d", .{opts.module_name}), .{});
+        }
+    }
     const object = run.addOutputFileArg2(b.fmt("{s}.o", .{opts.module_name}), .{ .prefix = "-o" });
     const swiftmodule: ?std.Build.LazyPath = if (opts.emit_module)
         run.addOutputFileArg2(b.fmt("{s}.swiftmodule", .{opts.module_name}), .{ .prefix = "-emit-module-path=" })
@@ -85,6 +103,27 @@ pub fn addSwiftModule(b: *std.Build, opts: SwiftModuleOptions) SwiftModuleResult
     for (opts.sources) |src| run.addFileArg2(src, .{});
 
     return .{ .step = run, .object = object, .swiftmodule = swiftmodule, .dir = object.dirname() };
+}
+
+/// Generate a minimal Clang `module.modulemap` in Zig's cache exposing
+/// `header_file` (copied as `header_name`) as Swift-importable C module
+/// `module_name`. Returns the directory `LazyPath` to pass via `-I`.
+pub fn addClangModuleMap(
+    b: *std.Build,
+    module_name: []const u8,
+    header_name: []const u8,
+    header_file: std.Build.LazyPath,
+) std.Build.LazyPath {
+    const wf = b.addWriteFiles();
+    _ = wf.addCopyFile(header_file, header_name);
+    const map = wf.add("module.modulemap", b.fmt(
+        \\module {s} {{
+        \\    header "{s}"
+        \\    export *
+        \\}}
+        \\
+    , .{ module_name, header_name }));
+    return map.dirname();
 }
 
 /// Recursively collect `.swift` files under `dir_path` relative to `b.root`

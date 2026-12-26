@@ -9,6 +9,7 @@ pub const ChainModule = swift.ChainModule;
 pub const ChainOptions = swift.ChainOptions;
 pub const ChainResult = swift.ChainResult;
 pub const addSwiftModule = swift.addSwiftModule;
+pub const addClangModuleMap = swift.addClangModuleMap;
 pub const addEmbeddedChain = swift.addEmbeddedChain;
 pub const collectSwiftFiles = swift.collectSwiftFiles;
 pub const collectDepSwiftFiles = swift.collectDepSwiftFiles;
@@ -117,14 +118,11 @@ pub fn build(b: *std.Build) void {
     //    `Core.module_dir`, `CoreCxx.modulemap_dir`, `CoreCxx.include`) via
     //    `addNamedLazyPath`. Running `zig build` in core-swift itself never invokes
     //    `swiftc`; downstream packages pull these lazily across `b.dependency`.
-    const cxx_map_wf = b.addWriteFiles();
-    _ = cxx_map_wf.addCopyFile(b.path("Sources/CoreCxx/include/core_cxx_abi.h"), "core_cxx_abi.h");
-    const cxx_modulemap = cxx_map_wf.add("module.modulemap",
-        \\module CoreCxx {
-        \\    header "core_cxx_abi.h"
-        \\    export *
-        \\}
-        \\
+    const cxx_map_dir = swift.addClangModuleMap(
+        b,
+        "CoreCxx",
+        "core_cxx_abi.h",
+        b.path("Sources/CoreCxx/include/core_cxx_abi.h"),
     );
 
     var core_defines: std.ArrayList([]const u8) = .empty;
@@ -143,7 +141,7 @@ pub fn build(b: *std.Build) void {
         .target_triple = swift_triple,
         .optimize = optimize,
         .defines = core_defines.items,
-        .include_dirs = &.{cxx_modulemap.dirname()},
+        .include_dirs = &.{cxx_map_dir},
         .cxx_include_dirs = &.{b.path("Sources/CoreCxx/include")},
         .lto = lto,
         .swiftc = swiftc,
@@ -151,8 +149,11 @@ pub fn build(b: *std.Build) void {
     b.addNamedLazyPath("Core.o", core_swift_mod.object);
     b.addNamedLazyPath("Core.swiftmodule", core_swift_mod.swiftmodule.?);
     b.addNamedLazyPath("Core.module_dir", core_swift_mod.dir);
-    b.addNamedLazyPath("CoreCxx.modulemap_dir", cxx_modulemap.dirname());
+    b.addNamedLazyPath("CoreCxx.modulemap_dir", cxx_map_dir);
     b.addNamedLazyPath("CoreCxx.include", b.path("Sources/CoreCxx/include"));
+
+    const embedded_core_step = b.step("embedded-core", "Compile Embedded Swift Core.o + Core.swiftmodule");
+    embedded_core_step.dependOn(&core_swift_mod.step.step);
 
     // 3. LSP-only manifest dogfood (`lsp-check/Package.swift`; real Package.swift stays authoritative)
     const gen_step = b.step("gen-package", "Generate LSP-only Package.swift into lsp-check/");
