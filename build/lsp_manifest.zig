@@ -123,9 +123,10 @@ pub const ManifestOptions = struct {
 
 /// Write `contents` to `rel_path` only when the file does not exist or its
 /// bytes differ, preserving `mtime` so `sourcekit-lsp` does not re-index
-/// unnecessarily. Registers `dependOnFileContents` for Zig 0.17 configure cache.
+/// unnecessarily. Registers `dependOnFileContents` (when the file exists) or
+/// `dependOnDirectoryContents` on its nearest existing parent directory (when
+/// it does not exist yet) so Zig 0.17's configure cache stays sound.
 pub fn writeSourceIfChanged(b: *std.Build, rel_path: []const u8, contents: []const u8) *std.Build.Step.UpdateSourceFiles {
-    b.dependOnFileContents(b.path(rel_path));
     const usf = b.addUpdateSourceFiles();
     const existing = b.root.root_dir.handle.readFileAlloc(
         b.graph.io,
@@ -134,7 +135,19 @@ pub fn writeSourceIfChanged(b: *std.Build, rel_path: []const u8, contents: []con
         .limited(4 * 1024 * 1024),
     ) catch null;
     if (existing) |bytes| {
+        b.dependOnFileContents(b.path(rel_path));
         if (std.mem.eql(u8, bytes, contents)) return usf;
+    } else {
+        var watch_dir: []const u8 = std.fs.path.dirname(rel_path) orelse ".";
+        while (!std.mem.eql(u8, watch_dir, ".")) {
+            if (b.root.root_dir.handle.openDir(b.graph.io, watch_dir, .{})) |d| {
+                d.close(b.graph.io);
+                break;
+            } else |_| {
+                watch_dir = std.fs.path.dirname(watch_dir) orelse ".";
+            }
+        }
+        b.dependOnDirectoryContents(b.path(watch_dir));
     }
     usf.addBytesToSource(contents, rel_path);
     return usf;
