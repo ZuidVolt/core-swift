@@ -76,6 +76,47 @@ core_shim_i32 core_host_preallocate_darwin(core_shim_i32 fd, unsigned long long 
     store.fst_flags = 0x00000004U;  // F_ALLOCATEALL
     return fcntl((int)fd, 42 /* F_PREALLOCATE */, &store) == 0 ? 0 : -1;
 }
+
+extern int clonefile(const char *src, const char *dst, unsigned int flags);
+
+core_shim_i32 core_host_clone_file(const char *src, const char *dst) {
+    if (src == (const char *)0 || dst == (const char *)0) {
+        return -1;
+    }
+    return (core_shim_i32)clonefile(src, dst, 0U);
+}
+#elif defined(__linux__)
+extern int close(int fd);
+extern int unlink(const char *path);
+extern int ioctl(int fd, unsigned long request, ...);
+
+core_shim_i32 core_host_clone_file(const char *src, const char *dst) {
+    if (src == (const char *)0 || dst == (const char *)0) {
+        return -1;
+    }
+    int src_fd = open(src, 0 /* O_RDONLY */);
+    if (src_fd < 0) {
+        return -1;
+    }
+    // O_WRONLY (1) | O_CREAT (0100 = 64) | O_EXCL (0200 = 128) = 193
+    int dst_fd = open(dst, 1 | 64 | 128, (core_shim_mode_t)0644);
+    if (dst_fd < 0) {
+        int saved = *__errno_location();
+        (void)close(src_fd);
+        *__errno_location() = saved;
+        return -1;
+    }
+    int rc = ioctl(dst_fd, 0x40049409UL /* FICLONE */, src_fd);
+    int saved = *__errno_location();
+    (void)close(dst_fd);
+    (void)close(src_fd);
+    if (rc != 0) {
+        (void)unlink(dst);
+        *__errno_location() = saved;
+        return -1;
+    }
+    return 0;
+}
 #endif
 
 // Cryptographically secure OS entropy fill (arc4random_buf on Darwin, getrandom on Linux/Musl).

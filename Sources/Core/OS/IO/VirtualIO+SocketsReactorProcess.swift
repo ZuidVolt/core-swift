@@ -781,6 +781,10 @@
                     volumeInfo: vVolumeInfo,
                     poll: vPoll,
                     preallocate: vPreallocate,
+                    lstat: vLstat,
+                    symlink: vSymlink,
+                    readlink: vReadlink,
+                    cloneFile: vCloneFile,
                     platform: platform == .darwin ? .darwin : .linux,
                     context: ctx
                 )

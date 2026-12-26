@@ -195,6 +195,34 @@ public typealias PreallocateHook =
         Int32,
         UInt64
     ) -> Int32
+public typealias LstatHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        UnsafeMutablePointer<UInt64>?,
+        UnsafeMutablePointer<UInt32>?,
+        UnsafeMutablePointer<Int64>?,
+        UnsafeMutablePointer<UInt64>?
+    ) -> Int32
+public typealias SymlinkHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        UnsafePointer<CChar>?
+    ) -> Int32
+public typealias ReadlinkHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        UnsafeMutablePointer<CChar>?,
+        Int
+    ) -> Int
+public typealias CloneFileHook =
+    @convention(c) (
+        UnsafeMutableRawPointer?,
+        UnsafePointer<CChar>?,
+        UnsafePointer<CChar>?
+    ) -> Int32
 
 /// Portable vector descriptor matching POSIX `struct iovec` memory layout (16 bytes on 64-bit platforms).
 @usableFromInline
@@ -250,6 +278,10 @@ extension IO {
             public var accessHook: AccessHook
             public var volumeInfoHook: VolumeInfoHook
             public var preallocateHook: PreallocateHook
+            public var lstatHook: LstatHook
+            public var symlinkHook: SymlinkHook
+            public var readlinkHook: ReadlinkHook
+            public var cloneFileHook: CloneFileHook
         #endif
 
         #if FS || AsyncIO
@@ -454,6 +486,10 @@ extension IO {
                     self.accessHook = hostAccess
                     self.volumeInfoHook = hostVolumeInfo
                     self.preallocateHook = hostPreallocate
+                    self.lstatHook = hostLstat
+                    self.symlinkHook = hostSymlink
+                    self.readlinkHook = hostReadlink
+                    self.cloneFileHook = hostCloneFile
                 #endif
                 #if FS || AsyncIO
                     self.pipeHook = hostPipe
@@ -519,6 +555,10 @@ extension IO {
                     self.accessHook = unconfiguredAccess
                     self.volumeInfoHook = unconfiguredVolumeInfo
                     self.preallocateHook = unconfiguredPreallocate
+                    self.lstatHook = unconfiguredLstat
+                    self.symlinkHook = unconfiguredSymlink
+                    self.readlinkHook = unconfiguredReadlink
+                    self.cloneFileHook = unconfiguredCloneFile
                 #endif
                 #if FS || AsyncIO
                     self.pipeHook = unconfiguredPipe
@@ -618,6 +658,10 @@ extension IO {
                 volumeInfo: VolumeInfoHook? = nil,
                 poll: PollHook? = nil,
                 preallocate: PreallocateHook? = nil,
+                lstat: LstatHook? = nil,
+                symlink: SymlinkHook? = nil,
+                readlink: ReadlinkHook? = nil,
+                cloneFile: CloneFileHook? = nil,
                 platform: Platform = .current,
                 context: UnsafeMutableRawPointer? = nil
             ) {
@@ -677,6 +721,10 @@ extension IO {
                     self.volumeInfoHook = volumeInfo ?? hostVolumeInfo
                     self.pollHook = poll ?? hostPoll
                     self.preallocateHook = preallocate ?? hostPreallocate
+                    self.lstatHook = lstat ?? hostLstat
+                    self.symlinkHook = symlink ?? hostSymlink
+                    self.readlinkHook = readlink ?? hostReadlink
+                    self.cloneFileHook = cloneFile ?? hostCloneFile
                 #else
                     self.openatHook = openat ?? unconfiguredOpenAt
                     self.unlinkHook = unlink ?? unconfiguredUnlink
@@ -716,6 +764,10 @@ extension IO {
                     self.volumeInfoHook = volumeInfo ?? unconfiguredVolumeInfo
                     self.pollHook = poll ?? unconfiguredPoll
                     self.preallocateHook = preallocate ?? unconfiguredPreallocate
+                    self.lstatHook = lstat ?? unconfiguredLstat
+                    self.symlinkHook = symlink ?? unconfiguredSymlink
+                    self.readlinkHook = readlink ?? unconfiguredReadlink
+                    self.cloneFileHook = cloneFile ?? unconfiguredCloneFile
                 #endif
                 self.platform = platform
                 self.context = context
@@ -776,6 +828,10 @@ extension IO {
                 volumeInfo: VolumeInfoHook? = nil,
                 poll: PollHook? = nil,
                 preallocate: PreallocateHook? = nil,
+                lstat: LstatHook? = nil,
+                symlink: SymlinkHook? = nil,
+                readlink: ReadlinkHook? = nil,
+                cloneFile: CloneFileHook? = nil,
                 platform: Platform? = nil,
                 context: UnsafeMutableRawPointer? = nil
             ) -> Self {
@@ -833,6 +889,10 @@ extension IO {
                 if let volumeInfo { copy.volumeInfoHook = volumeInfo }
                 if let poll { copy.pollHook = poll }
                 if let preallocate { copy.preallocateHook = preallocate }
+                if let lstat { copy.lstatHook = lstat }
+                if let symlink { copy.symlinkHook = symlink }
+                if let readlink { copy.readlinkHook = readlink }
+                if let cloneFile { copy.cloneFileHook = cloneFile }
                 if let platform { copy.platform = platform }
                 if let context { copy.context = context }
                 return copy
@@ -1007,6 +1067,29 @@ extension IO {
 
             public func preallocate(_ fd: Int32, _ bytes: UInt64) -> Int32 {
                 preallocateHook(context, fd, bytes)
+            }
+
+            public func lstat(
+                _ path: UnsafePointer<CChar>?,
+                _ outSize: UnsafeMutablePointer<UInt64>?,
+                _ outMode: UnsafeMutablePointer<UInt32>?,
+                _ outMTimeNanos: UnsafeMutablePointer<Int64>?,
+                _ outDevice: UnsafeMutablePointer<UInt64>?
+            ) -> Int32 {
+                lstatHook(context, path, outSize, outMode, outMTimeNanos, outDevice)
+            }
+
+            public func symlink(_ target: UnsafePointer<CChar>?, _ linkPath: UnsafePointer<CChar>?) -> Int32 {
+                symlinkHook(context, target, linkPath)
+            }
+
+            public func readlink(_ path: UnsafePointer<CChar>?, _ buf: UnsafeMutablePointer<CChar>?, _ capacity: Int)
+                -> Int {
+                readlinkHook(context, path, buf, capacity)
+            }
+
+            public func cloneFile(_ src: UnsafePointer<CChar>?, _ dst: UnsafePointer<CChar>?) -> Int32 {
+                cloneFileHook(context, src, dst)
             }
         #endif
 

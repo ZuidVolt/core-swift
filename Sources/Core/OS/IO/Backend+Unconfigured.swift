@@ -385,4 +385,40 @@
     ) -> CInt {
         panic("IO.Backend unconfigured")
     }
+    @usableFromInline
+    internal func unconfiguredLstat(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafeMutablePointer<UInt64>?,
+        _: UnsafeMutablePointer<UInt32>?,
+        _: UnsafeMutablePointer<Int64>?,
+        _: UnsafeMutablePointer<UInt64>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredSymlink(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafePointer<CChar>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredReadlink(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafeMutablePointer<CChar>?,
+        _: Int
+    ) -> Int {
+        panic("IO.Backend unconfigured")
+    }
+    @usableFromInline
+    internal func unconfiguredCloneFile(
+        _: UnsafeMutableRawPointer?,
+        _: UnsafePointer<CChar>?,
+        _: UnsafePointer<CChar>?
+    ) -> CInt {
+        panic("IO.Backend unconfigured")
+    }
 #endif

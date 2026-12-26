@@ -214,6 +214,10 @@
                 set { errnoStorage.store(newValue, ordering: .relaxed) }
             }
             public var files: [String: VirtualFile] = [:]
+            /// Symbolic links stored as `linkPath -> targetPath`.
+            public var symlinks: [String: String] = [:]
+            /// Number of successful `cloneFile` calls (observable by tests).
+            public var cloneCount: Int = 0
             /// Explicitly created directories (mkdir). The file table is flat and
             /// implicit — a file at `a/b/c` does not require `a` or `a/b` here —
             /// but `rmdir` emptiness checks and `EEXIST` on re-mkdir consult both.
@@ -497,8 +501,51 @@
 
             public func open(path: String, flags: Int32, mode: UInt32) -> Int32 {
                 stateLock.withLock { _ in
-                    _openLocked(path: path, flags: flags, mode: mode)
+                    guard let resolved = resolveSymlinksLocked(path) else {
+                        return -1
+                    }
+                    return _openLocked(path: resolved, flags: flags, mode: mode)
                 }
+            }
+
+            private func resolveSymlinksLocked(_ path: String) -> String? {
+                var current = path
+                for _ in 0..<16 {
+                    if let target = symlinks[current] {
+                        if target.hasPrefix("/") {
+                            current = target
+                        } else if let slash = current.lastIndex(of: "/") {
+                            let parent = slash == current.startIndex ? "" : String(current[..<slash])
+                            current = "\(parent)/\(target)"
+                        } else {
+                            current = target
+                        }
+                        continue
+                    }
+                    // Also check if a parent prefix of `current` is a symlink (e.g. `current/app`).
+                    var expanded = false
+                    for (linkPath, target) in symlinks {
+                        let prefix = linkPath.hasSuffix("/") ? linkPath : linkPath + "/"
+                        if current.hasPrefix(prefix) {
+                            let suffix = String(current.dropFirst(linkPath.count))
+                            if target.hasPrefix("/") {
+                                current = target + suffix
+                            } else if let slash = linkPath.lastIndex(of: "/") {
+                                let parent = slash == linkPath.startIndex ? "" : String(linkPath[..<slash])
+                                current = "\(parent)/\(target)\(suffix)"
+                            } else {
+                                current = target + suffix
+                            }
+                            expanded = true
+                            break
+                        }
+                    }
+                    if !expanded {
+                        return current
+                    }
+                }
+                lastErrno = platform == .darwin ? 62 : 40  // ELOOP
+                return nil
             }
 
             public func openat(dirfd: Int32, path: String, flags: Int32, mode: UInt32) -> Int32 {
@@ -1146,6 +1193,9 @@
 
             public func unlink(path: String) -> Int32 {
                 stateLock.withLock { _ in
+                    if symlinks.removeValue(forKey: path) != nil {
+                        return 0
+                    }
                     guard files.removeValue(forKey: path) != nil else {
                         lastErrno = 2  // ENOENT
                         return -1
@@ -1156,11 +1206,141 @@
 
             public func rename(oldPath: String, newPath: String) -> Int32 {
                 stateLock.withLock { _ in
+                    if let target = symlinks.removeValue(forKey: oldPath) {
+                        files.removeValue(forKey: newPath)
+                        symlinks[newPath] = target
+                        return 0
+                    }
                     guard let file = files.removeValue(forKey: oldPath) else {
                         lastErrno = 2  // ENOENT
                         return -1
                     }
+                    symlinks.removeValue(forKey: newPath)
                     files[newPath] = file
+                    return 0
+                }
+            }
+
+            public func lstat(
+                path: String,
+                size: UnsafeMutablePointer<UInt64>?,
+                mode: UnsafeMutablePointer<UInt32>?,
+                mtime: UnsafeMutablePointer<Int64>?,
+                device: UnsafeMutablePointer<UInt64>?
+            ) -> Int32 {
+                stateLock.withLock { _ in
+                    if let target = symlinks[path] {
+                        size?.pointee = UInt64(target.utf8.count)
+                        mode?.pointee = 0o120777  // S_IFLNK | 0777
+                        mtime?.pointee = 1_700_000_000_000_000_000
+                        device?.pointee = 0
+                        return 0
+                    }
+                    if directories.contains(path) {
+                        let perms = files[path]?.permissions.rawValue ?? 0o755
+                        size?.pointee = 0
+                        mode?.pointee = 0o040000 | perms
+                        mtime?.pointee = files[path]?.mtimeNanos ?? 1_700_000_000_000_000_000
+                        device?.pointee = 0
+                        return 0
+                    }
+                    if let file = files[path] {
+                        size?.pointee = UInt64(file.data.count)
+                        mode?.pointee = 0o100000 | file.permissions.rawValue
+                        mtime?.pointee = file.mtimeNanos
+                        device?.pointee = 0
+                        return 0
+                    }
+                    lastErrno = 2  // ENOENT
+                    return -1
+                }
+            }
+
+            public func symlink(target: String, linkPath: String) -> Int32 {
+                stateLock.withLock { _ in
+                    if files[linkPath] != nil || directories.contains(linkPath) || symlinks[linkPath] != nil {
+                        lastErrno = 17  // EEXIST
+                        return -1
+                    }
+                    symlinks[linkPath] = target
+                    return 0
+                }
+            }
+
+            public func readlink(path: String, buf: UnsafeMutablePointer<CChar>?, capacity: Int) -> Int {
+                stateLock.withLock { _ in
+                    guard let buf, capacity > 0 else {
+                        lastErrno = 22  // EINVAL
+                        return -1
+                    }
+                    guard let target = symlinks[path] else {
+                        if files[path] != nil || directories.contains(path) {
+                            lastErrno = 22  // EINVAL (not a symlink)
+                        } else {
+                            lastErrno = 2  // ENOENT
+                        }
+                        return -1
+                    }
+                    let utf8 = Array(target.utf8)
+                    let count = min(utf8.count, capacity)
+                    for i in 0..<count {
+                        buf[i] = CChar(bitPattern: utf8[i])
+                    }
+                    return count
+                }
+            }
+
+            public func cloneFile(src: String, dst: String) -> Int32 {
+                stateLock.withLock { _ in
+                    if files[dst] != nil || directories.contains(dst) || symlinks[dst] != nil {
+                        lastErrno = 17  // EEXIST
+                        return -1
+                    }
+                    if let target = symlinks[src] {
+                        symlinks[dst] = target
+                        cloneCount += 1
+                        return 0
+                    }
+                    if directories.contains(src) {
+                        directories.insert(dst)
+                        if let dirFile = files[src] {
+                            files[dst] = VirtualFile(
+                                data: dirFile.data,
+                                permissions: dirFile.permissions,
+                                mtimeNanos: dirFile.mtimeNanos
+                            )
+                        }
+                        let prefix = src.hasSuffix("/") ? src : src + "/"
+                        let dstPrefix = dst.hasSuffix("/") ? dst : dst + "/"
+                        for (k, v) in files where k.hasPrefix(prefix) {
+                            let rel = String(k.dropFirst(prefix.count))
+                            files[dstPrefix + rel] = VirtualFile(
+                                data: v.data,
+                                permissions: v.permissions,
+                                mtimeNanos: v.mtimeNanos
+                            )
+                        }
+                        for d in directories where d.hasPrefix(prefix) {
+                            let rel = String(d.dropFirst(prefix.count))
+                            directories.insert(dstPrefix + rel)
+                        }
+                        for (k, v) in symlinks where k.hasPrefix(prefix) {
+                            let rel = String(k.dropFirst(prefix.count))
+                            symlinks[dstPrefix + rel] = v
+                        }
+                        cloneCount += 1
+                        return 0
+                    }
+                    guard let srcFile = files[src] else {
+                        lastErrno = 2  // ENOENT
+                        return -1
+                    }
+                    files[dst] = VirtualFile(
+                        data: srcFile.data,
+                        permissions: srcFile.permissions,
+                        mtimeNanos: srcFile.mtimeNanos
+                    )
+                    cloneCount += 1
                     return 0
                 }
             }
@@ -1275,6 +1455,7 @@
                 }
                 for key in files.keys { emit(key) }
                 for dir in directories { emit(dir) }
+                for link in symlinks.keys { emit(link) }
                 guard found else {
                     lastErrno = 2  // ENOENT
                     return nil

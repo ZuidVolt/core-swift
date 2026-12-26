@@ -165,6 +165,10 @@
                     volumeInfo: mbVolumeInfo,
                     poll: mbPoll,
                     preallocate: mbPreallocate,
+                    lstat: mbLstat,
+                    symlink: mbSymlink,
+                    readlink: mbReadlink,
+                    cloneFile: mbCloneFile,
                     context: ctx
                 )
                 backend.owner = self
@@ -914,6 +918,58 @@
                 panic("MockBackend: invoked unsupported I/O hook 'preallocate' in strict mode")
             }
             return mb.base.preallocate(fd, bytes)
+        }
+
+        private func mbLstat(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            outSize: UnsafeMutablePointer<UInt64>?,
+            outMode: UnsafeMutablePointer<UInt32>?,
+            outMTimeNanos: UnsafeMutablePointer<Int64>?,
+            outDevice: UnsafeMutablePointer<UInt64>?
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'lstat' in strict mode")
+            }
+            return mb.base.lstat(path, outSize, outMode, outMTimeNanos, outDevice)
+        }
+
+        private func mbSymlink(
+            ctx: UnsafeMutableRawPointer?,
+            target: UnsafePointer<CChar>?,
+            linkPath: UnsafePointer<CChar>?
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'symlink' in strict mode")
+            }
+            return mb.base.symlink(target, linkPath)
+        }
+
+        private func mbReadlink(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            buf: UnsafeMutablePointer<CChar>?,
+            capacity: Int
+        ) -> Int {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'readlink' in strict mode")
+            }
+            return mb.base.readlink(path, buf, capacity)
+        }
+
+        private func mbCloneFile(
+            ctx: UnsafeMutableRawPointer?,
+            src: UnsafePointer<CChar>?,
+            dst: UnsafePointer<CChar>?
+        ) -> Int32 {
+            let mb = mbSelf(ctx)
+            if mb.fallbackMode == .strictPanic {
+                panic("MockBackend: invoked unsupported I/O hook 'cloneFile' in strict mode")
+            }
+            return mb.base.cloneFile(src, dst)
         }
 
     #endif

@@ -935,4 +935,102 @@ import CoreCxx
         #endif
     }
 
+    @usableFromInline
+    internal func hostLstat(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        outSize: UnsafeMutablePointer<UInt64>?,
+        outMode: UnsafeMutablePointer<UInt32>?,
+        outMTimeNanos: UnsafeMutablePointer<Int64>?,
+        outDevice: UnsafeMutablePointer<UInt64>?
+    ) -> Int32 {
+        guard let path else { return -1 }
+        #if canImport(Darwin)
+            var st = Darwin.stat()
+            if Darwin.lstat(path, &st) != 0 { return -1 }
+            outSize?.pointee = UInt64(st.st_size)
+            outMode?.pointee = UInt32(st.st_mode)
+            let sec = Int64(st.st_mtimespec.tv_sec)
+            let nsec = Int64(st.st_mtimespec.tv_nsec)
+            let (scaled, mulOverflow) = sec.multipliedReportingOverflow(by: 1_000_000_000)
+            let (stamped, addOverflow) = scaled.addingReportingOverflow(nsec)
+            outMTimeNanos?.pointee = (mulOverflow || addOverflow) ? (sec < 0 ? .min : .max) : stamped
+            outDevice?.pointee = UInt64(bitPattern: Int64(st.st_dev))
+            return 0
+        #elseif canImport(Glibc)
+            var st = Glibc.stat()
+            if Glibc.lstat(path, &st) != 0 { return -1 }
+            outSize?.pointee = UInt64(st.st_size)
+            outMode?.pointee = UInt32(st.st_mode)
+            let sec = Int64(st.st_mtim.tv_sec)
+            let nsec = Int64(st.st_mtim.tv_nsec)
+            let (scaled, mulOverflow) = sec.multipliedReportingOverflow(by: 1_000_000_000)
+            let (stamped, addOverflow) = scaled.addingReportingOverflow(nsec)
+            outMTimeNanos?.pointee = (mulOverflow || addOverflow) ? (sec < 0 ? .min : .max) : stamped
+            outDevice?.pointee = UInt64(st.st_dev)
+            return 0
+        #elseif canImport(Musl)
+            var st = Musl.stat()
+            if Musl.lstat(path, &st) != 0 { return -1 }
+            outSize?.pointee = UInt64(st.st_size)
+            outMode?.pointee = UInt32(st.st_mode)
+            let sec = Int64(st.st_mtim.tv_sec)
+            let nsec = Int64(st.st_mtim.tv_nsec)
+            let (scaled, mulOverflow) = sec.multipliedReportingOverflow(by: 1_000_000_000)
+            let (stamped, addOverflow) = scaled.addingReportingOverflow(nsec)
+            outMTimeNanos?.pointee = (mulOverflow || addOverflow) ? (sec < 0 ? .min : .max) : stamped
+            outDevice?.pointee = UInt64(st.st_dev)
+            return 0
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostSymlink(
+        _ context: UnsafeMutableRawPointer?,
+        target: UnsafePointer<CChar>?,
+        linkPath: UnsafePointer<CChar>?
+    ) -> Int32 {
+        guard let target, let linkPath else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.symlink(target, linkPath)
+        #elseif canImport(Glibc)
+            return Glibc.symlink(target, linkPath)
+        #elseif canImport(Musl)
+            return Musl.symlink(target, linkPath)
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostReadlink(
+        _ context: UnsafeMutableRawPointer?,
+        path: UnsafePointer<CChar>?,
+        buf: UnsafeMutablePointer<CChar>?,
+        capacity: Int
+    ) -> Int {
+        guard let path, let buf, capacity > 0 else { return -1 }
+        #if canImport(Darwin)
+            return Darwin.readlink(path, buf, capacity)
+        #elseif canImport(Glibc)
+            return Glibc.readlink(path, buf, capacity)
+        #elseif canImport(Musl)
+            return Musl.readlink(path, buf, capacity)
+        #else
+            return -1
+        #endif
+    }
+
+    @usableFromInline
+    internal func hostCloneFile(
+        _ context: UnsafeMutableRawPointer?,
+        src: UnsafePointer<CChar>?,
+        dst: UnsafePointer<CChar>?
+    ) -> Int32 {
+        guard let src, let dst else { return -1 }
+        return core_host_clone_file(src, dst)
+    }
+
 #endif

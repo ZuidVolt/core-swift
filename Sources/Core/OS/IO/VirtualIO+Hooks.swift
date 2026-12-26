@@ -156,6 +156,46 @@
             vSelf(ctx).preallocate(fd: fd, bytes: bytes)
         }
 
+        internal func vLstat(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            size: UnsafeMutablePointer<UInt64>?,
+            mode: UnsafeMutablePointer<UInt32>?,
+            mtime: UnsafeMutablePointer<Int64>?,
+            device: UnsafeMutablePointer<UInt64>?
+        ) -> Int32 {
+            guard let path else { return -1 }
+            return vSelf(ctx).lstat(path: String(cString: path), size: size, mode: mode, mtime: mtime, device: device)
+        }
+
+        internal func vSymlink(
+            ctx: UnsafeMutableRawPointer?,
+            target: UnsafePointer<CChar>?,
+            linkPath: UnsafePointer<CChar>?
+        ) -> Int32 {
+            guard let target, let linkPath else { return -1 }
+            return vSelf(ctx).symlink(target: String(cString: target), linkPath: String(cString: linkPath))
+        }
+
+        internal func vReadlink(
+            ctx: UnsafeMutableRawPointer?,
+            path: UnsafePointer<CChar>?,
+            buf: UnsafeMutablePointer<CChar>?,
+            capacity: Int
+        ) -> Int {
+            guard let path else { return -1 }
+            return vSelf(ctx).readlink(path: String(cString: path), buf: buf, capacity: capacity)
+        }
+
+        internal func vCloneFile(
+            ctx: UnsafeMutableRawPointer?,
+            src: UnsafePointer<CChar>?,
+            dst: UnsafePointer<CChar>?
+        ) -> Int32 {
+            guard let src, let dst else { return -1 }
+            return vSelf(ctx).cloneFile(src: String(cString: src), dst: String(cString: dst))
+        }
+
         internal func vTruncate(ctx: UnsafeMutableRawPointer?, fd: Int32, length: Int64) -> Int32 {
             vSelf(ctx).truncate(fd: fd, length: length)
         }

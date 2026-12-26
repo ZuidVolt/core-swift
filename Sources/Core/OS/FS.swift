@@ -15,6 +15,10 @@
     //   conveniences. A freestanding target can link the full stdlib without
     //   having a host OS.
 
+    #if !Embedded
+        import Synchronization
+    #endif
+
     /// The `FS` namespace: the filesystem facade over the concrete entities
     /// and the backend-routed syscalls.
     ///
@@ -218,12 +222,75 @@
             return res == 0
         }
 
-        /// Metadata for the file at `path`, via open + fstat.
+        /// Whether `path` exists and is writable under effective credentials
+        /// (`faccessat(AT_FDCWD, path, W_OK, AT_EACCESS) == 0`).
+        public static func isWritable(at path: PathSpan) -> Bool {
+            let res = path.withCString { cPath in
+                File.backend.access(cPath, 2)  // W_OK
+            }
+            return res == 0
+        }
+
+        /// Metadata for the file at `path`, via open + fstat (follows symlinks).
         ///
         /// Backend-routed and hermetic (same visibility as `exists`); the
         /// probe descriptor is closed before returning.
         public static func metadata(at path: PathSpan) throws(IO.Error) -> Metadata {
             try File.open(path: path, flags: .readOnly).metadata()
+        }
+
+        /// Metadata for the filesystem entry at `path` WITHOUT following symlinks (`lstat(2)`).
+        public static func symlinkMetadata(at path: PathSpan) throws(IO.Error) -> Metadata {
+            var size: UInt64 = 0
+            var mode: UInt32 = 0
+            var mtime: Int64 = 0
+            var device: UInt64 = 0
+            let res = path.withCString { cPath in
+                File.backend.lstat(cPath, &size, &mode, &mtime, &device)
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+            return Metadata(
+                size: Int64(bitPattern: size),
+                fileType: FileType(mode: mode),
+                permissions: Permissions(rawValue: mode & 0o7777),
+                modifiedNanos: mtime,
+                device: device
+            )
+        }
+
+        /// Creates a symbolic link at `linkPath` pointing to `target` (`symlink(2)`).
+        public static func symlink(at linkPath: PathSpan, to target: PathSpan) throws(IO.Error) {
+            let res = target.withCString { cTarget in
+                linkPath.withCString { cLink in
+                    File.backend.symlink(cTarget, cLink)
+                }
+            }
+            if res != 0 {
+                throw File.backend.lastError()
+            }
+        }
+
+        /// Clones `src` to `dst` using copy-on-write when the filesystem supports it
+        /// (APFS `clonefile(2)` on macOS, `FICLONE` on Linux/Musl), falling back to
+        /// `FS.copy(from:to:)` when CoW is unavailable on the underlying volume.
+        ///
+        /// Fails with `.alreadyExists` if `dst` already exists, matching `clonefile(2)`.
+        public static func clone(from src: PathSpan, to dst: PathSpan) throws(IO.Error) {
+            let res = src.withCString { cSrc in
+                dst.withCString { cDst in
+                    File.backend.cloneFile(cSrc, cDst)
+                }
+            }
+            if res == 0 { return }
+            let err = File.backend.lastError()
+            switch err {
+            case .notFound, .alreadyExists, .permissionDenied:
+                throw err
+            default:
+                try copy(from: src, to: dst)
+            }
         }
 
         /// Capacity and block-size snapshot for the filesystem volume
@@ -512,9 +579,91 @@
                 path.withStringSpan { isExecutable(at: PathSpan($0)) }
             }
 
-            /// Metadata for the file at `path`, via open + fstat.
+            /// Whether `path` exists and is writable under effective credentials.
+            public static func isWritable(at path: String) -> Bool {
+                path.withStringSpan { isWritable(at: PathSpan($0)) }
+            }
+
+            /// Metadata for the file at `path`, via open + fstat (follows symlinks).
             public static func metadata(at path: String) throws(IO.Error) -> Metadata {
                 try File.open(path: path, flags: .readOnly).metadata()
+            }
+
+            /// Metadata for `path` without following symlinks (`lstat(2)`).
+            public static func symlinkMetadata(at path: String) throws(IO.Error) -> Metadata {
+                let result: Result<Metadata, IO.Error> = path.withStringSpan { span in
+                    Result { () throws(IO.Error) -> Metadata in
+                        try symlinkMetadata(at: PathSpan(span))
+                    }
+                }
+                return try result.get()
+            }
+
+            /// Creates a symbolic link at `linkPath` pointing to `target` (`symlink(2)`).
+            public static func symlink(at linkPath: String, to target: String) throws(IO.Error) {
+                let res = target.withCString { cTarget in
+                    linkPath.withCString { cLink in
+                        File.backend.symlink(cTarget, cLink)
+                    }
+                }
+                if res != 0 {
+                    throw File.backend.lastError()
+                }
+            }
+
+            /// Reads the target path of the symbolic link at `path` (`readlink(2)`).
+            public static func readlink(at path: String) throws(IO.Error) -> String {
+                var count: Int = -1
+                var result = ""
+                path.withCString { cPath in
+                    withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4_096) { buf in
+                        guard let base = buf.baseAddress else { return }
+                        count = File.backend.readlink(cPath, base, buf.count - 1)
+                        if count >= 0 {
+                            base[count] = 0
+                            result = String(cString: base)
+                        }
+                    }
+                }
+                guard count >= 0 else { throw File.backend.lastError() }
+                return result
+            }
+
+            private static let symlinkSwapNonce = Atomic<UInt64>(0)
+
+            /// Atomically creates or replaces the symbolic link at `linkPath` to point
+            /// to `target`: stages a unique sibling temp symlink and renames it over
+            /// `linkPath` (`symlink(2)` + `rename(2)`), so readers never observe a
+            /// missing link.
+            public static func atomicSymlinkSwap(at linkPath: String, to target: String) throws(IO.Error) {
+                let nonce = symlinkSwapNonce.wrappingAdd(1, ordering: .relaxed).newValue
+                let tmpLink = "\(linkPath).swap.\(nonce)"
+                _ = tmpLink.withCString { File.backend.unlink($0) }
+                try symlink(at: tmpLink, to: target)
+                do {
+                    try rename(from: tmpLink, to: linkPath)
+                } catch {
+                    _ = tmpLink.withCString { File.backend.unlink($0) }
+                    throw err
+                }
+            }
+
+            /// Clones `src` to `dst` using copy-on-write when supported (APFS `clonefile`
+            /// on macOS, `FICLONE` on Linux/Musl), falling back to `FS.copy`.
+            public static func clone(from src: String, to dst: String) throws(IO.Error) {
+                let res = src.withCString { cSrc in
+                    dst.withCString { cDst in
+                        File.backend.cloneFile(cSrc, cDst)
+                    }
+                }
+                if res == 0 { return }
+                let err = File.backend.lastError()
+                switch err {
+                case .notFound, .alreadyExists, .permissionDenied:
+                    throw err
+                default:
+                    try copy(from: src, to: dst)
+                }
             }
 
             /// Volume capacity and block size for the filesystem containing `path`.
