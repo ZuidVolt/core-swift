@@ -544,7 +544,7 @@ import CoreCxx
             }
             return hostErrno() == 0 ? 0 : -1
         #elseif canImport(Musl)
-            let dir = cursor.assumingMemoryBound(to: DIR.self)
+            let dir = OpaquePointer(cursor)
             hostZeroErrno()
             while let ent = Musl.readdir(dir) {
                 let result = withUnsafeBytes(of: ent.pointee.d_name) { raw -> Int32 in
@@ -571,7 +571,7 @@ import CoreCxx
         #elseif canImport(Glibc)
             return Glibc.closedir(cursor.assumingMemoryBound(to: DIR.self))
         #elseif canImport(Musl)
-            return Musl.closedir(cursor.assumingMemoryBound(to: DIR.self))
+            return Musl.closedir(OpaquePointer(cursor))
         #else
             return -1
         #endif

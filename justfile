@@ -182,3 +182,13 @@ lsp-check:
     zig build gen-package
     swift package describe --package-path lsp-check > /dev/null
     @echo "lsp-check: generated manifest OK"
+
+# Cross-compile static aarch64-swift-linux-musl (Pi Zero 2 W) and smoke-test
+# natively inside Alpine 3.25 via Apple's `container` runtime.
+check-musl-arm64:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    swift build --swift-sdk aarch64-swift-linux-musl
+    BIN_DIR="$(swift build --swift-sdk aarch64-swift-linux-musl --show-bin-path)"
+    container run --rm -v "${BIN_DIR}:/bin-out:ro" alpine:3.25 /bin-out/CoreBenchmarks > /dev/null
+    echo "check-musl-arm64: static aarch64-musl build + Alpine 3.25 native run OK"
