@@ -87,7 +87,10 @@ pub fn addSwiftModule(b: *std.Build, opts: SwiftModuleOptions) SwiftModuleResult
         if (opts.emit_module) {
             run.addArg("-emit-dependencies");
             run.addArg("-emit-module-dependencies-path");
-            _ = run.addDepFileOutputArg2(b.fmt("{s}.d", .{opts.module_name}), .{});
+            // Distinct filename from `<module>.d` (which `-emit-dependencies`
+            // writes for the compile job) so `-Onone` multi-job builds do not
+            // collide on the same output path.
+            _ = run.addDepFileOutputArg2(b.fmt("{s}.module.d", .{opts.module_name}), .{});
         } else {
             run.addArg("-Xfrontend");
             run.addArg("-emit-dependencies-path");
