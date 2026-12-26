@@ -91,7 +91,7 @@ pub fn addSwiftModule(b: *std.Build, opts: SwiftModuleOptions) SwiftModuleResult
             // and writes `<module>.module.d` so it does not collide with the compile
             // job's `<module>.d`. Under optimized WMO (-O/-Osize/-Ounchecked), the
             // merged job writes `<module>.d` alongside `<module>.o`.
-            const dep_name = if (opts.optimize == .Debug)
+            const dep_name = if (std.mem.eql(u8, swiftOptimizeFlag(opts.optimize), "-Onone"))
                 b.fmt("{s}.module.d", .{opts.module_name})
             else
                 b.fmt("{s}.d", .{opts.module_name});
