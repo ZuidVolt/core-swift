@@ -698,8 +698,8 @@ struct ProcessFaultTests {
         try FS.File.withBackend(backend) {
             // argv block for /bin/echo ["hi"], inherit env (envp skipped):
             // ptr table (2 + 1) * 8 = 24, strings 10 + 3 = 13 -> 37 bytes.
-            // Sync drain stages stdout+stderr into the allocator (List init
-            // 16 bytes each, no growth for 3-byte "hi\n" output) -> +32.
+            // Sync drain stages stdout into the allocator (List init 16 bytes,
+            // no growth for 3-byte "hi\n" output; empty stderr allocates 0) -> +16.
             let first = try Subprocess.runSync(
                 executable: .at("/bin/echo"),
                 arguments: ["hi"],
@@ -707,7 +707,7 @@ struct ProcessFaultTests {
                 backend: backend
             )
             #expect(first.status == .exited(0))
-            #expect(counter.total == 69)
+            #expect(counter.total == 53)
             let second = try Subprocess.runSync(
                 executable: .at("/bin/echo"),
                 arguments: ["hi"],
@@ -715,7 +715,7 @@ struct ProcessFaultTests {
                 backend: backend
             )
             #expect(second.status == .exited(0))
-            #expect(counter.total == 138)
+            #expect(counter.total == 106)
         }
     }
 

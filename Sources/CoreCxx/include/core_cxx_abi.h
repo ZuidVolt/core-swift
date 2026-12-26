@@ -413,6 +413,7 @@ CR_ABI_NODISCARD i32 core_host_preallocate_darwin(i32 fd, u64 delta) CR_ABI_NOEX
 #endif
 CR_ABI_NODISCARD i32 core_host_clone_file(const char* CR_ABI_NONNULL src,
                                           const char* CR_ABI_NONNULL dst) CR_ABI_NOEXCEPT;
+CR_ABI_NODISCARD i64 core_host_copy_file_range(i32 in_fd, i32 out_fd, usize len) CR_ABI_NOEXCEPT;
 CR_ABI_NODISCARD i32 core_duplicate(i32 fd) CR_ABI_NOEXCEPT;
 CR_ABI_NODISCARD i32 core_get_flags(i32 fd) CR_ABI_NOEXCEPT;
 CR_ABI_NODISCARD i32 core_set_flags(i32 fd, i32 flags) CR_ABI_NOEXCEPT;

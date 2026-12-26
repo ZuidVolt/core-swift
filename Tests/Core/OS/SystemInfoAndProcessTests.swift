@@ -90,4 +90,24 @@ struct SystemInfoAndProcessTests {
             #expect(vPipe.drainSignal() == nil)
         }
     }
+
+    @Test("ThisProcess identity and ResourceLimit queries succeed on host")
+    func identityAndResourceLimits() throws {
+        #expect(ThisProcess.id > 0)
+        #expect(ThisProcess.parentId > 0)
+        #expect(ThisProcess.uid == ThisProcess.effectiveUid || ThisProcess.effectiveUid == 0)
+        #expect(ThisProcess.gid == ThisProcess.effectiveGid || ThisProcess.effectiveGid == 0)
+
+        let nofile = try ThisProcess.getResourceLimit(.openFiles)
+        if let soft = nofile.soft {
+            #expect(soft >= 16)
+        }
+        // Re-applying the exact current limit is a safe idempotent check for setrlimit(2).
+        try ThisProcess.setResourceLimit(.openFiles, to: nofile)
+        let after = try ThisProcess.getResourceLimit(.openFiles)
+        #expect(after == nofile)
+
+        _ = try ThisProcess.getResourceLimit(.coreDumpBytes)
+        _ = try ThisProcess.getResourceLimit(.stackBytes)
+    }
 }

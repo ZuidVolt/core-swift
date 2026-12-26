@@ -16,6 +16,7 @@
     //   having a host OS.
 
     #if !Embedded
+        import CoreCxx
         import Synchronization
     #endif
 
@@ -140,6 +141,30 @@
             guard src != dst else { throw IO.Error.invalidArgument }
             let reader = try File.open(path: src, flags: .readOnly)
             let writer = try File.create(path: dst)
+            #if os(Linux) && !Embedded
+                // Kernel-space zero-copy fast path on Linux/Musl when on the real host
+                // backend; falls through to the chunked read/write loop on EXDEV, ENOSYS,
+                // EINVAL, EOPNOTSUPP, or non-regular files.
+                let backend = File.backend
+                if backend.context == nil,
+                    unsafeBitCast(backend.openHook, to: UnsafeRawPointer.self)
+                        == unsafeBitCast(hostOpen as OpenHook, to: UnsafeRawPointer.self) {
+                    var copiedAll = false
+                    while true {
+                        let copied = core_host_copy_file_range(reader.rawFd, writer.rawFd, 1 << 24)
+                        if copied == 0 {
+                            copiedAll = true
+                            break
+                        }
+                        if copied < 0 {
+                            let err = backend.lastError()
+                            if err == .interrupted { continue }
+                            break
+                        }
+                    }
+                    if copiedAll { return }
+                }
+            #endif
             // The chunk loop catches inside the temporary-allocation closure:
             // a throwing closure argument would erase IO.Error into an
             // `any Error` box at the closure boundary (one heap box per throw

@@ -48,12 +48,13 @@ struct ProcessAllocatorTests {
 
     /// `List<UInt8>` staging cost of collecting `total` bytes in a single
     /// read: (bytes allocated, alloc ops, free ops including deinit).
+    /// Lazy allocation: empty streams perform 0 allocations; a single read
+    /// of `total` bytes allocates `max(16, total)` in one shot.
     static func expectedStaging(total: Int) -> (bytes: Int, allocs: Int, frees: Int) {
-        if total <= 16 {
-            return (16, 1, 1)
+        if total == 0 {
+            return (0, 0, 0)
         }
-        let grown = max(32, total)
-        return (16 + grown, 2, 2)
+        return (max(16, total), 1, 1)
     }
 
     /// Runs `body` with a counting allocator over a fresh `CountBox`.
@@ -154,9 +155,9 @@ struct ProcessAllocatorTests {
 
                 // 37 argv bytes + 16 stdout staging + 16 stderr staging.
                 let box = boxPtr.pointee
-                #expect(box.bytesAllocated == 37 + 16 + 16)
-                #expect(box.allocs == 3)
-                #expect(box.frees == 3)
+                #expect(box.bytesAllocated == 37 + 16)
+                #expect(box.allocs == 2)
+                #expect(box.frees == 2)
                 #expect(box.bytesFreed == box.bytesAllocated)
             }
         }
@@ -180,11 +181,11 @@ struct ProcessAllocatorTests {
                 #expect(result.status == .exited(0))
                 #expect(result.standardOutput == Array("0123456789abcdef\n".utf8))
 
-                // argv 24 + 10 + 17 = 51; stdout 16 + 32; stderr 16.
+                // argv 24 + 10 + 17 = 51; stdout lazy single-shot max(16, 17) = 17; empty stderr 0.
                 let box = boxPtr.pointee
-                #expect(box.bytesAllocated == 51 + 48 + 16)
-                #expect(box.allocs == 4)
-                #expect(box.frees == 4)
+                #expect(box.bytesAllocated == 51 + 17)
+                #expect(box.allocs == 2)
+                #expect(box.frees == 2)
                 #expect(box.bytesFreed == box.bytesAllocated)
             }
         }
@@ -221,9 +222,9 @@ struct ProcessAllocatorTests {
                 #expect(result.standardError.isEmpty)
 
                 let box = boxPtr.pointee
-                #expect(box.bytesAllocated == 37 + 16 + 16)
-                #expect(box.allocs == 3)
-                #expect(box.frees == 3)
+                #expect(box.bytesAllocated == 37 + 16)
+                #expect(box.allocs == 2)
+                #expect(box.frees == 2)
                 #expect(box.bytesFreed == box.bytesAllocated)
             }
         }
@@ -358,8 +359,8 @@ struct ProcessAllocatorTests {
         #expect(result.status == .exited(0))
         #expect(result.standardOutput == Array("hi\n".utf8))
         // Staging uses UInt8 lists (alignment 1, never padded); only the
-        // 8-aligned argv block can pad.
-        let expected = Self.padTo8(offsetBefore) + 37 + 16 + 16
+        // 8-aligned argv block can pad. Empty stderr allocates 0.
+        let expected = Self.padTo8(offsetBefore) + 37 + 16
         #expect(arena.offset - offsetBefore == expected)
     }
 
@@ -376,9 +377,9 @@ struct ProcessAllocatorTests {
                     config, allocator: counting, backend: backend)
                 #expect(result.status == .exited(0))
                 let box = boxPtr.pointee
-                #expect(box.bytesAllocated == 37 + 16 + 16)
-                #expect(box.allocs == 3)
-                #expect(box.frees == 3)
+                #expect(box.bytesAllocated == 37 + 16)
+                #expect(box.allocs == 2)
+                #expect(box.frees == 2)
                 #expect(box.bytesFreed == box.bytesAllocated)
             }
         }

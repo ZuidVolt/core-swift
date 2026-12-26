@@ -85,10 +85,28 @@ core_shim_i32 core_host_clone_file(const char *src, const char *dst) {
     }
     return (core_shim_i32)clonefile(src, dst, 0U);
 }
+
+long long core_host_copy_file_range(core_shim_i32 in_fd, core_shim_i32 out_fd, __SIZE_TYPE__ len) {
+    (void)in_fd;
+    (void)out_fd;
+    (void)len;
+    *__error() = 45;  // ENOTSUP
+    return -1;
+}
 #elif defined(__linux__)
 extern int close(int fd);
 extern int unlink(const char *path);
 extern int ioctl(int fd, unsigned long request, ...);
+extern long copy_file_range(int fd_in, long long *off_in, int fd_out, long long *off_out,
+                            __SIZE_TYPE__ len, unsigned int flags);
+
+long long core_host_copy_file_range(core_shim_i32 in_fd, core_shim_i32 out_fd, __SIZE_TYPE__ len) {
+    if (len == 0) {
+        return 0;
+    }
+    return (long long)copy_file_range((int)in_fd, (long long *)0, (int)out_fd, (long long *)0, len,
+                                      0U);
+}
 
 core_shim_i32 core_host_clone_file(const char *src, const char *dst) {
     if (src == (const char *)0 || dst == (const char *)0) {
