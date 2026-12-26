@@ -81,6 +81,7 @@ pub const ModuleSpec = struct {
     name: []const u8,
     kind: ModuleKind = .library,
     path: ?[]const u8 = null,
+    exclude: []const []const u8 = &.{},
     sources: []const []const u8 = &.{},
     dependencies: []const Dep = &.{},
     swift_settings_group: ?[]const u8 = null,
@@ -269,6 +270,14 @@ pub fn addLspManifest(b: *std.Build, opts: ManifestOptions) *std.Build.Step.Upda
         }
         if (m.path) |p| {
             buf.print(gpa, ",\n            path: \"{s}\"", .{p}) catch @panic("OOM");
+        }
+        if (m.exclude.len > 0) {
+            buf.appendSlice(gpa, ",\n            exclude: [") catch @panic("OOM");
+            for (m.exclude, 0..) |e, i| {
+                if (i > 0) buf.appendSlice(gpa, ", ") catch @panic("OOM");
+                buf.print(gpa, "\"{s}\"", .{e}) catch @panic("OOM");
+            }
+            buf.appendSlice(gpa, "]") catch @panic("OOM");
         }
         if (m.sources.len > 0) {
             buf.appendSlice(gpa, ",\n            sources: [") catch @panic("OOM");
