@@ -7,6 +7,8 @@
     .paths = .{
         "build.zig",
         "build.zig.zon",
+        "build",
+        "Package.swift",
         "Sources/CoreCxx",
         "Sources/Core",
     },
