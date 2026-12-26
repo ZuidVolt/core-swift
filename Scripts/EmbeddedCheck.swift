@@ -141,7 +141,7 @@ enum Target: String, CaseIterable, Sendable {
         case .zero2w: "Raspberry Pi Zero 2W (aarch64-none-none-elf, Cortex-A53)"
         case .rv64: "RISC-V 64-bit (riscv64-unknown-none-elf)"
         case .macosHost: "macOS hosted embedded (Embedded + CORE_HAS_HOST_OS)"
-        case .muslProbe: "Linux musl hosted embedded probe (best-effort)"
+        case .muslProbe: "Linux musl hosted embedded probe (aarch64 C-stdlib)"
         }
     }
 
@@ -170,7 +170,7 @@ enum Target: String, CaseIterable, Sendable {
         case .zero2w: "aarch64-none-none-elf"
         case .rv64: "riscv64-none-none-eabi"
         case .macosHost: "\(hostArch)-apple-macos14.0"
-        case .muslProbe: "x86_64-unknown-linux-musl"
+        case .muslProbe: "aarch64-none-none-elf"
         }
     }
 
@@ -596,6 +596,42 @@ func sdkPath() -> String? {
     #endif
 }
 
+/// Discovers the installed Swift Static Linux (musl) aarch64 SDK root for the
+/// C-only `muslProbe` target (`SWIFT_MUSL_SDK` overrides discovery).
+func muslSDKPath() -> String? {
+    let fm = FileManager.default
+    let env = ProcessInfo.processInfo.environment
+    if let override = env["SWIFT_MUSL_SDK"], !override.isEmpty,
+        fm.fileExists(atPath: "\(override)/usr/include")
+    {
+        return override
+    }
+    let home = env["HOME"] ?? NSHomeDirectory()
+    let roots = [
+        "\(home)/Library/org.swift.swiftpm/swift-sdks",
+        "\(home)/.swiftpm/swift-sdks",
+    ]
+    for root in roots {
+        guard let bundles = try? fm.contentsOfDirectory(atPath: root) else { continue }
+        for bundle in bundles.sorted().reversed() where bundle.contains("static-linux") {
+            let bundleDir = "\(root)/\(bundle)"
+            guard let versions = try? fm.contentsOfDirectory(atPath: bundleDir) else { continue }
+            for ver in versions.sorted().reversed() {
+                let muslBase = "\(bundleDir)/\(ver)/swift-linux-musl"
+                guard let sdks = try? fm.contentsOfDirectory(atPath: muslBase) else { continue }
+                for sdk in sdks.sorted().reversed() where sdk.hasPrefix("musl-") && sdk.hasSuffix(".sdk") {
+                    let candidate = "\(muslBase)/\(sdk)/aarch64"
+                    let header = "\(candidate)/usr/lib/swift_static/linux-static/aarch64/SwiftMusl.h"
+                    if fm.fileExists(atPath: header), fm.fileExists(atPath: "\(candidate)/usr/include") {
+                        return candidate
+                    }
+                }
+            }
+        }
+    }
+    return nil
+}
+
 func locateSwiftEmbedded() -> (swiftc: String, detail: String)? {
     let env = ProcessInfo.processInfo.environment
     let override = env["SWIFT_EMBEDDED_SWIFTC"].flatMap { $0.isEmpty ? nil : $0 }
@@ -1004,6 +1040,26 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
         return true
     }
     let macSDK = sdkPath()
+    let muslSDK = muslSDKPath()
+    var muslModulemapPath: String? = nil
+    if let muslSDK {
+        let muslDir = "\(swiftCacheDir)/muslProbe"
+        try? fileManager.createDirectory(atPath: muslDir, withIntermediateDirectories: true)
+        let mapPath = "\(muslDir)/musl.modulemap"
+        let headerPath = "\(muslSDK)/usr/lib/swift_static/linux-static/aarch64/SwiftMusl.h"
+        let contents = """
+            module Musl [system] {
+              header "\(headerPath)"
+              export *
+            }
+            """
+        if (try? String(contentsOfFile: mapPath, encoding: .utf8)) != contents {
+            try? contents.write(toFile: mapPath, atomically: true, encoding: .utf8)
+        }
+        muslModulemapPath = mapPath
+    }
+    let resolvedMuslSDK = muslSDK
+    let resolvedMuslModulemap = muslModulemapPath
 
     // Two configurations per target: the bare Embedded surface and the Net
     // surface (the Net trait implies AsyncIO). Net pulls in the `#if Net`
@@ -1059,7 +1115,26 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 ]
                 for flag in target.swiftExtraXccFlags(hostArch: hostArch) { args += ["-Xcc", flag] }
                 args += ["-Xfrontend", "-function-sections"]
-                if target.isFreestanding {
+                if target.kind == .hostedMuslProbe {
+                    guard let sdk = resolvedMuslSDK, let muslMap = resolvedMuslModulemap else {
+                        return BuildUnitResult(
+                            target: target,
+                            unitName: "Core\(variant.suffix)",
+                            outputPath: objPath,
+                            exitCode: 1,
+                            output: "Static Linux musl SDK not found (install swift-static-linux SDK or set SWIFT_MUSL_SDK).",
+                            wasRebuilt: true,
+                            fileCount: swiftSources.count
+                        )
+                    }
+                    // C-only interop against musl headers (avoids C++ stdlib).
+                    args += [
+                        "-Xcc", "-isystem", "-Xcc", "\(sdk)/usr/include",
+                        "-Xcc", "-D_GNU_SOURCE=1",
+                        "-Xcc", "-DCORE_HAS_HOST_OS=1",
+                        "-Xcc", "-fmodule-map-file=\(muslMap)",
+                    ]
+                } else if target.isFreestanding {
                     args += [
                         "-Xcc", "-std=c++20",
                         "-Xcc", "-ffreestanding",
@@ -1069,7 +1144,7 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                         "-Xcc", "-nostdinc++",
                     ]
                 } else {
-                    // Hosted targets compile against the host libc headers.
+                    // Hosted macOS targets compile against the host libc + C++ headers.
                     args += ["-Xcc", "-std=c++20"]
                 }
                 args += ["-wmo", "-Osize"]
@@ -1077,12 +1152,16 @@ if swiftEmbeddedChecksEnabled, let tool = locateSwiftEmbedded() {
                 if target.needsSDK, let sdk = macSDK {
                     args += ["-sdk", sdk]
                 }
+                args += [
+                    "-parse-as-library",
+                    "-module-name", "Core",
+                    "-package-name", "Core",
+                ]
+                if target.kind != .hostedMuslProbe {
+                    args += ["-cxx-interoperability-mode=default"]
+                }
                 args +=
                     [
-                        "-parse-as-library",
-                        "-module-name", "Core",
-                        "-package-name", "Core",
-                        "-cxx-interoperability-mode=default",
                         "-Xcc", "-fmodule-map-file=\(modulemap)",
                         "-I\(cxxIncludeDir)",
                         "-emit-module", "-emit-module-path", modulePath,
