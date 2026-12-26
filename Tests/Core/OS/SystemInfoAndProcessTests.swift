@@ -72,9 +72,7 @@ struct SystemInfoAndProcessTests {
 
     @Test("ThisProcess.ShutdownSignalPipe delivers signals cleanly on host and VirtualIO")
     func shutdownSignalPipe() throws {
-        ThisProcess.ignoreBrokenPipe()
-
-        // Host leg
+        // Host leg (avoid mutating process-global SIGPIPE disposition in parallel test runner)
         let hostPipe = try ThisProcess.ShutdownSignalPipe()
         #expect(hostPipe.readDescriptor >= 0)
         #expect(hostPipe.drainSignal() == nil)
