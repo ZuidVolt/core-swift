@@ -54,7 +54,7 @@ constexpr u32 kSha256K[64] = {
 };
 
 inline void sha256_compress(u32 state[8], const u8 block[64]) noexcept {
-#if defined(__clang__) && defined(__aarch64__) && defined(__ARM_FEATURE_SHA2)
+#if defined(__clang__) && defined(__aarch64__) && defined(__ARM_FEATURE_SHA2) && !defined(CORE_NO_HW_CRYPTO)
     using u32x4 = u32 __attribute__((ext_vector_type(4)));
 
     auto sha256h = [](u32x4 abcd, u32x4 efgh, u32x4 wk) noexcept -> u32x4 {

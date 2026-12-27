@@ -106,7 +106,7 @@
 
             /// Whether the mapped file is empty (0 bytes).
             @inlinable
-            public var isEmpty: Bool { isEmpty }
+            public var isEmpty: Bool { count == 0 }
 
             /// Borrows the mapped bytes as a zero-copy `ByteSpan`.
             public var bytes: ByteSpan {
